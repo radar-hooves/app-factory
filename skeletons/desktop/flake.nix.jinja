@@ -65,10 +65,12 @@
             ++ lib.optionals isLinux [ webkitgtk_4_1 libappindicator-gtk3 librsvg glib libsecret ]
             ++ lib.optionals isDarwin [ libiconv ];
           # WebKitGTK's DMABUF renderer crashes on NVIDIA under Wayland, and the
-          # tray library is loaded at runtime rather than linked.
+          # tray library is loaded at runtime rather than linked. The pinned
+          # @tauri-apps/cli binding loads liblzma.so.5 (xz); this replaces the
+          # runner's own LD_LIBRARY_PATH, so it must carry it.
           WEBKIT_DISABLE_DMABUF_RENDERER = pkgs.lib.optionalString isLinux "1";
           LD_LIBRARY_PATH = pkgs.lib.optionalString isLinux
-            (pkgs.lib.makeLibraryPath [ pkgs.libappindicator-gtk3 ] + ":/run/opengl-driver/lib");
+            (pkgs.lib.makeLibraryPath [ pkgs.libappindicator-gtk3 pkgs.xz ] + ":/run/opengl-driver/lib");
         };
       });
 }
