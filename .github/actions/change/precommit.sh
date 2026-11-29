@@ -3,6 +3,10 @@
 # and HEAD, or every file when no base is known (a first push, a manual run). A hook that
 # takes no filenames or is always_run sees the whole tree either way. Hook environments
 # live in $HOME/.cache/pre-commit, which survives the ephemeral runner as uv's does.
+# A `language: system` hook whose command is a `household-*` wrapper is skipped when the
+# runner lacks it (the wrappers exec a master-project checkout a runner has not got; those
+# gates run on the committer's machine). Each skipped hook is named in the log and the
+# summary; any other missing command still fails the job.
 # Usage: PRECOMMIT_BASE=<sha> precommit.sh <repo-dir>
 . "$(dirname "$0")/lib.sh"
 cd "${1:-.}"
@@ -12,5 +16,29 @@ if [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
   range=(--from-ref "$base" --to-ref HEAD)
 else
   range=(--all-files)
+fi
+skip=$(uvx --with pre-commit python - <<'PY'
+import shlex
+import shutil
+
+import yaml
+
+cfg = yaml.safe_load(open(".pre-commit-config.yaml"))
+ids = {
+    h["id"]
+    for r in cfg.get("repos", [])
+    for h in r.get("hooks", [])
+    if h.get("language") == "system"
+    and (e := shlex.split(h.get("entry") or ""))
+    and e[0].startswith("household-")
+    and not shutil.which(e[0])
+}
+print(",".join(sorted(ids)))
+PY
+)
+if [ -n "$skip" ]; then
+  note "pre-commit hooks SKIPPED on this runner, household command absent: $skip"
+  echo "- pre-commit hooks skipped, household command absent: $skip" >>"${GITHUB_STEP_SUMMARY:-/dev/null}"
+  export SKIP=$skip
 fi
 timed "pre-commit ${range[*]}" uvx --with pre-commit-uv pre-commit run "${range[@]}" --show-diff-on-failure --color never
