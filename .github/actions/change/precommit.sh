@@ -10,6 +10,10 @@
 # Usage: PRECOMMIT_BASE=<sha> precommit.sh <repo-dir>
 . "$(dirname "$0")/lib.sh"
 cd "${1:-.}"
+# uv's managed Python finds no CA bundle on the NixOS runners (no /etc/ssl/cert.pem, an unhashed
+# /etc/ssl/certs), so a hook environment that downloads a toolchain (language: golang, node, ...)
+# fails verification. The runner's own system bundle is the one trust store the host maintains.
+export SSL_CERT_FILE=${SSL_CERT_FILE:-/etc/ssl/certs/ca-certificates.crt}
 [ -f .pre-commit-config.yaml ] || die "no .pre-commit-config.yaml here: unset CHANGE_PRECOMMIT"
 base=${PRECOMMIT_BASE:-}
 if [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
