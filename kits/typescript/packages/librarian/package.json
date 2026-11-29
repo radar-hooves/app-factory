@@ -70,14 +70,14 @@
 	},
 	"peerDependencies": {
 		"svelte": "^5.54.0",
-		"@poodle64/design-tokens": "^2026.10.2",
+		"@poodle64/design-tokens": "^2026.11.1",
 		"@poodle64/ui": "^2026.11.13",
 		"marked": "^18.0.11",
 		"isomorphic-dompurify": "^3.23.0 || ^4.0.0",
 		"shiki": "^4.4.3"
 	},
 	"dependencies": {
-		"layerchart": "2.10.0"
+		"layerchart": "2.13.0"
 	},
 	"devDependencies": {
 		"@poodle64/design-tokens": "workspace:*",
@@ -107,7 +107,7 @@
 		"prepublishOnly": "pnpm run build",
 		"screenshots": "node scripts/screenshots.mjs"
 	},
-	"packageManager": "pnpm@12.20.0",
+	"packageManager": "pnpm@12.23.0",
 	"imports": {
 		"#lib": "./src/lib/index.js",
 		"#lib/*": "./src/lib/*"
