@@ -8,8 +8,9 @@
 //     asks for the routes that show it.
 //   A factory update (.copier-answers.yml's _commit moved): SHELL_ROUTES and any factory
 //     page it changed are judged on this tree, and no route the base's record judged ship
-//     on the same prompt now judges fix. A route already at fix, never judged, or judged on
-//     another prompt (a stricter judge is not a regression the update caused) does not hold it.
+//     on the same prompt by the same judge now judges fix. A route already at fix, never
+//     judged, or judged on another prompt or by another judge (a before with no judge recorded
+//     counts as another; a stricter judge is not a regression the update caused) does not hold it.
 //   A branch (not main) is measured on what it changed itself: a file whose content is main's
 //     own is main's change, and a record main left stale is judged by main's own run.
 //   No base (CI with no CHANGE_BASE): the tree as it stands carries a judgement.
@@ -87,10 +88,17 @@ export function refusal(now, was, record, { update = false, before = null } = {}
 	const fix = judged.filter((p) => record.routes[p].verdict !== 'ship');
 	const fell = fix.filter((p) => {
 		const was = before?.routes?.[p];
-		return was?.verdict === 'ship' && !!was.prompt && was.prompt === record.routes[p].prompt;
+		const now = record.routes[p];
+		return (
+			was?.verdict === 'ship' &&
+			!!was.prompt &&
+			was.prompt === now.prompt &&
+			!!was.judge &&
+			was.judge === now.judge
+		);
 	});
 	if (fell.length)
-		return `${list(fell)} fix after this factory update and judged ship before it, on the same prompt; the update lands when ${fell.length > 1 ? 'they ship' : 'it ships'} again.`;
+		return `${list(fell)} fix after this factory update and judged ship before it, on the same prompt and judge; the update lands when ${fell.length > 1 ? 'they ship' : 'it ships'} again.`;
 	return null;
 }
 

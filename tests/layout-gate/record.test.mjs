@@ -38,9 +38,9 @@ const commit = (message) => {
 const check = (env = { CHANGE_BASE: base, CI: 'true' }) =>
 	sh('node', ['scripts/check-layout-gate.mjs'], env);
 // What the gate records for these route verdicts on the tree as it stands, judged on
-// `prompt` (null: a record from before it carried one), kept beside the routes it already
+// `prompt` and `judgedBy` (null: a record from before it carried one), kept beside the routes it already
 // holds, as a judged run does.
-const judge = (verdicts, prompt = 'p1') =>
+const judge = (verdicts, prompt = 'p1', judgedBy = 'j1') =>
 	sh('node', [
 		'--input-type=module',
 		'-e',
@@ -49,8 +49,9 @@ const judge = (verdicts, prompt = 'p1') =>
 		 const record = existsSync(RECORD) ? JSON.parse(readFileSync(RECORD, 'utf8')) : { routes: {} };
 		 const files = drawnFiles();
 		 const prompt = ${JSON.stringify(prompt)};
+		 const judgedBy = ${JSON.stringify(judgedBy)};
 		 for (const [route, verdict] of Object.entries(${JSON.stringify(verdicts)}))
-		   record.routes[route] = { tree: routeKey(files, route), ...(prompt ? { prompt } : {}), verdict, samples: [verdict + ' c1', verdict + ' c2', verdict + ' c3'] };
+		   record.routes[route] = { tree: routeKey(files, route), ...(prompt ? { prompt } : {}), ...(judgedBy ? { judge: judgedBy } : {}), verdict, samples: [verdict + ' c1', verdict + ' c2', verdict + ' c3'] };
 		 writeFileSync(RECORD, JSON.stringify(record));`
 	]);
 const answers = (tag) => writeFileSync(path.join(repo, '.copier-answers.yml'), `_commit: ${tag}\n`);
@@ -374,6 +375,28 @@ test('a factory update compares verdicts on one prompt: a stricter judge is no r
 	assert.equal(judge({ '/': 'fix', '/settings': 'fix' }).status, 0);
 	assert.equal(check().status, 0);
 	base = commit('update to v4, judged');
+});
+
+test('a factory update holds a fall only when the same judge judged both', () => {
+	answers('v5');
+	assert.equal(judge({ '/': 'ship', '/settings': 'ship' }, 'p1', 'j1').status, 0);
+	base = commit('the record before the update, judged by j1');
+	answers('v6');
+	put('src/lib/x.ts', 'export const x = 7;\n');
+	assert.equal(judge({ '/': 'ship', '/settings': 'fix' }, 'p1', 'j1').status, 0);
+	assert.match(check().stderr, /\/settings judges fix after this factory update and judged ship before it, on the same prompt and judge/);
+	// Another judge on the same prompt: a stricter judge is not a regression the update caused.
+	assert.equal(judge({ '/': 'ship', '/settings': 'fix' }, 'p1', 'j2').status, 0);
+	assert.equal(check().status, 0);
+	// A before entry with no judge recorded counts as another judge.
+	answers('v7');
+	assert.equal(judge({ '/': 'ship', '/settings': 'ship' }, 'p1', null).status, 0);
+	base = commit('the record before the update, no judge recorded');
+	answers('v8');
+	put('src/lib/x.ts', 'export const x = 8;\n');
+	assert.equal(judge({ '/': 'ship', '/settings': 'fix' }, 'p1', 'j1').status, 0);
+	assert.equal(check().status, 0);
+	base = commit('update to v8, judged');
 });
 
 // `pnpm layout-gate` with Playwright stood in by a script that writes the report a run would.
