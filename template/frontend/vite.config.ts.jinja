@@ -4,7 +4,7 @@ import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import tailwindcss from '@tailwindcss/vite';
-import { defineConfig } from 'vite';
+import { defineConfig, type ProxyOptions } from 'vite';
 
 import { appProxy } from './app-proxy.ts';
 import { HOUSEHOLD_DEV_UID_ENV, resolveDevIdentity } from './dev-identity.ts';
@@ -116,7 +116,16 @@ export default defineConfig(({ command, isPreview }) => {
 	// extra entries below, and the same keys handed to the SPA's catch-all route
 	// (src/params.ts), so a link to one leaves for a full page load there
 	// rather than rendering "Page not found".
-	const appRoutes = appProxy(backendTarget);
+	// A string entry is Vite shorthand for `changeOrigin: true`, which rewrites Host
+	// to the backend's own address, and the backend's TrustedHost answers 400. Every
+	// entry here is object-form, so the browser's Host reaches the backend as /api's does.
+	const toward = (target: string): ProxyOptions => ({ target });
+	const appRoutes = Object.fromEntries(
+		Object.entries(appProxy(backendTarget)).map(([key, route]) => [
+			key,
+			typeof route === 'string' ? toward(route) : route
+		])
+	);
 
 	return {
 		plugins: [...plugins, requireDevIdentity],
@@ -158,7 +167,7 @@ export default defineConfig(({ command, isPreview }) => {
 				},
 				// The element routes (backend elements.py), which `app.html` loads
 				// on every page. Built elements come from `pnpm build`.
-				'^/elements(\\.js|\\.d\\.ts|/)': backendTarget,
+				'^/elements(\\.js|\\.d\\.ts|/)': toward(backendTarget),
 				// This app's own prefixes, from frontend/app-proxy.ts — the one seam
 				// on this file, and the reason the file itself stays byte-identical.
 				// Declared AFTER `^/api/` so the factory's entry keeps routing
