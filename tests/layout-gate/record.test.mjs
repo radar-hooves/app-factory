@@ -303,12 +303,21 @@ test('a factory update lands on a fix judgement, and is refused when a ship rout
 	r = check();
 	assert.equal(r.status, 1);
 	assert.match(r.stderr, /\/settings judges fix after this factory update and judged ship before it/);
-	// The same tree as an app's own change (the _commit unmoved): / at fix holds it.
+	// The same tree as an app's own change (the _commit unmoved): a standing fix (/, fix in the
+	// base's record on the same prompt and judge) holds nothing; a fall from ship, or a fix
+	// the base never judged on this judge, holds it.
 	answers('v1');
 	assert.equal(judge({ '/settings': 'ship' }).status, 0);
+	assert.equal(check().status, 0);
+	assert.equal(judge({ '/settings': 'fix' }).status, 0);
+	r = check();
+	assert.equal(r.status, 1);
+	assert.match(r.stderr, /\/settings judges fix on this tree/);
+	assert.equal(judge({ '/settings': 'ship', '/': 'fix' }, 'p1', 'j2').status, 0);
 	r = check();
 	assert.equal(r.status, 1);
 	assert.match(r.stderr, /judges? fix on this tree/);
+	assert.equal(judge({ '/settings': 'ship', '/': 'fix' }).status, 0);
 	answers('v2');
 	assert.equal(check().status, 0);
 	// A factory page the update changed is judged with the shell's routes.
