@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # The repo's own .pre-commit-config.yaml, run as CI: over the files between $PRECOMMIT_BASE
-# and HEAD, or every file when no base is known (a first push, a manual run). A hook that
+# and HEAD. A push that creates a branch (before = forty zeros) or a manual run has no such
+# base, so it takes the merge-base with origin/$PRECOMMIT_DEFAULT (the default branch); every
+# file only when that is unknown or is HEAD itself (a run on the default branch). A hook that
 # takes no filenames or is always_run sees the whole tree either way. Hook environments
 # live in $HOME/.cache/pre-commit, which survives the ephemeral runner as uv's does.
 # A `language: system` hook whose command is a `household-*` wrapper is skipped when the
@@ -16,7 +18,11 @@ cd "${1:-.}"
 export SSL_CERT_FILE=${SSL_CERT_FILE:-/etc/ssl/certs/ca-certificates.crt}
 [ -f .pre-commit-config.yaml ] || die "no .pre-commit-config.yaml here: unset CHANGE_PRECOMMIT"
 base=${PRECOMMIT_BASE:-}
-if [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
+if ! { [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null; }; then
+  base=$(git merge-base HEAD "origin/${PRECOMMIT_DEFAULT:-main}" 2>/dev/null || true)
+  [ "$base" != "$(git rev-parse HEAD)" ] || base=
+fi
+if [ -n "$base" ]; then
   range=(--from-ref "$base" --to-ref HEAD)
 else
   range=(--all-files)
