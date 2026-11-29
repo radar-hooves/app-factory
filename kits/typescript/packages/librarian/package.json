@@ -71,7 +71,7 @@
 	"peerDependencies": {
 		"svelte": "^5.54.0",
 		"@poodle64/design-tokens": "^2026.10.2",
-		"@poodle64/ui": "^2026.11.13",
+		"@poodle64/ui": "^2026.11.23",
 		"marked": "^18.0.11",
 		"isomorphic-dompurify": "^3.23.0 || ^4.0.0",
 		"shiki": "^4.4.3"
