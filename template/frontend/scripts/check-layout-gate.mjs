@@ -4,9 +4,10 @@
 // A route is judged against its own key (routeKey): the files it renders. A change to a
 // file no route renders leaves another route's judgement valid; one it renders voids it.
 //   An app's own change: every route it redraws, and every judged route whose files it
-//     changed, is judged on this tree and ships, unless the base's record judged it fix on
-//     the same prompt by the same judge (a standing fix, as below); a changed file no judged
-//     route renders asks for the routes that show it.
+//     changed, is judged on this tree and ships; a route it did not redraw itself may
+//     instead stay at a fix the base's record judged on the same prompt by the same judge
+//     (a standing fix, as below); a changed file no judged route renders asks for the
+//     routes that show it.
 //   A factory update (.copier-answers.yml's _commit moved): SHELL_ROUTES and any factory
 //     page it changed are judged on this tree, and no route the base's record judged ship
 //     on the same prompt by the same judge now judges fix. A route already at fix, never
@@ -85,6 +86,8 @@ export function refusal(now, was, record, { update = false, before = null } = {}
 			const now = record.routes[p];
 			const was = before?.routes?.[p];
 			if (now.verdict === 'ship') return false;
+			// A page this change redrew itself ships, whatever it judged before.
+			if (want.includes(p)) return true;
 			// A route already at fix on the same prompt and judge is the backlog's, not this change's.
 			return !(
 				was?.verdict === 'fix' &&

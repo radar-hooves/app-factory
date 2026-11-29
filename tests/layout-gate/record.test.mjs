@@ -579,3 +579,14 @@ test('branch mode keys a route by its imports, as main mode does', () => {
 	const record = { routes: { '/b': { tree: routeKey(now, '/b') } } };
 	assert.equal(refusal(now, own, record)?.includes('/b changed'), false);
 });
+
+test("an app's own redraw of a page already at fix is still held", () => {
+	answers('v1');
+	assert.equal(judge({ '/b': 'fix' }).status, 0);
+	base = commit('the record with /b at fix');
+	put('src/routes/b/+page.svelte', '<p>b, redrawn and still fix</p>\n');
+	assert.equal(judge({ '/b': 'fix' }).status, 0);
+	const r = check();
+	assert.equal(r.status, 1);
+	assert.match(r.stderr, /\/b judges fix on this tree/);
+});
