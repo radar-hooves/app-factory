@@ -117,7 +117,7 @@ class UpdateKitHashTests(unittest.TestCase):
         (self.root / "bin").mkdir()
         shutil.copy(KIT, self.root / "scripts/update-kit-hash.sh")
         # The stamped flake's own kitHash line, at the indentation the skeleton gives it.
-        line = next(l for l in FLAKE.read_text().splitlines() if l.strip().startswith("kitHash = "))
+        line = next(x for x in FLAKE.read_text().splitlines() if x.strip().startswith("kitHash = "))
         self.indent = line[: len(line) - len(line.lstrip())]
         self.assertGreater(len(self.indent), 2)
         self.flake = self.root / "flake.nix"
@@ -148,3 +148,11 @@ class UpdateKitHashTests(unittest.TestCase):
             f'{self.indent}kitHash = "sha256-BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=";', self.flake.read_text()
         )
         self.assertEqual(self.run_script("--check").returncode, 0)
+
+
+class DevShellLibraryPathTests(unittest.TestCase):
+    def test_carries_what_the_tauri_cli_binding_loads(self):
+        # The devShell's LD_LIBRARY_PATH replaces the runner's; the @tauri-apps/cli
+        # 2.12.6 binding's NEEDED list holds liblzma.so.5 (xz).
+        line = next(x for x in FLAKE.read_text().splitlines() if "makeLibraryPath" in x)
+        self.assertIn("pkgs.xz", line)

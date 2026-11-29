@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: a stamped desktop app's Linux build runs the pinned Tauri CLI (consumer: bragi's v2026.11.2 release via master-project; `build (atlas, --bundles deb rpm)` died with `liblzma.so.5: cannot open shared object file` after `@tauri-apps/cli` 2.12.6, whose linux-x64-gnu binding adds NEEDED liblzma.so.5). The skeleton's devShell `LD_LIBRARY_PATH` replaces the runner's, so it now carries `pkgs.xz`. New test in `tests/desktop`. Consumer must change: `copier update` and regenerate `.template-parity.json`.
+
 Need: the local image build publishes its app port only on loopback (consumer: godswood via master-project, app-factory#169). Consumer must change: take `compose.yaml` by `copier update` and regenerate `.template-parity.json`.
 
 Need: importing feedback must not vend credentials (consumer: master-project, radar-hooves/app-factory#188). The service loads app hooks only when resolving the API prefix for a report. Consumer must change: take the update and regenerate `.template-parity.json`.
