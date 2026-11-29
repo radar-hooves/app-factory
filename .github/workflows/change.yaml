@@ -17,6 +17,7 @@
 # A run that ships nothing tests only what the change reaches in the members of a source-run root image whose host puts back a red main (plan.sh): that leg is `test <member> (scoped)`, so main's own run, finding no `test <member>` on its tree, tests the member whole.
 # A member that ships with a library of this run is a carrier: its legs and groups (`carrier`, `carrier-group`) start once the library legs end, so no leg waits on a leg that has not ended.
 # A repo sets its repository variable CHANGE_LEAN_CHECKOUT to 'true' for blobless checkouts that leave out docs/research (a large repo's legs fetch no blob they do not read); unset, every checkout is the whole repo.
+# A repo whose repository variable CHANGE_PRECOMMIT is 'true' also runs its own pre-commit hooks (precommit.sh) as a required job.
 # The step logic lives in .github/actions/change/*.sh and runs by hand on a runner host.
 #
 # Every caller is the factory's template/.github/workflows/change.yaml, granting `actions:
@@ -378,6 +379,25 @@ jobs:
           step: repo
           args: ${{ needs.plan.outputs.repo }}
 
+  # The calling repo's own .pre-commit-config.yaml as a required job, so its structural gates
+  # bind on a --no-verify commit, a hookless worktree and a web edit alike. Off until the repo
+  # sets its repository variable CHANGE_PRECOMMIT to 'true' (the caller is byte for byte one
+  # file, so no input can differ per repo).
+  precommit:
+    needs: plan
+    if: vars.CHANGE_PRECOMMIT == 'true'
+    runs-on: [self-hosted, household, linux]
+    timeout-minutes: 30
+    env:
+      PRECOMMIT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: radar-hooves/app-factory/.github/actions/change@main
+        with:
+          step: precommit
+
   # An image that declares another runner to build on (`[tool.change] build_on`) builds and
   # pushes its :<sha> here, once its tests passed; its deploy job then goes live on `deploy_on`.
   build:
@@ -585,7 +605,7 @@ jobs:
 
   change:
     if: always()
-    needs: [plan, member, group, carrier, carrier-group, library, sweep, repo, build, deploy, publish-library, publish]
+    needs: [plan, member, group, carrier, carrier-group, library, sweep, repo, precommit, build, deploy, publish-library, publish]
     runs-on: [self-hosted, household, light]
     timeout-minutes: 5
     steps:
