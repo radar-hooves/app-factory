@@ -62,7 +62,34 @@ export function refusal(now, was, record, { update = false, before = null } = {}
 	if (!record) return `src/ is redrawn and no judgement of it is committed: ${ask(want)}.`;
 	const at = keys(record, now);
 	const key = (p) => at[p] ?? routeKey(now, p);
-	const valid = (p) => record.routes?.[p]?.tree === key(p);
+	const baselines = new Map();
+	const baselineTree = (commit, route) => {
+		if (!/^[0-9a-f]{40}$/.test(String(commit ?? ''))) return null;
+		if (!baselines.has(commit)) {
+			try {
+				baselines.set(commit, drawnFiles(commit));
+			} catch {
+				baselines.set(commit, null);
+			}
+		}
+		const files = baselines.get(commit);
+		return files ? routeKey(files, route) : null;
+	};
+	const valid = (p) => {
+		const r = record.routes?.[p];
+		if (r?.tree !== key(p)) return false;
+		if (!r.baseline) return true;
+		const prev = before?.routes?.[p];
+		const wasKey = routeKey(was, p);
+		return (
+			prev?.verdict === 'ship' &&
+			Boolean(prev.prompt) &&
+			prev.prompt === r.prompt &&
+			prev.judge === r.judge &&
+			(prev.tree === wasKey || key(p) !== wasKey) &&
+			baselineTree(r.baseline, p) === wasKey
+		);
+	};
 	// A judged route whose files this change touched is judged again, like a page it redrew.
 	const touched = Object.keys(at).filter((p) => routeKey(was, p) !== at[p]);
 	// A factory update owes the shell and the pages it changed; an app's own change also owes every judged route it touched.
@@ -120,7 +147,11 @@ export function refusal(now, was, record, { update = false, before = null } = {}
 
 /** Why a tree with no base to measure it from cannot land, or null when it is judged. */
 export function unmeasured(now, record) {
-	if (Object.entries(record?.routes ?? {}).some(([p, r]) => r.tree === routeKey(now, p)))
+	if (
+		Object.entries(record?.routes ?? {}).some(
+			([p, r]) => !r.baseline && r.tree === routeKey(now, p)
+		)
+	)
 		return null;
 	return `no base to measure the change from (CHANGE_BASE is empty), and ${RECORD} judges no route on the drawn tree as it stands: ${ask(SHELL_ROUTES)}.`;
 }

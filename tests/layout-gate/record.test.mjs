@@ -8,7 +8,7 @@ import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { routeKey } from '../../template/frontend/scripts/layout-gate.mjs';
-import { ownChanges, refusal } from '../../template/frontend/scripts/check-layout-gate.mjs';
+import { ownChanges, refusal, unmeasured } from '../../template/frontend/scripts/check-layout-gate.mjs';
 
 const SCRIPTS = path.resolve(
 	path.dirname(fileURLToPath(import.meta.url)),
@@ -615,12 +615,51 @@ test('a pixel match with the Git baseline carries its stale approval to the new 
 	assert.equal(check().status, 0);
 });
 
-test('re-review retains the original blocking findings across unsuccessful attempts', () => {
+test('a baseline match is refused when the baseline commit already carries the unjudged redraw or differs from CHANGE_BASE', () => {
+	assert.equal(judge({ '/a': 'ship' }, 'p7', 'j1').status, 0);
+	const mainBase = commit('approved main');
+	// A branch commit redraws /a without judging it, so HEAD still carries main's record.
+	page('<p>a, redrawn with new pixels</p>\n');
+	const branchCommit = commit('unjudged redraw on branch');
+	base = branchCommit;
+
+	const report = run(['ship', 'ship'], []);
+	report.routes.splice(1);
+	Object.assign(report.routes[0], {
+		reused: 'baseline',
+		pictures: 'new pictures',
+		samples: []
+	});
+	// Comparing the unjudged branch commit against itself (tree === baseTree !== approval.tree) is refused.
+	const self = gate(report, 0);
+	assert.match(self.stderr, /cannot reuse baseline approval for \/a/);
+	assert.notEqual(recorded()['/a'].tree, routeKey(new Map([['src/routes/a/+page.svelte', '']]), '/a'));
+
+	// Even with a further edit over the unjudged branch commit, check-layout-gate against mainBase refuses it.
+	page('<p>a, redrawn with new pixels</p><!-- follow-up -->\n');
+	assert.equal(gate(report, 0).status, 0);
+	assert.equal(recorded()['/a'].baseline, branchCommit);
+	const againstMain = check({ CHANGE_BASE: mainBase, CI: 'true' });
+	assert.equal(againstMain.status, 1);
+	assert.match(againstMain.stderr, /\/a changed/);
+	// And with no CHANGE_BASE in CI, a baseline-carried record does not count as a fresh judgement.
+	const onlyA = new Map([['src/routes/a/+page.svelte', '1']]);
+	assert.match(
+		unmeasured(onlyA, {
+			routes: { '/a': { tree: routeKey(onlyA, '/a'), baseline: branchCommit } }
+		}),
+		/no base to measure/
+	);
+	base = mainBase;
+});
+
+test('re-review retains the original blocking findings across unsuccessful attempts and refuses unchanged pictures', () => {
 	const first = { severity: 'major', width: 390, what: 'Heading is clipped' };
 	const second = { severity: 'major', width: 1920, what: 'Tile blends into the background' };
 	const report = run(['fix', 'fix', 'ship'], []);
 	report.routes.splice(1);
 	const route = report.routes[0];
+	route.pictures = 'broken-pictures';
 	route.samples[0].findings = [first, second];
 	route.samples[1].findings = [second];
 	assert.equal(gate(report, 1).status, 1);
@@ -632,8 +671,15 @@ test('re-review retains the original blocking findings across unsuccessful attem
 	assert.equal(gate(report, 1).status, 1);
 	assert.deepEqual(recorded()['/a'].findings, [first, second]);
 
+	// A re-review on the exact same pictures that failed keeps the route at fix with its original findings.
 	route.verdict = 'pass';
 	route.samples = [{ verdict: 'ship' }, { verdict: 'ship' }];
+	assert.equal(gate(report, 0).status, 0);
+	assert.equal(recorded()['/a'].verdict, 'fix');
+	assert.deepEqual(recorded()['/a'].findings, [first, second]);
+
+	// Once the rendered pictures change and a majority of samples ship, the route ships.
+	route.pictures = 'fixed-pictures';
 	assert.equal(gate(report, 0).status, 0);
 	assert.equal(recorded()['/a'].verdict, 'ship');
 	assert.equal(recorded()['/a'].findings, undefined);

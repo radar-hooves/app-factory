@@ -87,7 +87,12 @@ interface Metrics {
 	docOverflowX: number;
 	status: number;
 	errorOverlay: boolean;
+	busy: boolean;
+	workspaceChooser: boolean;
+	identity: string;
 	landedOrigin: string;
+	landedPath: string;
+	landed: string;
 }
 interface Shot extends Metrics {
 	width: number;
@@ -304,13 +309,24 @@ async function discover(browser: Browser, baseURL: string, cap: number): Promise
 }
 
 async function measure(page: Page, status: number): Promise<Metrics> {
-	const landedOrigin = new URL(page.url()).origin;
+	const current = new URL(page.url());
+	const landedOrigin = current.origin;
+	const landedPath = current.pathname;
+	const landed = current.pathname + current.search;
 	const metrics = await page.evaluate(() => {
 		const main = document.querySelector('#ds-main');
 		const pageEl = document.querySelector('.ds-page');
 		const pageType = pageEl?.getAttribute('data-page') ?? null;
 		const frameMain = pageEl?.querySelector('.ds-page-main') as HTMLElement | null;
 		const root = document.documentElement;
+		const account = (
+			document.querySelector('.ds-shell button[aria-label="Account"]') as HTMLElement | null
+		)?.innerText.trim();
+		const workspace =
+			document
+				.querySelector('[data-testid="workspace-menu"]')
+				?.getAttribute('aria-label')
+				?.trim() ?? '';
 		return {
 			pageType,
 			shell: document.querySelector('.ds-shell') !== null,
@@ -335,10 +351,19 @@ async function measure(page: Page, status: number): Promise<Metrics> {
 				root.scrollWidth - root.clientWidth,
 				main ? main.scrollWidth - main.clientWidth : 0
 			),
-			errorOverlay: document.querySelector('vite-error-overlay') !== null
+			errorOverlay: document.querySelector('vite-error-overlay') !== null,
+			busy:
+				document.fonts.status !== 'loaded' ||
+				Array.from(
+					document.querySelectorAll(
+						'[aria-busy="true"], [data-slot="skeleton"], [data-slot="content-skeleton"], [data-slot="loading-state"], [role="status"][aria-label="Loading…"]'
+					)
+				).some((el) => (el as HTMLElement).getClientRects().length > 0),
+			workspaceChooser: document.querySelector('[data-testid="workspace-chooser"]') !== null,
+			identity: `${account ?? ''}|${workspace}`
 		};
 	});
-	return { ...metrics, status, landedOrigin };
+	return { ...metrics, status, landedOrigin, landedPath, landed };
 }
 
 function deterministic(path: string, origin: string, shots: Shot[]): string[] {
@@ -346,11 +371,15 @@ function deterministic(path: string, origin: string, shots: Shot[]): string[] {
 	for (const x of shots) {
 		const at = `${x.width} px: `;
 		if (x.landedOrigin !== origin) out.push(`${at}left the app for ${x.landedOrigin}`);
+		else if (path !== '/' && x.landedPath !== path && !x.landedPath.startsWith(`${path}/`))
+			out.push(`${at}redirected to ${x.landedPath}`);
 		// Home may stand outside the shell (a landing); every other route is a signed-in page.
 		else if (!x.shell && path !== '/')
 			out.push(`${at}no shell (not signed in, or the route left the app)`);
 		if (x.status >= 400) out.push(`${at}server error (HTTP ${x.status})`);
 		if (x.errorOverlay) out.push(`${at}dev error overlay showing`);
+		if (x.busy) out.push(`${at}still loading after settle timeout`);
+		if (x.workspaceChooser) out.push(`${at}workspace chooser showing instead of the page`);
 		if (x.shell && !x.barTitle) out.push(`${at}bar title missing`);
 		if (x.barTitleCut) out.push(`${at}bar title is cut off`);
 		if (x.shell && x.pageType === null) out.push(`${at}no page type frame`);
@@ -370,13 +399,11 @@ async function renderRoute(
 ): Promise<RouteResult> {
 	const shots: Shot[] = [];
 	const pictures = createHash('sha256');
-	let landed = path;
 	for (const vp of VIEWPORTS) {
 		const { context, page } = await openAt(browser, baseURL, vp);
 		try {
 			const response = await page.goto(path);
 			await settle(page);
-			landed = new URL(page.url()).pathname + new URL(page.url()).search;
 			const picture = await page.screenshot({ path: save ? shotPath(path, vp.width) : undefined });
 			pictures.update(`${vp.width}x${vp.height} `).update(picture);
 			shots.push({ width: vp.width, ...(await measure(page, response?.status() ?? 0)) });
@@ -384,6 +411,7 @@ async function renderRoute(
 			await context.close();
 		}
 	}
+	const landed = shots.map((s) => s.landed).join(' ');
 	const failures = deterministic(path, new URL(baseURL).origin, shots);
 	const pageType = shots[0]?.pageType ?? null;
 	return {
@@ -450,13 +478,21 @@ ${review.map((f, i) => `${ids[i]}. ${f.width} px, ${f.where}: ${f.what}`).join('
 
 function readSample(result: RouteResult, text: string, call: string): Omit<Sample, 'judge'> {
 	if (!result.review) return parseSample(text, call);
-	const body = text.replace(/```(?:json)?/gi, '').trim();
-	const parsed = JSON.parse(body) as { remaining?: unknown };
+	const body = text.replace(/```(?:json)?/gi, '');
+	const start = body.indexOf('{');
+	const end = body.lastIndexOf('}');
+	if (start < 0 || end <= start) throw new Error('no JSON object in reply');
+	const parsed = JSON.parse(body.slice(start, end + 1)) as { remaining?: unknown };
 	const byId = new Map(result.review.map((finding, i) => [String(i + 1), finding]));
-	if (!Array.isArray(parsed.remaining) || parsed.remaining.some((id) => !byId.has(id))) {
+	if (
+		!Array.isArray(parsed.remaining) ||
+		parsed.remaining.some(
+			(id) => (typeof id !== 'string' && typeof id !== 'number') || !byId.has(String(id))
+		)
+	) {
 		throw new Error('re-review did not return valid finding IDs');
 	}
-	const findings = [...new Set(parsed.remaining)].map((id) => byId.get(id)!);
+	const findings = [...new Set(parsed.remaining.map(String))].map((id) => byId.get(id)!);
 	return {
 		verdict: findings.length ? 'fix' : 'ship',
 		call,
@@ -596,6 +632,20 @@ async function pool<T>(items: T[], size: number, run: (item: T) => Promise<void>
 	);
 }
 
+const loopback = (host: string) =>
+	host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '0.0.0.0';
+
+function sameOrigin(a: string, b: string): boolean {
+	const ua = new URL(a);
+	const ub = new URL(b);
+	if (ua.origin === ub.origin) return true;
+	const portA = ua.port || (ua.protocol === 'https:' ? '443' : '80');
+	const portB = ub.port || (ub.protocol === 'https:' ? '443' : '80');
+	return (
+		ua.protocol === ub.protocol && portA === portB && loopback(ua.hostname) && loopback(ub.hostname)
+	);
+}
+
 /** Three samples a measured-clean route; it ships on a majority of the three, or on all three when the fallback judged any. */
 async function judge(
 	browser: Browser,
@@ -608,10 +658,14 @@ async function judge(
 		: undefined;
 	const baseline = process.env.LAYOUT_GATE_BASELINE_URL;
 	const base = process.env.LAYOUT_GATE_BASELINE_COMMIT;
+	const eligible =
+		process.env.LAYOUT_GATE_BASELINE_ROUTES !== undefined
+			? new Set(process.env.LAYOUT_GATE_BASELINE_ROUTES.split(',').filter(Boolean))
+			: null;
 	const forced = process.env.LAYOUT_GATE_REJUDGE === '1';
 	if (baseline && !base)
 		throw new Error('layout gate: run baseline comparisons via pnpm layout-gate');
-	if (baseline && new URL(baseline).origin === new URL(baseURL).origin) {
+	if (baseline && sameOrigin(baseline, baseURL)) {
 		throw new Error('layout gate: the baseline must run on a separate origin');
 	}
 	const prior =
@@ -625,14 +679,14 @@ async function judge(
 	for (const r of results) {
 		if (forced) continue;
 		const was = kept?.[r.path];
-		if (
-			base &&
+		const matchingFix =
+			Boolean(base) &&
 			was?.verdict === 'fix' &&
 			was.reviewBase === base &&
 			was.prompt === r.prompt &&
-			was.findings?.length
-		) {
-			r.review = was.findings;
+			Boolean(was.findings?.length);
+		if (matchingFix) {
+			r.review = was!.findings;
 		}
 		if (r.failures.length) continue;
 		if (was?.verdict === 'ship' && was.prompt === r.prompt && was.pictures === r.pictures) {
@@ -641,6 +695,7 @@ async function judge(
 		}
 		if (
 			baseline &&
+			(!eligible || eligible.has(r.path)) &&
 			approved?.[r.path]?.verdict === 'ship' &&
 			approved[r.path]?.prompt === r.prompt
 		) {
@@ -648,14 +703,19 @@ async function judge(
 			if (
 				!previous.failures.length &&
 				previous.landed === r.landed &&
+				previous.shots.every((s, i) => s.identity === r.shots[i]?.identity) &&
 				previous.pictures === r.pictures
 			) {
 				r.reused = 'baseline';
 				continue;
 			}
 		}
+		if (matchingFix && was?.pictures && was.pictures === r.pictures) {
+			r.verdict = 'broken';
+			continue;
+		}
 	}
-	const clean = results.filter((r) => !r.failures.length && !r.reused);
+	const clean = results.filter((r) => !r.failures.length && !r.reused && r.verdict === 'pass');
 	if (clean.length && (!process.env.LITELLM_URL || !process.env.LITELLM_VIRTUAL_KEY)) {
 		throw new Error(
 			'layout gate: model calls need LITELLM_URL and LITELLM_VIRTUAL_KEY vended from the household broker; use LAYOUT_GATE_JUDGE=off for a dry run.'
@@ -685,7 +745,7 @@ async function judge(
 		const needed = r.samples.some((s) => s.judge === FALLBACK)
 			? SAMPLES
 			: Math.floor(SAMPLES / 2) + 1;
-		if (ships < needed) r.verdict = 'broken';
+		if (ships < needed || r.samples.some((s) => s.verdict === 'error')) r.verdict = 'broken';
 	}
 }
 

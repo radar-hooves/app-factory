@@ -277,39 +277,96 @@ function writeRecord(files, base) {
 		return;
 	}
 	const record = existsSync(RECORD) ? JSON.parse(readFileSync(RECORD, 'utf8')) : { routes: {} };
-	const before = report.routes.some((r) => r.reused === 'baseline')
-		? JSON.parse(git('show', `${base}:./${RECORD}`).join('\n'))
-		: null;
+	const prior =
+		base && report.routes.some((r) => r.reused === 'baseline')
+			? git('show', `${base}:./${RECORD}`)
+			: null;
+	const before = prior ? JSON.parse(prior.join('\n')) : null;
+	const baseFiles = before ? drawnFiles(base) : null;
 	const judged = new Date().toISOString();
 	for (const r of report.routes) {
-		if (r.reused) {
-			const approval = (r.reused === 'baseline' ? before : record).routes[r.path];
+		const tree = routeKey(files, r.path);
+		if (r.reused === 'baseline') {
+			const approval = before?.routes?.[r.path];
+			const baseTree = baseFiles ? routeKey(baseFiles, r.path) : null;
+			if (
+				!base ||
+				approval?.verdict !== 'ship' ||
+				!approval.prompt ||
+				approval.prompt !== r.prompt ||
+				!r.pictures ||
+				(approval.tree !== baseTree && tree === baseTree)
+			) {
+				console.error(
+					`layout-gate: cannot reuse baseline approval for ${r.path}; run without LAYOUT_GATE_BASELINE_URL.`
+				);
+				return;
+			}
+			const { baseline: _b, reviewBase: _rb, findings: _f, failures: _fa, ...clean } = approval;
 			record.routes[r.path] = {
-				...approval,
-				tree: routeKey(files, r.path),
+				...clean,
+				tree,
 				pictures: r.pictures,
-				...(r.reused === 'baseline' ? { baseline: base } : {})
+				baseline: base
 			};
 			continue;
 		}
+		if (r.reused) {
+			const approval = record.routes?.[r.path];
+			if (
+				approval?.verdict !== 'ship' ||
+				!approval.prompt ||
+				approval.prompt !== r.prompt ||
+				(r.pictures && approval.pictures !== r.pictures)
+			) {
+				console.error(`layout-gate: cannot reuse record approval for ${r.path}; run it again.`);
+				return;
+			}
+			record.routes[r.path] = {
+				...approval,
+				tree,
+				...(r.pictures ? { pictures: r.pictures } : {})
+			};
+			continue;
+		}
+		const review = Array.isArray(r.review) && r.review.length ? r.review : null;
+		const prev = record.routes?.[r.path];
+		const unchangedFix =
+			Boolean(review) &&
+			Boolean(r.pictures) &&
+			prev?.verdict === 'fix' &&
+			prev?.pictures === r.pictures;
+		const ships = r.samples.filter((s) => s.verdict === 'ship').length;
+		const needed = r.samples.some((s) => s.judge === 'google/argon')
+			? 3
+			: Math.floor(r.samples.length / 2) + 1;
+		const passed =
+			r.verdict === 'pass' &&
+			!r.failures.length &&
+			r.samples.length > 0 &&
+			ships >= needed &&
+			!unchangedFix;
 		const findings =
-			r.review ??
+			review ??
 			r.samples.flatMap((s) =>
 				s.verdict === 'fix' ? (s.findings ?? []).filter((f) => f.severity === 'major') : []
 			);
 		const hasFindings =
-			r.review ||
-			r.samples
-				.filter((s) => s.verdict === 'fix')
-				.every((s) => s.findings?.some((f) => f.severity === 'major'));
+			Boolean(review) ||
+			(r.samples.some((s) => s.verdict === 'fix') &&
+				r.samples
+					.filter((s) => s.verdict === 'fix')
+					.every((s) => s.findings?.some((f) => f.severity === 'major')));
 		record.routes[r.path] = {
-			tree: routeKey(files, r.path),
+			tree,
 			pictures: r.pictures,
 			judged,
 			prompt: r.prompt,
-			judge: [...new Set(r.samples.map((s) => s.judge))].join(' and ') || undefined,
-			verdict: r.verdict === 'pass' ? 'ship' : 'fix',
-			...(r.verdict === 'broken' && findings.length && hasFindings && base
+			judge:
+				[...new Set(r.samples.map((s) => s.judge).filter(Boolean))].join(' and ') ||
+				(unchangedFix ? prev?.judge : undefined),
+			verdict: passed ? 'ship' : 'fix',
+			...(!passed && findings.length && hasFindings && base
 				? {
 						reviewBase: base,
 						findings: [...new Map(findings.map((f) => [JSON.stringify(f), f])).values()]
@@ -317,7 +374,11 @@ function writeRecord(files, base) {
 				: {}),
 			...(r.failures.length
 				? { failures: r.failures }
-				: { samples: r.samples.map((s) => `${s.verdict} ${s.call}`.trim()) })
+				: {
+						samples: r.samples.length
+							? r.samples.map((s) => `${s.verdict} ${s.call ?? ''}`.trim())
+							: (prev?.samples ?? [])
+					})
 		};
 	}
 	record.routes = Object.fromEntries(
@@ -381,6 +442,19 @@ function main(argv) {
 		return 1;
 	}
 	env.LAYOUT_GATE_BASELINE_COMMIT = base ?? '';
+	if (env.LAYOUT_GATE_BASELINE_URL && base) {
+		const prior = git('show', `${base}:./${RECORD}`);
+		const before = prior ? JSON.parse(prior.join('\n')) : null;
+		const baseFiles = drawnFiles(base);
+		env.LAYOUT_GATE_BASELINE_ROUTES = Object.entries(before?.routes ?? {})
+			.filter(([p, r]) => {
+				if (r?.verdict !== 'ship') return false;
+				const baseTree = routeKey(baseFiles, p);
+				return r.tree === baseTree || routeKey(files, p) !== baseTree;
+			})
+			.map(([p]) => p)
+			.join(',');
+	}
 	rmSync(REPORT, { force: true });
 	const r = spawnSync('playwright', ['test', '--config', 'playwright.layout.config.ts'], {
 		stdio: 'inherit',
