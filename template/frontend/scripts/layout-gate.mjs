@@ -265,7 +265,7 @@ export function renders(files, route) {
 export const routeKey = (files, route) =>
 	treeKey(new Map([...renders(files, route)].map((p) => [p, files.get(p)])));
 
-function writeRecord(files) {
+function writeRecord(files, base) {
 	if (!existsSync(REPORT)) return;
 	const report = JSON.parse(readFileSync(REPORT, 'utf8'));
 	if (!report.judging || !report.done) return;
@@ -277,13 +277,31 @@ function writeRecord(files) {
 		return;
 	}
 	const record = existsSync(RECORD) ? JSON.parse(readFileSync(RECORD, 'utf8')) : { routes: {} };
+	const before = report.routes.some((r) => r.reused === 'baseline')
+		? JSON.parse(git('show', `${base}:./${RECORD}`).join('\n'))
+		: null;
 	const judged = new Date().toISOString();
 	for (const r of report.routes) {
-		// The picture is the one the record already judged ship: only the files that drew it moved.
-		if (r.reused && record.routes[r.path]) {
-			record.routes[r.path] = { ...record.routes[r.path], tree: routeKey(files, r.path) };
+		if (r.reused) {
+			const approval = (r.reused === 'baseline' ? before : record).routes[r.path];
+			record.routes[r.path] = {
+				...approval,
+				tree: routeKey(files, r.path),
+				pictures: r.pictures,
+				...(r.reused === 'baseline' ? { baseline: base } : {})
+			};
 			continue;
 		}
+		const findings =
+			r.review ??
+			r.samples.flatMap((s) =>
+				s.verdict === 'fix' ? (s.findings ?? []).filter((f) => f.severity === 'major') : []
+			);
+		const hasFindings =
+			r.review ||
+			r.samples
+				.filter((s) => s.verdict === 'fix')
+				.every((s) => s.findings?.some((f) => f.severity === 'major'));
 		record.routes[r.path] = {
 			tree: routeKey(files, r.path),
 			pictures: r.pictures,
@@ -291,6 +309,12 @@ function writeRecord(files) {
 			prompt: r.prompt,
 			judge: [...new Set(r.samples.map((s) => s.judge))].join(' and ') || undefined,
 			verdict: r.verdict === 'pass' ? 'ship' : 'fix',
+			...(r.verdict === 'broken' && findings.length && hasFindings && base
+				? {
+						reviewBase: base,
+						findings: [...new Map(findings.map((f) => [JSON.stringify(f), f])).values()]
+					}
+				: {}),
 			...(r.failures.length
 				? { failures: r.failures }
 				: { samples: r.samples.map((s) => `${s.verdict} ${s.call}`.trim()) })
@@ -349,12 +373,20 @@ function main(argv) {
 	if (all) delete env.LAYOUT_GATE_ROUTES;
 	else env.LAYOUT_GATE_ROUTES = routes.join(',');
 	const files = drawnFiles();
+	const baseRef =
+		process.env.CHANGE_BASE || git('merge-base', 'origin/main', 'HEAD')?.[0] || 'HEAD';
+	const base = git('rev-parse', '--verify', `${baseRef}^{commit}`)?.[0];
+	if (env.LAYOUT_GATE_BASELINE_URL && !base) {
+		console.error(`layout-gate: cannot resolve baseline commit ${baseRef}.`);
+		return 1;
+	}
+	env.LAYOUT_GATE_BASELINE_COMMIT = base ?? '';
 	rmSync(REPORT, { force: true });
 	const r = spawnSync('playwright', ['test', '--config', 'playwright.layout.config.ts'], {
 		stdio: 'inherit',
 		env
 	});
-	writeRecord(files);
+	writeRecord(files, base);
 	return r.status ?? 1;
 }
 

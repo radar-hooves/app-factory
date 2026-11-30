@@ -590,3 +590,51 @@ test("an app's own redraw of a page already at fix is still held", () => {
 	assert.equal(r.status, 1);
 	assert.match(r.stderr, /\/b judges fix on this tree/);
 });
+
+test('a pixel match with the Git baseline carries its stale approval to the new tree', () => {
+	assert.equal(judge({ '/a': 'ship' }, 'p7', 'j1').status, 0);
+	const approval = recorded()['/a'];
+	page('<p>a, as it renders on main now</p>\n');
+	base = commit('main moved since the last pictures');
+	page('<p>a, as it renders on main now</p><!-- pixel-neutral edit -->\n');
+	const report = run(['ship', 'ship'], []);
+	report.routes.splice(1);
+	Object.assign(report.routes[0], {
+		reused: 'baseline',
+		pictures: 'current pictures',
+		samples: []
+	});
+	assert.equal(gate(report, 0).status, 0);
+	assert.deepEqual(recorded()['/a'], {
+		...approval,
+		tree: recorded()['/a'].tree,
+		pictures: 'current pictures',
+		baseline: base
+	});
+	assert.notEqual(recorded()['/a'].tree, approval.tree);
+	assert.equal(check().status, 0);
+});
+
+test('re-review retains the original blocking findings across unsuccessful attempts', () => {
+	const first = { severity: 'major', width: 390, what: 'Heading is clipped' };
+	const second = { severity: 'major', width: 1920, what: 'Tile blends into the background' };
+	const report = run(['fix', 'fix', 'ship'], []);
+	report.routes.splice(1);
+	const route = report.routes[0];
+	route.samples[0].findings = [first, second];
+	route.samples[1].findings = [second];
+	assert.equal(gate(report, 1).status, 1);
+	assert.deepEqual(recorded()['/a'].findings, [first, second]);
+	assert.match(recorded()['/a'].reviewBase, /^[0-9a-f]{40}$/);
+
+	route.review = [first, second];
+	route.samples[0].findings = [second];
+	assert.equal(gate(report, 1).status, 1);
+	assert.deepEqual(recorded()['/a'].findings, [first, second]);
+
+	route.verdict = 'pass';
+	route.samples = [{ verdict: 'ship' }, { verdict: 'ship' }];
+	assert.equal(gate(report, 0).status, 0);
+	assert.equal(recorded()['/a'].verdict, 'ship');
+	assert.equal(recorded()['/a'].findings, undefined);
+});

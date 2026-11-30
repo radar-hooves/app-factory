@@ -12,21 +12,23 @@
  *
  * Environment:
  * - LAYOUT_GATE_BASE_URL   (config) gate a server already running.
+ * - LAYOUT_GATE_BASELINE_URL  a second server running CHANGE_BASE (default: merge-base
+ *   with origin/main, else HEAD), with the same data, identity and rendering environment.
  * - LAYOUT_GATE_ROUTES     comma-separated paths to gate instead of crawling.
  * - LAYOUT_GATE_MAX_ROUTES crawl cap, default 30.
  * - LAYOUT_GATE_JUDGE      `off` renders, measures and reports with no model call.
  * - LITELLM_URL, LITELLM_VIRTUAL_KEY  the proxy and a key vended from the broker
  *   (`portcullis exec --vend LITELLM_VIRTUAL_KEY=<the app's gateway key> -- pnpm
- *   layout-gate`); both are required while the judge is on. The key is never
+ *   layout-gate`); both are required for model calls. The key is never
  *   printed or written.
- * - LAYOUT_GATE_REJUDGE   `1` judges a route whose pictures the record already holds as ship.
+ * - LAYOUT_GATE_REJUDGE   `1` forces a full review, bypassing reuse and prior findings.
  * - AGY_HOME               the Gemini seat's home (default /var/lib/agy/google on atlas),
  *   where `agy` holds the household's Google AI Ultra login. When codex/sol is
  *   unavailable (a 5xx, a usage limit, no answer) a sample goes to `agy -p` instead, on
  *   the same prompt; never on sol's verdict. A route the fallback judged ships only on all
  *   three samples.
  */
-import { execFile } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -41,6 +43,8 @@ interface KeptRoute {
 	verdict?: string;
 	prompt?: string;
 	pictures?: string;
+	reviewBase?: string;
+	findings?: Finding[];
 }
 const VIEWPORTS = ANSWER.split(',').map((pair) => {
 	const m = /^\s*(\d+)x(\d+)\s*$/.exec(pair);
@@ -112,7 +116,8 @@ interface RouteResult {
 	/** The pictures themselves, hashed with the viewports: a rerun that draws the same ones asks nobody again. */
 	pictures: string;
 	/** Set when the record already holds a ship for these pictures under this prompt; no judge was asked. */
-	reused: boolean;
+	reused: false | 'record' | 'baseline';
+	review?: Finding[];
 	shots: Shot[];
 	failures: string[];
 	samples: Sample[];
@@ -357,8 +362,14 @@ function deterministic(path: string, origin: string, shots: Shot[]): string[] {
 	return out;
 }
 
-async function renderRoute(browser: Browser, baseURL: string, path: string): Promise<RouteResult> {
+async function renderRoute(
+	browser: Browser,
+	baseURL: string,
+	path: string,
+	save = true
+): Promise<RouteResult> {
 	const shots: Shot[] = [];
+	const pictures = createHash('sha256');
 	let landed = path;
 	for (const vp of VIEWPORTS) {
 		const { context, page } = await openAt(browser, baseURL, vp);
@@ -366,16 +377,14 @@ async function renderRoute(browser: Browser, baseURL: string, path: string): Pro
 			const response = await page.goto(path);
 			await settle(page);
 			landed = new URL(page.url()).pathname + new URL(page.url()).search;
-			await page.screenshot({ path: shotPath(path, vp.width) });
+			const picture = await page.screenshot({ path: save ? shotPath(path, vp.width) : undefined });
+			pictures.update(`${vp.width}x${vp.height} `).update(picture);
 			shots.push({ width: vp.width, ...(await measure(page, response?.status() ?? 0)) });
 		} finally {
 			await context.close();
 		}
 	}
 	const failures = deterministic(path, new URL(baseURL).origin, shots);
-	const pictures = createHash('sha256');
-	for (const vp of VIEWPORTS)
-		pictures.update(`${vp.width}x${vp.height} `).update(readFileSync(shotPath(path, vp.width)));
 	const pageType = shots[0]?.pageType ?? null;
 	return {
 		path,
@@ -420,6 +429,42 @@ function parseSample(text: string, call: string): Omit<Sample, 'judge'> {
 	};
 }
 
+function request(result: RouteResult) {
+	const { review } = result;
+	if (!review) return { text: prompt(result.pageType), schema: SCHEMA };
+	const ids = review.map((_, i) => String(i + 1));
+	return {
+		text: `Check only whether the original blocking faults below remain visible in the new screenshots.
+The images are in viewport order: ${VIEWPORTS.map((vp) => vp.width).join(', ')} CSS px.
+A fault is resolved when the original problem is gone, regardless of the fix used.
+Return only the IDs of the original faults that remain. Ignore new faults and preferences.
+${review.map((f, i) => `${ids[i]}. ${f.width} px, ${f.where}: ${f.what}`).join('\n')}`,
+		schema: {
+			type: 'object',
+			additionalProperties: false,
+			required: ['remaining'],
+			properties: { remaining: { type: 'array', items: { type: 'string', enum: ids } } }
+		}
+	};
+}
+
+function readSample(result: RouteResult, text: string, call: string): Omit<Sample, 'judge'> {
+	if (!result.review) return parseSample(text, call);
+	const body = text.replace(/```(?:json)?/gi, '').trim();
+	const parsed = JSON.parse(body) as { remaining?: unknown };
+	const byId = new Map(result.review.map((finding, i) => [String(i + 1), finding]));
+	if (!Array.isArray(parsed.remaining) || parsed.remaining.some((id) => !byId.has(id))) {
+		throw new Error('re-review did not return valid finding IDs');
+	}
+	const findings = [...new Set(parsed.remaining)].map((id) => byId.get(id)!);
+	return {
+		verdict: findings.length ? 'fix' : 'ship',
+		call,
+		summary: `${findings.length} original blocking findings remain`,
+		findings
+	};
+}
+
 /** The primary judge cannot be had: not its verdict, which is never a reason to ask another. */
 class Unavailable extends Error {}
 
@@ -427,6 +472,7 @@ class Unavailable extends Error {}
 class Settled extends Error {}
 
 async function askSol(result: RouteResult): Promise<Sample> {
+	const { text, schema } = request(result);
 	const images = VIEWPORTS.map((vp) => ({
 		type: 'image_url',
 		image_url: {
@@ -445,12 +491,10 @@ async function askSol(result: RouteResult): Promise<Sample> {
 			body: JSON.stringify({
 				model: MODEL,
 				// All of it is the user's message: sol refuses a system message.
-				messages: [
-					{ role: 'user', content: [{ type: 'text', text: prompt(result.pageType) }, ...images] }
-				],
+				messages: [{ role: 'user', content: [{ type: 'text', text }, ...images] }],
 				response_format: {
 					type: 'json_schema',
-					json_schema: { name: 'judgement', strict: true, schema: SCHEMA }
+					json_schema: { name: 'judgement', strict: true, schema }
 				}
 			}),
 			signal: controller.signal
@@ -462,7 +506,7 @@ async function askSol(result: RouteResult): Promise<Sample> {
 		};
 		const call = res.headers.get('x-litellm-call-id') ?? json.id ?? '';
 		return {
-			...parseSample(String(json.choices?.[0]?.message?.content ?? ''), call),
+			...readSample(result, String(json.choices?.[0]?.message?.content ?? ''), call),
 			judge: MODEL
 		};
 	} catch (error) {
@@ -481,10 +525,11 @@ let agyQueue: Promise<unknown> = Promise.resolve();
 
 function askAgy(result: RouteResult): Promise<Sample> {
 	const files = VIEWPORTS.map((vp) => resolve(shotPath(result.path, vp.width)));
-	const text = `${prompt(result.pageType)}
+	const { text: instructions, schema } = request(result);
+	const text = `${instructions}
 
 The images are files, in this order; read each one: ${files.join(', ')}.
-Reply with only one JSON object that matches this JSON schema: ${JSON.stringify(SCHEMA)}`;
+Reply with only one JSON object that matches this JSON schema: ${JSON.stringify(schema)}`;
 	const run = () =>
 		new Promise<Sample>((done, fail) => {
 			// A fix already in breaks the route whatever this answers: the fallback ships only unanimously.
@@ -516,7 +561,7 @@ Reply with only one JSON object that matches this JSON schema: ${JSON.stringify(
 						const r = (JSON.parse(last) as { result: Record<string, string> }).result;
 						if (r.status !== 'SUCCESS') throw new Error(`agy ${r.status}`);
 						const sample = {
-							...parseSample(r.response ?? '', r.conversation_id ?? ''),
+							...readSample(result, r.response ?? '', r.conversation_id ?? ''),
 							judge: FALLBACK
 						};
 						// In the sample list before the next queued call looks at it.
@@ -552,20 +597,70 @@ async function pool<T>(items: T[], size: number, run: (item: T) => Promise<void>
 }
 
 /** Three samples a measured-clean route; it ships on a majority of the three, or on all three when the fallback judged any. */
-async function judge(results: RouteResult[], write: () => void): Promise<void> {
+async function judge(
+	browser: Browser,
+	baseURL: string,
+	results: RouteResult[],
+	write: () => void
+): Promise<void> {
 	const kept = existsSync(RECORD)
 		? (JSON.parse(readFileSync(RECORD, 'utf8')) as { routes?: Record<string, KeptRoute> }).routes
 		: undefined;
+	const baseline = process.env.LAYOUT_GATE_BASELINE_URL;
+	const base = process.env.LAYOUT_GATE_BASELINE_COMMIT;
+	const forced = process.env.LAYOUT_GATE_REJUDGE === '1';
+	if (baseline && !base)
+		throw new Error('layout gate: run baseline comparisons via pnpm layout-gate');
+	if (baseline && new URL(baseline).origin === new URL(baseURL).origin) {
+		throw new Error('layout gate: the baseline must run on a separate origin');
+	}
+	const prior =
+		baseline && !forced
+			? spawnSync('git', ['show', `${base}:./${RECORD}`], { encoding: 'utf8' })
+			: null;
+	const approved =
+		prior?.status === 0
+			? (JSON.parse(prior.stdout) as { routes?: Record<string, KeptRoute> }).routes
+			: undefined;
 	for (const r of results) {
+		if (forced) continue;
 		const was = kept?.[r.path];
-		r.reused =
-			!r.failures.length &&
-			process.env.LAYOUT_GATE_REJUDGE !== '1' &&
-			was?.verdict === 'ship' &&
+		if (
+			base &&
+			was?.verdict === 'fix' &&
+			was.reviewBase === base &&
 			was.prompt === r.prompt &&
-			was.pictures === r.pictures;
+			was.findings?.length
+		) {
+			r.review = was.findings;
+		}
+		if (r.failures.length) continue;
+		if (was?.verdict === 'ship' && was.prompt === r.prompt && was.pictures === r.pictures) {
+			r.reused = 'record';
+			continue;
+		}
+		if (
+			baseline &&
+			approved?.[r.path]?.verdict === 'ship' &&
+			approved[r.path]?.prompt === r.prompt
+		) {
+			const previous = await renderRoute(browser, baseline, r.path, false);
+			if (
+				!previous.failures.length &&
+				previous.landed === r.landed &&
+				previous.pictures === r.pictures
+			) {
+				r.reused = 'baseline';
+				continue;
+			}
+		}
 	}
 	const clean = results.filter((r) => !r.failures.length && !r.reused);
+	if (clean.length && (!process.env.LITELLM_URL || !process.env.LITELLM_VIRTUAL_KEY)) {
+		throw new Error(
+			'layout gate: model calls need LITELLM_URL and LITELLM_VIRTUAL_KEY vended from the household broker; use LAYOUT_GATE_JUDGE=off for a dry run.'
+		);
+	}
 	await pool(
 		clean.flatMap((r) => Array.from({ length: SAMPLES }, () => r)),
 		JUDGE_CONCURRENCY,
@@ -600,18 +695,23 @@ function report(results: RouteResult[], judging: boolean): string {
 	const judges = [...new Set(results.flatMap((r) => r.samples.map((s) => s.judge)))].filter(
 		Boolean
 	);
-	const by = judging
-		? `judged by ${judges.join(' and ') || MODEL}, ${SAMPLES} samples a route`
-		: 'judge off';
+	const by = !judging
+		? 'judge off'
+		: judges.length
+			? `judged by ${judges.join(' and ')}, ${SAMPLES} samples a route`
+			: 'no model verdicts';
 	const summary = `${results.length} routes, ${broken} broken, at ${widths} px, ${by}`;
 	const rank = (f: Finding) => (f.severity === 'major' ? 0 : 1);
 	const lines: string[] = [];
 	for (const r of results) {
-		const tally = r.reused
-			? '  ship (same pictures as the record)'
-			: r.samples.length
-				? `  ${r.samples.map((s) => s.verdict).join(', ')}`
-				: '';
+		const tally =
+			r.reused === 'baseline'
+				? '  ship (same pictures as the Git baseline)'
+				: r.reused === 'record'
+					? '  ship (same pictures as the record)'
+					: r.samples.length
+						? `  ${r.samples.map((s) => s.verdict).join(', ')}`
+						: '';
 		lines.push(
 			`${r.verdict === 'pass' ? 'PASS' : 'BROKEN'}  ${r.path}  ${r.pageType ?? 'no page type'}${tally}`
 		);
@@ -632,11 +732,7 @@ function report(results: RouteResult[], judging: boolean): string {
 
 test('layout gate', async ({ browser, baseURL }) => {
 	const judging = (process.env.LAYOUT_GATE_JUDGE ?? 'on').toLowerCase() !== 'off';
-	if (judging && (!process.env.LITELLM_URL || !process.env.LITELLM_VIRTUAL_KEY)) {
-		throw new Error(
-			'layout gate: the judge needs LITELLM_URL and LITELLM_VIRTUAL_KEY (a key vended from the household broker); set both, or LAYOUT_GATE_JUDGE=off for a dry run.'
-		);
-	}
+
 	if (!baseURL) throw new Error('layout gate: no baseURL; set LAYOUT_GATE_BASE_URL.');
 	mkdirSync(OUT, { recursive: true });
 
@@ -665,7 +761,7 @@ test('layout gate', async ({ browser, baseURL }) => {
 		results.push(await renderRoute(browser, baseURL, path));
 		write();
 	}
-	if (judging) await judge(results, write);
+	if (judging) await judge(browser, baseURL, results, write);
 	const md = write(true);
 	console.log(`${md.trim().split('\n').pop()}\nreport: ${join(process.cwd(), OUT, 'report.md')}`);
 
