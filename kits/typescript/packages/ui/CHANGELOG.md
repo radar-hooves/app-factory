@@ -2,6 +2,18 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.11.27] - 2026-11-30
+
+Need: a page built on `RecordList` whose rows run on below its box still reads as finished, and the layout gate's judge calls /property/property-managers and /spending/categories-and-rules `fix` for it, three samples on two runs, on 2026.11.25, which already carried 2026.11.23's fade (consumer: godswood's panel session, 30/11/2026). Measured in Chromium (`?surface=records&long=1`, 1728 wide): the 2026.11.23 veil is `--background` over a textured, tinted ground, so the cut last row shows no cue; the mask fades that row into whatever the ground is.
+
+### Changed
+
+- **A list's foot cue is a mask, not a veil.** `.ds-foot-fade` (`RecordList`, `Ledger`) fades the last 1rem of its box to transparent while there is more below, driven by the scroll position, gone at the end and on a list that fits. A 2rem fade washed out the last visible row, so the depth is 1rem. The shell's own fade is unchanged.
+
+### Consumer must change
+
+- Nothing. An app that added its own mask or `data-rec-more` action to `RecordList` deletes it.
+
 ## [2026.11.26] - 2026-11-27
 
 Need: six from the operator's screen walk of godswood on his phone (411px) and desktop (consumer: godswood via master-project, radar-hooves/godswood#958). Measured in Chromium (`drive.mjs`, 411, 360 and 1440 wide): the bar holds the menu and four icon buttons on one row (61px; two rows, 113px, before); a phone's `RecordList` and `Ledger` grow to their rows and the page's scroller carries them, a 800-row ledger staying windowed (19 to 28 rows in the DOM); the column's sections fold and the folds survive a reload; a touch checkbox is 24px painted, 45px to hit.

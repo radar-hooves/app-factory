@@ -1158,11 +1158,26 @@
 	   of travel; with no overflow the timeline is inactive and the base opacity
 	   0 holds. Where scroll timelines are unsupported the rule never applies, so
 	   no cue is better than a permanent veil over the last row. A list that
-	   scrolls inside its own box (RecordList, Ledger) carries .ds-foot-fade for
-	   the same cue. */
+	   scrolls inside its own box (RecordList, Ledger) carries .ds-foot-fade: a
+	   mask that fades the last 1rem of the box to nothing, whatever ground the
+	   list stands on (a veil in --background shows as a pale band on a textured
+	   or tinted ground and reads as no cue); the same scroll timeline drives
+	   its depth. */
+	@property --ds-more {
+		syntax: '<length>';
+		inherits: false;
+		initial-value: 0px;
+	}
+
 	@supports (animation-timeline: scroll()) {
-		.ds-shell-main::after,
-		.ds-foot-fade::after {
+		.ds-foot-fade {
+			mask-image: linear-gradient(to bottom, black calc(100% - var(--ds-more)), transparent);
+			animation: ds-more-depth linear both;
+			animation-timeline: scroll(self block);
+			animation-range: calc(100% - 1rem) 100%;
+		}
+
+		.ds-shell-main::after {
 			content: '';
 			position: sticky;
 			bottom: 0;
@@ -1175,6 +1190,15 @@
 			animation: ds-more-below linear both;
 			animation-timeline: scroll(nearest block);
 			animation-range: calc(100% - 2.5rem) 100%;
+		}
+	}
+
+	@keyframes ds-more-depth {
+		from {
+			--ds-more: 1rem;
+		}
+		to {
+			--ds-more: 0px;
 		}
 	}
 
@@ -1811,9 +1835,12 @@
 			overflow: visible !important;
 			background: none !important;
 		}
-		.ds-shell-main::after,
-		.ds-foot-fade::after {
+		.ds-shell-main::after {
 			display: none !important;
+		}
+		.ds-foot-fade {
+			mask-image: none !important;
+			animation: none !important;
 		}
 	}
 }

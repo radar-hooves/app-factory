@@ -2311,8 +2311,12 @@ window.__probe = { composite, stack, contrast, inkRatio, fillRatio };
 		const fade = () =>
 			page.evaluate(() => {
 				const el = document.querySelector('[data-slot="record-rows"]');
-				const s = getComputedStyle(el, '::after');
-				return { opacity: Number(s.opacity), position: s.position, over: el.scrollHeight > el.clientHeight };
+				const s = getComputedStyle(el);
+				return {
+					depth: parseFloat(s.getPropertyValue('--ds-more')),
+					masked: s.maskImage !== 'none',
+					over: el.scrollHeight > el.clientHeight
+				};
 			});
 		const top = await fade();
 		await page.evaluate(() => {
@@ -2322,9 +2326,9 @@ window.__probe = { composite, stack, contrast, inkRatio, fillRatio };
 		await page.waitForTimeout(100);
 		const end = await fade();
 		check(
-			`list foot fade @${w}: shown at the top of an overflowing list, gone at its end`,
-			top.over && top.opacity > 0.9 && end.opacity < 0.1 && top.position === 'sticky',
-			`over ${top.over}, top ${top.opacity}, end ${end.opacity}, ${top.position}`
+			`list foot fade @${w}: a 16px mask on an overflowing list, gone at its end`,
+			top.over && top.masked && top.depth > 15 && end.depth < 1,
+			`over ${top.over}, top ${top.depth}px, end ${end.depth}px, masked ${top.masked}`
 		);
 		await page.evaluate(() => (document.querySelector('[data-slot="record-rows"]').scrollTop = 0));
 		await page.waitForTimeout(100);
