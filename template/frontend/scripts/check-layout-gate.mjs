@@ -22,6 +22,7 @@
 // GitHub's storage or the repo: the push after the merge reads the same judgement of the same
 // tree instead of asking again, and no job holds a credential that can push.
 // A change that redraws nothing is never asked.
+// A verdict carried from a baseline commit (`baseline` in the record) is fetched when the clone lacks it.
 //   CHANGE_BASE  the commit the change is measured from (the pipeline's plan); by hand, the
 //                merge-base with origin/main.
 import { spawnSync } from 'node:child_process';
@@ -260,6 +261,12 @@ function main() {
 				console.error(`layout gate: cannot fetch the base ${base}: ${f.stderr.trim()}`);
 				return 1;
 			}
+		}
+		// A verdict carried from a baseline is checked against that commit's files, which a shallow clone lacks.
+		for (const r of Object.values(record?.routes ?? {})) {
+			const c = String(r.baseline ?? '');
+			if (/^[0-9a-f]{40}$/.test(c) && git('cat-file', '-e', `${c}^{commit}`).status !== 0)
+				git('fetch', '--no-tags', ...depth(), 'origin', c);
 		}
 		const was = factoryCommit(git('show', `${base}:${ANSWERS}`).stdout);
 		const update =
