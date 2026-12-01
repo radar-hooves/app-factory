@@ -1458,6 +1458,23 @@ def test_a_pnpm_member_declares_reads_in_package_json(app):
     assert p["reasons"]["frontend"] == ["reads docs/road.json"]
 
 
+def test_a_layout_gate_frontend_is_tested_when_the_backend_it_draws_against_changes(app):
+    repo, _ = app
+    pkg = '{"name": "frontend", "packageManager": "pnpm@10.0.0", "change": {"reads": ["docs/rounds/*.json"]}}\n'
+    base = change(repo, {"frontend/package.json": pkg, "frontend/scripts/check-layout-gate.mjs": "1\n"})
+    # A backend-only diff reaches the frontend leg, without shipping it.
+    head = change(repo, {"backend/app.py": "x = 2\n", "docs/runbook.md": "r\n"})
+    p = plan(repo, head, base)
+    assert "frontend" in p["legs"] and "frontend" not in shipped(p)
+    assert p["reasons"]["frontend"] == ["layout gate: backend/app.py changes what it draws"]
+    # Served data, declared as reads, reaches it too.
+    base, head = head, change(repo, {"docs/rounds/21.json": "{}\n"})
+    assert "frontend" in plan(repo, head, base)["legs"]
+    # Backend tests and docs prose draw nothing.
+    base, head = head, change(repo, {"backend/tests/test_x.py": "1\n", "docs/runbook.md": "s\n"})
+    assert "frontend" not in plan(repo, head, base)["legs"]
+
+
 def test_claude_only_commit_selects_nothing_but_hooks_run_repo_suites(mono):
     repo, base = mono
     mid = change(repo, {".claude/settings.json": "{}\n", "docs/x.txt": "d\n", "README.md": "s\n"})
