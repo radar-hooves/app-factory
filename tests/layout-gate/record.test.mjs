@@ -615,6 +615,32 @@ test('a pixel match with the Git baseline carries its stale approval to the new 
 	assert.equal(check().status, 0);
 });
 
+test('a baseline-carried verdict passes in a depth-1 clone, which fetches the baseline commit', () => {
+	const baseline = recorded()['/a'].baseline;
+	put('notes.txt', 'moves CHANGE_BASE past the baseline\n');
+	const later = commit('main moves on');
+	assert.notEqual(later, baseline);
+	const shallow = mkdtempSync(path.join(tmpdir(), 'layout-shallow-'));
+	try {
+		const c = (...a) => spawnSync('git', a, { cwd: shallow, encoding: 'utf8' });
+		assert.equal(c('init', '-q').status, 0);
+		assert.equal(c('remote', 'add', 'origin', `file://${repo}`).status, 0);
+		assert.equal(c('fetch', '-q', '--depth=1', 'origin', later).status, 0);
+		assert.equal(c('checkout', '-q', 'FETCH_HEAD').status, 0);
+		assert.notEqual(c('cat-file', '-e', `${baseline}^{commit}`).status, 0);
+		const r = spawnSync('node', ['scripts/check-layout-gate.mjs'], {
+			cwd: path.join(shallow, 'frontend'),
+			encoding: 'utf8',
+			env: { ...process.env, ...NO_KEY, CHANGE_BASE: later, CI: 'true' }
+		});
+		assert.equal(r.status, 0, r.stderr);
+		assert.equal(c('cat-file', '-e', `${baseline}^{commit}`).status, 0);
+	} finally {
+		rmSync(shallow, { recursive: true, force: true });
+	}
+	base = later;
+});
+
 test('a baseline match is refused when the baseline commit already carries the unjudged redraw or differs from CHANGE_BASE', () => {
 	assert.equal(judge({ '/a': 'ship' }, 'p7', 'j1').status, 0);
 	const mainBase = commit('approved main');
