@@ -31,6 +31,7 @@ IGNORED = re.compile(
     r"|\.canonical-exceptions|\.template-parity\.json)"
 )
 SMOKE = ".github/image-smoke.sh"
+GATE = "scripts/check-layout-gate.mjs"
 # A repo with no recognised manifest declares its one test command here: `test = "..."`.
 DECLARED = ".github/change.toml"
 SYSTEM = "system-packages.txt"  # the factory image's apt list
@@ -1184,6 +1185,21 @@ def plan(
             moved = package_manager(base) != package_manager(head)
             if moved and owner("package.json") is not m:
                 why.append("package.json packageManager")
+        if m.toolchain == "pnpm" and join(m.path, GATE) in tree(repo, head):
+            # Its layout gate draws pages against the app's own backend: a change to another
+            # member's source can redraw them, so the gate runs before main does.
+            tests += [
+                f"layout gate: {p} changes what it draws"
+                for p in cap(
+                    [
+                        p
+                        for p in paths
+                        if not IGNORED.fullmatch(p)
+                        and owner(p) not in (None, m)
+                        and not within(p, join(owner(p).path, "tests"))
+                    ]
+                )
+            ]
         if m.toolchain == "gradle":
             # A catalog whose moved entries the plan follows tests only the members naming them.
             cat = join(m.lock, CATALOG)
