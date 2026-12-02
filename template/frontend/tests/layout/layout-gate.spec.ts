@@ -151,7 +151,7 @@ ${pageType === 'reading' ? READING : ''}Judge the picture's craft only, as he wi
 The criteria:
 1. Legibility: every text stands off its background, and every table, card and panel separates from the page behind it, by a surface of its own or rules strong enough to hold it together.
 2. Hierarchy: squint; the most important thing dominates, and each heading level is visibly different from the next and from body text.
-3. Typography: one coherent type scale; measure; line breaks that keep a phrase together and strand no word.
+3. Typography: one coherent type scale; measure; line breaks that strand no word and keep a number with its unit or counted noun and a name whole. A headline of several lines breaks between words wherever the browser's balanced wrapping puts it; that wrap is settled and never a fault, and never advice to rephrase or move the break.
 4. Alignment and rhythm: shared edges and baselines; spacing from a scale.
 5. Edges: nothing stranded outside the block it belongs to, such as a label or icon floating far beyond the edge of its content. A control aligned to the edge of the block it serves, such as a view switch above a full-width table, is not stranded. Likewise, in a card or band that spans the page, a text block at the start edge and a figure, tile or action at the end edge, each on the card's own inset and on one row, is one settled composition: the empty span between them is the card's width, never a fault at any width, and never advice to move either one.
 6. Width: on a wide screen the content uses the width; never held in a column narrower than about two thirds of the screen with empty bands beside it. Space below the last content is not a fault.
@@ -162,7 +162,7 @@ The criteria:
 Severity is "major" for these faults only, each as a reader sees it at a glance:
 - text, a table, card or panel that blends into the background behind it;
 - headings indistinguishable from each other or from body text;
-- a heading whose line break splits a phrase or strands a word;
+- a heading whose line break strands a single word on its own line, or cuts a number from its unit or counted noun ("4" then "setups", "14.9M" then "bars") or a name in two; any other break between words, inside a clause or a parenthesis, is wrapping and not a fault;
 - an element stranded outside the block it belongs to;
 - content held in a column narrower than about two thirds of a wide screen;
 - content clipped, overlapping or cut off with no cue that more follows (a row of tabs or chips cut at the screen's edge is that cue; text cut inside its own control is minor);
