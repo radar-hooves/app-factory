@@ -1831,6 +1831,15 @@ def test_code_from_a_red_run_ships_with_the_next_green_one_though_it_touched_onl
     assert out["deploys"] == "[]"
 
 
+def test_a_server_that_is_also_an_image_ships_both(mono, tmp_path):
+    repo, base = mono
+    head = change(repo, {"packages/emb/server_config.json": "{}\n", "packages/emb/e.py": "x = 1\n"})
+    assert member(plan(repo, head, base), "emb")["mcp"] is True
+    out = run_plan_sh(repo, head, [(base, "success")], tmp_path)
+    assert [(d["kind"], d["name"]) for d in json.loads(out["deploys"])] == [("image", "emb")]
+    assert [(d["kind"], d["name"]) for d in json.loads(out["ships"])] == [("mcp", "emb")]
+
+
 def live_container(source: str, back: str) -> str:
     """docker for live.sh: one running container of sample-app:latest with these labels."""
     row = "\t".join(

@@ -29,6 +29,28 @@ build() {  # <name> <dir> <version>
     uv build --package "$1" --wheel --out-dir "$out/dist")
 }
 
+both() { [ -f "$1/server_config.json" ] && [ -f "$1/Dockerfile" ]; }
+# A server that also ships as an image and is another server's library has one wheel, its
+# pinned one at the version its own release publishes, so the index never holds two builds
+# of a version. Its own libraries' wheels are built by the closure loop below.
+pinned_lib() {  # <name> <dir>
+  local a=(--frozen --no-hashes --no-header --no-annotate --package "$1" --all-extras --no-default-groups)
+  local p="$out/pins.$1" ls=() rel l ln v
+  (cd "$root" && uv export "${a[@]}" --no-emit-workspace) | grep -v '^[[:space:]]*\(#\|$\)' >"$p"
+  while read -r rel; do
+    l=$(cd "$root/$rel" && pwd -P)
+    [ "$l" != "$2" ] || continue
+    ! both "$l" || die "$1 is a server and a library, and pins the server and library $rel: not released here"
+    ln=$(jq -r --arg p "$l" '.members[] | select(.path == $p) | .name' <<<"$meta")
+    ls+=("${l#"$root"/}")
+    echo "$ln==$(stamp "${l#"$root"/}")" >>"$p"
+  done < <(cd "$root" && uv export "${a[@]}" | sed -n 's/^-e \([^ ;]*\).*/\1/p')
+  v=$(stamp "${2#"$root"/}" uv.lock "${ls[@]}")
+  build "$1" "$2" "$v"
+  python3 "$here/pin_wheel.py" "$out/dist/$(tr - _ <<<"$1")-$v-"*.whl "$p" "https://github.com/$slug/commit/$sha"
+  echo "$1==$v" >>"$out/pins"
+}
+
 args=(--frozen --no-hashes --no-header --no-annotate --package "$name" --all-extras --no-default-groups)
 (cd "$root" && uv export "${args[@]}" --no-emit-workspace) | grep -v '^[[:space:]]*\(#\|$\)' >"$out/pins"
 meta=$(cd "$root" && uv workspace metadata --preview-features workspace-metadata)
@@ -39,10 +61,15 @@ while read -r rel; do
   [ "$lib" != "$dir" ] || continue
   libname=$(jq -r --arg p "$lib" '.members[] | select(.path == $p) | .name' <<<"$meta")
   [ -n "$libname" ] || die "$rel is in $name's closure but is no workspace member"
-  # One recipe per name: a server's wheel is pinned, a library's is not.
+  # One recipe per name: a server's wheel is pinned, a library's is not, so a server
+  # is a library only where it also ships as an image, and then as its pinned wheel.
   [ ! -f "$lib/server_config.json" ] || [ -f "$lib/Dockerfile" ] ||
     die "$name uses the server $libname as a library; a server released here cannot also ship as one"
   libs+=("${lib#"$root"/}")
+  if both "$lib"; then
+    pinned_lib "$libname" "$lib"
+    continue
+  fi
   v=$(stamp "${lib#"$root"/}")
   build "$libname" "$lib" "$v"
   echo "$libname==$v" >>"$out/pins"

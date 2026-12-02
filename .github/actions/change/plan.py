@@ -522,6 +522,7 @@ class Member:
     group: str | None = None  # a lockless excluded member's root dependency group
     library: bool = False
     deploy: str = "none"
+    mcp: bool = False  # it ships a wheel for the hosts that follow the index, whatever its deploy
     change: dict | None = None  # its [tool.change] table
     # A Gradle include's script with the convention plugins it applies, and their paths.
     script: str | None = None
@@ -813,9 +814,10 @@ def discover(
         key = norm(m.name)
         used = any(key in o.deps for o in members if o is not m)
         m.library = m.toolchain == "uv" and key in sourced and used
+        m.mcp = join(m.path, "server_config.json") in paths
         if m.path and join(m.path, "Dockerfile") in paths:
             m.deploy = "image"
-        elif join(m.path, "server_config.json") in paths:
+        elif m.mcp:
             m.deploy = "mcp"
         elif m.toolchain == "uv" and change.get("publish") == "wheels":
             m.deploy = "wheel"
@@ -1310,7 +1312,7 @@ def plan(
         if ship:
             shipped.add(m.name)
         row = {
-            k: getattr(m, k) for k in ("name", "path", "toolchain", "library", "deploy")
+            k: getattr(m, k) for k in ("name", "path", "toolchain", "library", "deploy", "mcp")
         }
         out.append(
             row

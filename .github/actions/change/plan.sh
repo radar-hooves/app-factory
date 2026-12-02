@@ -149,7 +149,8 @@ plan=$(jq -c 'def marker: "passed-" + gsub("[^A-Za-z0-9._-]"; "_");
   | .libraries |= sort_by(. as $l | [$under[] | select(any(.[]; . == $l))] | length)' <<<"$plan")
 # A leg that publishes a wheel or an MCP server, and its `pwaits`: the libraries it waits on whose own
 # publish this run makes, since a dependant publishes only once its library has.
-plan=$(jq -c --argjson s "$ship" 'def rel: .deploy_now and $s and (.deploy | IN("wheel", "mcp"));
+plan=$(jq -c --argjson s "$ship" 'def pub: if .mcp then "mcp" else .deploy end;
+  def rel: .deploy_now and $s and (pub | IN("wheel", "mcp"));
   def marker: gsub("[^A-Za-z0-9._-]"; "_");
   .libraries as $l | [.members[] | select(rel and (.name | IN($l[]))) | "published-" + (.name | marker)] as $lp
   | .members |= map(. + {pwaits: [.waits[] | sub("^passed-"; "published-") | select(IN($lp[]))]})' <<<"$plan")
@@ -165,7 +166,8 @@ deploys=$(jq -c --argjson s "$ship" '(.members | map({key: .name, value: .}) | f
 groups=${CHANGE_GROUPS:-6} gradle=${CHANGE_GRADLE_GROUPS:-2}
 # A carrier waits on its libraries' markers, and a leg waiting on one of an unfinished leg holds
 # a runner that leg needs: four did, on the four test units, for 1.5 h.
-split=$(jq -c --argjson s "$ship" --argjson n "$groups" --argjson gn "$gradle" 'def rel: .deploy_now and $s and (.deploy | IN("wheel", "mcp"));
+split=$(jq -c --argjson s "$ship" --argjson n "$groups" --argjson gn "$gradle" 'def pub: if .mcp then "mcp" else .deploy end;
+  def rel: .deploy_now and $s and (pub | IN("wheel", "mcp"));
   def class: if .toolchain == "gradle" then "gradle-" elif rel and .waits != [] then "carrier-" elif rel then "release-" else "" end;
   .libraries as $l | [.artefacts[].members[]] as $held
   | [.members[] | select((.test or (.deploy_now and $s)) and (.name | IN($l[]) | not))] as $run
@@ -182,8 +184,8 @@ split=$(jq -c --argjson s "$ship" --argjson n "$groups" --argjson gn "$gradle" '
 # A wheel or an MCP server of a leg of its own publishes after its leg passed, in `publish-library`
 # (a library, one at a time and dependencies first) or `publish` (the rest, once the libraries are on
 # the index); a group's members publish inside the group's leg.
-ship_row='select(.deploy_now and $s and (.deploy | IN("wheel", "mcp")))
-  | {kind: .deploy, path: (.path | if . == "" then "." end), name, markers: ([.marker] + .waits + .pwaits)}'
+ship_row='def pub: if .mcp then "mcp" else .deploy end; select(.deploy_now and $s and (pub | IN("wheel", "mcp")))
+  | {kind: pub, path: (.path | if . == "" then "." end), name, markers: ([.marker] + .waits + .pwaits)}'
 ships=$(jq -c --argjson s "$ship" --argjson sp "$split" '([$sp.members[], $sp.carriers[]] | map(.name)) as $legs
   | [.members[] | select(.name | IN($legs[])) | '"$ship_row"']' <<<"$plan")
 lib_ships=$(jq -c --argjson s "$ship" '. as $p | [.libraries[] as $n | $p.members[] | select(.name == $n) | '"$ship_row"']' <<<"$plan")
