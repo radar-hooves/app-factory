@@ -34,6 +34,7 @@ def conftest(tmp_path: Path):
         "_SHARED_SERVER_FILE": metadata,
         "_PUBLISHED_SHARED_SERVER": True,
         "_EPHEMERAL_POSTGRES": None,
+        "_LOCAL_POSTGRES": None,
     }
     exec(compile(source, str(CONFTEST), "exec"), namespace)
     return SimpleNamespace(ns=namespace, metadata=metadata)
@@ -83,3 +84,14 @@ def test_failed_stop_keeps_the_renamed_file(conftest, caplog) -> None:
 def test_conftest_logs_through_a_named_logger():
     """rules-library/stacks/python-basics.md: no root-logger call, which a stamped app's parity gate cannot let it fix."""
     assert not re.search(r"\blogging\.(debug|info|warning|error|exception|critical)\(", CONFTEST.read_text())
+
+
+def test_local_stop_removes_metadata_once(conftest):
+    calls = []
+    conftest.ns["_LOCAL_POSTGRES"] = SimpleNamespace(close=lambda: calls.append("stop"))
+
+    conftest.ns["_stop_ephemeral_postgres"]()
+    conftest.ns["_stop_ephemeral_postgres"]()
+
+    assert calls == ["stop"]
+    assert not conftest.metadata.exists()

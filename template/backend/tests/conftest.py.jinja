@@ -1,8 +1,8 @@
 """Pytest fixtures for {{ project_name }} tests.
 
 Uses httpx.AsyncClient + ASGITransport for endpoint tests, over an ephemeral
-per-session Postgres testcontainer — the household hermetic-test pattern
-(`rules-library/stacks/python-testing.md` §Database Integration Tests).
+per-session Postgres instance. The suite uses testcontainers when Docker
+answers and a native PostgreSQL cluster otherwise.
 """
 
 import atexit
@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 os.environ.setdefault("DEBUG", "true")
 
 # The suite must never depend on a live broker being reachable: the database
-# credential above is always an ephemeral testcontainer's, never vended, and any
+# credential belongs to the test server and is never vended, and any
 # OTHER `Vended` field an app's own domain settings declare has no software
 # identity key to attest with here either — this process runs as CI does, not
 # as a developer session. `config/vend.py`'s `<APP>_VEND=off` is the declared way to
@@ -59,9 +59,8 @@ os.environ.setdefault("{{ project_name | upper | replace('-', '_') }}_RATE_LIMIT
 #
 #   1. {{ project_name | upper | replace('-', '_') }}_TEST_POSTGRES_* when set — an explicit,
 #      purpose-provisioned test server (a CI service container).
-#   2. Otherwise an ephemeral Docker container — ONE per run, shared by every
-#      xdist worker (see below) — that `pytest_sessionfinish` removes. Nothing
-#      ambient can reach it and it dies with the run.
+#   2. Otherwise one ephemeral server for the run and all its xdist workers.
+#      Docker takes precedence over a native cluster.
 #
 # POSTGRES_DB stays forced as defence in depth: belt and braces now that the
 # server is guaranteed not to be anything but a throwaway.
@@ -96,8 +95,10 @@ _SHARED_SERVER_FILE = Path(tempfile.gettempdir()) / f"{{ package_name }}-test-po
 TEST_DATABASE_NAME = "{{ package_name }}_test" if _WORKER_ID == "master" else f"{{ package_name }}_test_{_WORKER_ID}"
 
 _EPHEMERAL_POSTGRES = None
+_LOCAL_POSTGRES: contextlib.ExitStack | None = None
 _PUBLISHED_SHARED_SERVER = False
-_POSTGRES_IMAGE = "postgres:17-alpine"
+_POSTGRES_MAJOR = "17"
+_POSTGRES_IMAGE = f"postgres:{_POSTGRES_MAJOR}-alpine"
 
 
 def _shared_ephemeral_postgres() -> dict[str, str]:
@@ -144,7 +145,7 @@ def _shared_ephemeral_postgres() -> dict[str, str]:
 
 
 def _start_ephemeral_postgres() -> dict[str, str]:
-    """Start a throwaway Postgres via testcontainers and return its settings.
+    """Start a throwaway Postgres, preferring testcontainers, and return its settings.
 
     Called once per run, under the lock `_shared_ephemeral_postgres` holds.
 
@@ -174,16 +175,24 @@ def _start_ephemeral_postgres() -> dict[str, str]:
     always-on shared services (`core/ci-workflow-standard.md` §Shared Host
     Services vs CI Service Containers) — nothing here claims 5432.
     """
-    global _EPHEMERAL_POSTGRES
+    global _EPHEMERAL_POSTGRES, _LOCAL_POSTGRES
+    from docker.errors import DockerException
     from testcontainers.community.postgres import PostgresContainer
 
-    container = PostgresContainer(
-        image=_POSTGRES_IMAGE,
-        username="postgres",
-        password=secrets.token_urlsafe(16),
-        dbname="postgres",
-        driver=None,
-    )
+    try:
+        container = PostgresContainer(
+            image=_POSTGRES_IMAGE,
+            username="postgres",
+            password=secrets.token_urlsafe(16),
+            dbname="postgres",
+            driver=None,
+        )
+    except DockerException:  # The Docker client could not negotiate an API version.
+        from tests.support.local_postgres import local_postgres
+
+        _LOCAL_POSTGRES = contextlib.ExitStack()
+        atexit.register(_stop_ephemeral_postgres)
+        return _LOCAL_POSTGRES.enter_context(local_postgres(_POSTGRES_MAJOR))
     # The image declares VOLUME on its data directory, so every container gets an
     # anonymous volume that a cancelled or killed run never removes (a CI host piled
     # up hundreds, and the disk contention made new servers miss the readiness limit).
@@ -226,7 +235,7 @@ def _stop_ephemeral_postgres() -> None:
     ``atexit`` registration cannot both act on it and so a second call after a
     successful stop is silent rather than a NotFound traceback on the way out.
 
-    Only the process that STARTED the container holds one to stop, so a worker
+    Only the process that STARTED the server holds one to stop, so a worker
     that merely read the settings file never reaches past the guard below, and
     only the process that PUBLISHED one clears the file.
 
@@ -238,9 +247,10 @@ def _stop_ephemeral_postgres() -> None:
     Best-effort: a failure to tear down must not change the exit status of a run
     whose tests have already passed.
     """
-    global _EPHEMERAL_POSTGRES
+    global _EPHEMERAL_POSTGRES, _LOCAL_POSTGRES
     container, _EPHEMERAL_POSTGRES = _EPHEMERAL_POSTGRES, None
-    if container is None:
+    local, _LOCAL_POSTGRES = _LOCAL_POSTGRES, None
+    if container is None and local is None:
         return
     stopping = Path(f"{_SHARED_SERVER_FILE}.stopping")
     if _PUBLISHED_SHARED_SERVER:
@@ -251,15 +261,21 @@ def _stop_ephemeral_postgres() -> None:
             if _SHARED_SERVER_FILE.exists():
                 _SHARED_SERVER_FILE.replace(stopping)
     try:
-        container.stop()
+        if local is not None:
+            local.close()
+        else:
+            container.stop()
     except Exception as exc:  # teardown must never fail a passing run
-        logger.warning(
-            "Could not stop the ephemeral test Postgres (container %s, testcontainers session %s, "
-            "metadata kept at %s): %s",
-            *_container_identity(container),
-            stopping,
-            exc,
-        )
+        if local is not None:
+            logger.warning("Could not stop native test Postgres (metadata kept at %s): %s", stopping, exc)
+        else:
+            logger.warning(
+                "Could not stop the ephemeral test Postgres (container %s, testcontainers session %s, "
+                "metadata kept at %s): %s",
+                *_container_identity(container),
+                stopping,
+                exc,
+            )
         return
     if _PUBLISHED_SHARED_SERVER:
         stopping.unlink(missing_ok=True)

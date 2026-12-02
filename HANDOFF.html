@@ -130,7 +130,7 @@ No scripts, no external loads, no secret values, no names of anyone outside the 
 <header class="masthead">
 <p class="eyebrow">app-factory</p>
 <h1>Open work</h1>
-<p class="updated">Updated <time datetime="2026-12-01">01/12/2026</time></p>
+<p class="updated">Updated <time datetime="2026-12-02">02/12/2026</time></p>
 </header>
 
 <section class="operator" aria-labelledby="for-the-operator">
@@ -149,6 +149,11 @@ No scripts, no external loads, no secret values, no names of anyone outside the 
 <summary><h3>Layout gate baseline and re-review</h3><p class="state">Branch ready for foreman and the scheduled factory release.</p></summary>
 <p class="next" data-id="layout-gate-rollout" data-track="radar-hooves/eight#904">After the factory tag includes this work, eight takes the Copier update and regenerates template parity.</p>
 <ul class="items"><li data-id="layout-gate-consumer-verification" data-track="radar-hooves/eight#904">Run the gate against the candidate and its Git baseline with matched data to carry approval across unchanged screenshots.</li></ul>
+</details>
+<details class="thread" data-id="docker-free-backend-tests" data-track="radar-hooves/eight#904">
+<summary><h3>Backend tests without Docker</h3><p class="state">The factory's pytest fixtures provision PostgreSQL 17 in seats without a Docker socket.</p></summary>
+<p class="next" data-id="docker-free-test-rollout" data-track="radar-hooves/eight#904">Take the Copier update in eight after the factory release and regenerate template parity.</p>
+<ul class="items"><li data-id="docker-free-council-verification" data-track="radar-hooves/eight#904">Run the council selection with plain pytest from a seat without Docker.</li></ul>
 </details>
 </section>
 </main>
