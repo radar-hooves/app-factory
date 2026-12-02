@@ -1,0 +1,62 @@
+"""Run pytest with a temporary PostgreSQL 17 cluster when Docker is unavailable.
+
+From backend/, with PostgreSQL 17 on PATH:
+    uv run python -m tests.support.local_postgres <pytest arguments>
+"""
+
+import os
+import secrets
+import signal
+import socket
+import subprocess
+import sys
+from pathlib import Path
+from shutil import which
+from tempfile import TemporaryDirectory
+
+_TEST_ENV_PREFIX = "{{ project_name | upper | replace('-', '_') }}_TEST_POSTGRES_"
+
+
+def main() -> int:
+    pg_ctl_path = which("pg_ctl")
+    if pg_ctl_path is None or not subprocess.check_output([pg_ctl_path, "--version"], text=True).split()[-1].startswith(
+        "17."
+    ):
+        raise SystemExit("Put PostgreSQL 17 on PATH (for example, nix shell nixpkgs#postgresql_17).")
+    initdb = Path(pg_ctl_path).with_name("initdb")
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
+
+    host = "127.0.0.1"
+    user = "postgres"
+    password = secrets.token_urlsafe(24)
+    with TemporaryDirectory(prefix="pytest-postgres-") as directory:
+        data = Path(directory) / "data"
+        log = Path(directory) / "postgres.log"
+        subprocess.run(
+            [initdb, "-D", data, "-U", user, "-A", "scram-sha-256", "--pwfile=/dev/stdin", "--encoding=UTF8"],
+            input=f"{password}\n",
+            text=True,
+            check=True,
+            stdout=subprocess.DEVNULL,
+        )
+        with socket.socket() as reservation:
+            reservation.bind((host, 0))
+            port = reservation.getsockname()[1]
+        pg_ctl = [pg_ctl_path, "-D", str(data), "-w"]
+        try:
+            options = f"-h {host} -p {port} -k '' -c max_connections=400"
+            started = subprocess.run([*pg_ctl, "-l", log, "-o", options, "start"], check=False)
+            if started.returncode:
+                raise SystemExit(log.read_text() if log.exists() else "PostgreSQL failed to start.")
+            settings = {"HOST": host, "PORT": str(port), "USER": user, "PASSWORD": password}
+            test_env = {f"{_TEST_ENV_PREFIX}{key}": value for key, value in settings.items()}
+            return subprocess.run(
+                [sys.executable, "-m", "pytest", *sys.argv[1:]], env={**os.environ, **test_env}, check=False
+            ).returncode
+        finally:
+            if (data / "postmaster.pid").exists():
+                subprocess.run([*pg_ctl, "-m", "fast", "stop"], check=True)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

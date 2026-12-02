@@ -3,6 +3,9 @@
 Uses httpx.AsyncClient + ASGITransport for endpoint tests, over an ephemeral
 per-session Postgres testcontainer — the household hermetic-test pattern
 (`rules-library/stacks/python-testing.md` §Database Integration Tests).
+
+Without Docker, put PostgreSQL 17 on PATH and run
+`uv run python -m tests.support.local_postgres <pytest arguments>`.
 """
 
 import atexit
