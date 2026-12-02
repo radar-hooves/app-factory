@@ -23,7 +23,7 @@
  *   printed or written.
  * - LAYOUT_GATE_REJUDGE   `1` forces a full review, bypassing reuse and prior findings.
  * - AGY_HOME               the Gemini seat's home (default /var/lib/agy/google on atlas),
- *   where `agy` holds the household's Google AI Ultra login. When codex/sol is
+ *   where `agy` holds the household's Google AI Ultra login. When gpt/sol is
  *   unavailable (a 5xx, a usage limit, no answer) a sample goes to `agy -p` instead, on
  *   the same prompt; never on sol's verdict. A route the fallback judged ships only on all
  *   three samples.
@@ -55,12 +55,12 @@ const WIDEST = VIEWPORTS[0]!;
 
 // GPT sol judges (docs/research/2026-11-21-design-judge.md in master-project); one sample is
 // unstable on a good page, a majority of three is not, and more than three calls at once draw
-// the gateway's 500s. codex/sol is the gateway's `codex exec` route on the ChatGPT plan's own
+// the gateway's 500s. gpt/sol is the gateway's `codex exec` route on the ChatGPT plan's own
 // windows; its openai/sol row answers 502 under Subscription Sharing's cap. On the same pictures
 // both ship the factory's /settings 3 of 3 (25/11/2026). A sample carries about 25k prompt tokens
 // and takes 30-40 s. The record's prompt hash names the judge family (RUBRIC_JUDGE), not the
 // route, so no app's record is invalidated by the route changing.
-const MODEL = 'codex/sol';
+const MODEL = 'gpt/sol';
 const RUBRIC_JUDGE = 'openai/sol';
 // The fallback when MODEL is unavailable: Gemini through the genuine agy CLI on the owner's
 // own login (foreman's google:cli route: `-p`, stream-json, `--dangerously-skip-permissions`,
