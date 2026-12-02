@@ -102,6 +102,10 @@ export default ts.config(
 					],
 					paths: [
 						{
+							name: '$app/stores',
+							message: 'Use `page`, `navigating` and `updated` from $app/state.'
+						},
+						{
 							name: 'svelte-sonner',
 							importNames: ['Toaster'],
 							message:
