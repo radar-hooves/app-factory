@@ -2,6 +2,19 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.1] - 2026-12-02
+
+Need: an interactive component inside a `not-prose` wrapper on a markdown reading page still took `.ds-prose` heading margins and table styling, dropping Panel titles below their icons, and the layout gate failed the page; and the `DocumentReader` contents list could leave one word alone on a line (consumer: caspo, /education lesson pages).
+
+### Changed
+
+- **`.ds-prose` honours `not-prose`.** Every element rule (headings, `p`, lists, `a`, `code`, `pre`, `blockquote`, `hr`, `table`, `th`, `td`, `img`) skips an element inside `.not-prose`, as Tailwind Typography does, at unchanged specificity.
+- **`DocumentReader`'s contents links balance their wrapped lines** (`text-wrap: balance`), so a heading no longer strands a single word.
+
+### Consumer must change
+
+- An app that worked around `not-prose` (resetting heading margins or table rules inside its wrapper) deletes the workaround. caspo: take 2026.12.1 and drop it from `MarkdownDocumentPage`.
+
 ## [2026.11.27] - 2026-11-30
 
 Need: a page built on `RecordList` whose rows run on below its box still reads as finished, and the layout gate's judge calls /property/property-managers and /spending/categories-and-rules `fix` for it, three samples on two runs, on 2026.11.25, which already carried 2026.11.23's fade (consumer: godswood's panel session, 30/11/2026). Measured in Chromium (`?surface=records&long=1`, 1728 wide): the 2026.11.23 veil is `--background` over a textured, tinted ground, so the cut last row shows no cue; the mask fades that row into whatever the ground is.

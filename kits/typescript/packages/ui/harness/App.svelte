@@ -1645,6 +1645,10 @@
 					</tbody>
 				</table>
 			</div>
+			<div class="not-prose" data-probe="not-prose">
+				<h2 data-probe="not-prose-h2">An interactive title</h2>
+				<table data-probe="not-prose-table"><tbody><tr><td>cell</td></tr></tbody></table>
+			</div>
 		</div>
 	</AppShell>
 {:else if surface === 'pages'}

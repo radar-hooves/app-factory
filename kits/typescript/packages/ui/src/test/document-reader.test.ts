@@ -262,15 +262,16 @@ describe('DocumentReader — inside the shell', () => {
 describe('a document never scrolls the page sideways (caspo)', () => {
 	// jsdom does not resolve the cascade or lay out, so the claim is held at its source.
 	const css = readFileSync(join(__dirname, '../lib/styles.css'), 'utf8');
-	const rule = (sel: string) => css.match(new RegExp(`\\n\\t${sel.replace('.', '\\.')} \\{[^}]*\\}`))?.[0] ?? '';
+	const NP = ':not(:where(.not-prose, .not-prose *))';
+	const rule = (sel: string) => css.match(new RegExp(`\\n\\t${sel.replace(/[.()*,]/g, '\\$&')} \\{[^}]*\\}`))?.[0] ?? '';
 
 	it('a table and a pre are contained out of the column sizing', () => {
-		expect(rule('.ds-prose table')).toContain('contain: inline-size;');
-		expect(rule('.ds-prose pre')).toContain('contain: inline-size;');
+		expect(rule(`.ds-prose table${NP}`)).toContain('contain: inline-size;');
+		expect(rule(`.ds-prose pre${NP}`)).toContain('contain: inline-size;');
 	});
 
 	it('a long URL breaks only at phone width, and table cells keep whole words', () => {
-		const phone = css.match(/@media \(width <= 767px\) \{\s*\.ds-prose \{[^}]*\}\s*\.ds-prose table \{[^}]*\}/)?.[0] ?? '';
+		const phone = css.match(/@media \(width <= 767px\) \{\s*\.ds-prose \{[^}]*\}\s*\.ds-prose table:not\(:where\(\.not-prose, \.not-prose \*\)\) \{[^}]*\}/)?.[0] ?? '';
 		expect(phone).toContain('overflow-wrap: anywhere;');
 		expect(phone).toContain('overflow-wrap: normal;');
 		expect(rule('.ds-prose')).not.toContain('overflow-wrap');

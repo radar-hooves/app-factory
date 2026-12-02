@@ -31,7 +31,7 @@ describe('the display face is set by the palette', () => {
 		const css = read('styles.css');
 		expect(css).toMatch(/\.font-display \{[^}]*text-transform: var\(--ds-font-display-transform, inherit\)/s);
 		expect(css).toMatch(/\.font-display \{[^}]*letter-spacing: var\(--ds-font-display-tracking, inherit\)/s);
-		expect(css).toMatch(/\.ds-prose h4 \{[^}]*--ds-font-display-transform/s);
+		expect(css).toMatch(/\.ds-prose h4:not\([^{]*\{[^}]*--ds-font-display-transform/s);
 	});
 
 	it.each([

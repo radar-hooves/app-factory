@@ -2977,6 +2977,9 @@ window.__probe = { composite, stack, contrast, inkRatio, fillRatio };
 			listStyle: getComputedStyle(read('prose-list')).listStyleType,
 			quoteBorder: getComputedStyle(read('prose-quote')).borderInlineStartWidth,
 			linkColour: getComputedStyle(read('prose-link')).color,
+			proseH2Margin: getComputedStyle(read('prose-h2')).marginTop,
+			notProseH2Margin: getComputedStyle(read('not-prose-h2')).marginTop,
+			notProseTableDisplay: getComputedStyle(read('not-prose-table')).display,
 			tableScrolls: table.scrollWidth > table.clientWidth,
 			tableOverflowX: getComputedStyle(table).overflowX,
 			// The claim that matters most: a wide table must not take the PAGE
@@ -3009,6 +3012,11 @@ window.__probe = { composite, stack, contrast, inkRatio, fillRatio };
 		'prose: a table wider than the column scrolls in its own box',
 		prose.tableScrolls && prose.tableOverflowX === 'auto',
 		`table scrollWidth > clientWidth: ${prose.tableScrolls}, overflow-x ${prose.tableOverflowX}`
+	);
+	check(
+		'prose: a not-prose wrapper keeps its heading and table out of the face',
+		prose.proseH2Margin !== '0px' && prose.notProseH2Margin === '0px' && prose.notProseTableDisplay === 'table',
+		`h2 margin-top ${prose.proseH2Margin} vs ${prose.notProseH2Margin}, table ${prose.notProseTableDisplay}`
 	);
 	check(
 		'prose: and does not take the page sideways with it',

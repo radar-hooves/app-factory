@@ -1518,10 +1518,10 @@
 		line-height: 1.7;
 	}
 
-	.ds-prose h1,
-	.ds-prose h2,
-	.ds-prose h3,
-	.ds-prose h4 {
+	.ds-prose h1:not(:where(.not-prose, .not-prose *)),
+	.ds-prose h2:not(:where(.not-prose, .not-prose *)),
+	.ds-prose h3:not(:where(.not-prose, .not-prose *)),
+	.ds-prose h4:not(:where(.not-prose, .not-prose *)) {
 		font-family: var(--ds-font-display);
 		text-transform: var(--ds-font-display-transform, inherit);
 		letter-spacing: var(--ds-font-display-tracking, inherit);
@@ -1533,57 +1533,57 @@
 	/* `em` rather than the type scale: these headings sit INSIDE a document, so
 	   they are relative to the body copy around them, not to the page's own
 	   heading ramp. An <h1> in rendered content is not the page's <h1>. */
-	.ds-prose h1 {
+	.ds-prose h1:not(:where(.not-prose, .not-prose *)) {
 		font-size: 1.5em;
 	}
 
-	.ds-prose h2 {
+	.ds-prose h2:not(:where(.not-prose, .not-prose *)) {
 		font-size: 1.25em;
 	}
 
-	.ds-prose h3,
-	.ds-prose h4 {
+	.ds-prose h3:not(:where(.not-prose, .not-prose *)),
+	.ds-prose h4:not(:where(.not-prose, .not-prose *)) {
 		font-size: 1.1em;
 	}
 
-	.ds-prose p,
-	.ds-prose ul,
-	.ds-prose ol,
-	.ds-prose blockquote {
+	.ds-prose p:not(:where(.not-prose, .not-prose *)),
+	.ds-prose ul:not(:where(.not-prose, .not-prose *)),
+	.ds-prose ol:not(:where(.not-prose, .not-prose *)),
+	.ds-prose blockquote:not(:where(.not-prose, .not-prose *)) {
 		margin-block: var(--ds-spacing-sm);
 	}
 
-	.ds-prose ul,
-	.ds-prose ol {
+	.ds-prose ul:not(:where(.not-prose, .not-prose *)),
+	.ds-prose ol:not(:where(.not-prose, .not-prose *)) {
 		padding-inline-start: var(--ds-spacing-lg);
 	}
 
 	/* Restored explicitly: the preflight reset strips list markers, and rendered
 	   content is the one place a bullet carries meaning. */
-	.ds-prose ul {
+	.ds-prose ul:not(:where(.not-prose, .not-prose *)) {
 		list-style: disc;
 	}
 
-	.ds-prose ol {
+	.ds-prose ol:not(:where(.not-prose, .not-prose *)) {
 		list-style: decimal;
 	}
 
-	.ds-prose a {
+	.ds-prose a:not(:where(.not-prose, .not-prose *)) {
 		color: var(--ds-color-primary-ink, var(--ds-color-primary));
 		text-decoration: underline;
 		text-underline-offset: 2px;
 	}
 
-	.ds-prose strong {
+	.ds-prose strong:not(:where(.not-prose, .not-prose *)) {
 		font-weight: 600;
 	}
 
-	.ds-prose code {
+	.ds-prose code:not(:where(.not-prose, .not-prose *)) {
 		font-family: var(--ds-font-code);
 		font-size: 0.9em;
 	}
 
-	.ds-prose pre {
+	.ds-prose pre:not(:where(.not-prose, .not-prose *)) {
 		background: var(--ds-color-surface-1);
 		border: 1px solid var(--ds-color-border);
 		border-radius: var(--ds-radius-sm);
@@ -1592,13 +1592,13 @@
 		padding: var(--ds-spacing-sm);
 	}
 
-	.ds-prose blockquote {
+	.ds-prose blockquote:not(:where(.not-prose, .not-prose *)) {
 		border-inline-start: 2px solid var(--ds-color-border-strong);
 		color: var(--ds-color-muted-foreground);
 		padding-inline-start: var(--ds-spacing-sm);
 	}
 
-	.ds-prose hr {
+	.ds-prose hr:not(:where(.not-prose, .not-prose *)) {
 		border: 0;
 		border-block-start: 1px solid var(--ds-color-border);
 		margin-block: var(--ds-spacing-lg);
@@ -1607,7 +1607,7 @@
 	/* A table in an extracted document is routinely wider than the measure around
 	   it. It scrolls in its OWN box rather than pushing the page sideways — the
 	   same rule the library surfaces learned at 390px. */
-	.ds-prose table {
+	.ds-prose table:not(:where(.not-prose, .not-prose *)) {
 		border-collapse: collapse;
 		contain: inline-size;
 		display: block;
@@ -1617,8 +1617,8 @@
 		overflow-x: auto;
 	}
 
-	.ds-prose th,
-	.ds-prose td {
+	.ds-prose th:not(:where(.not-prose, .not-prose *)),
+	.ds-prose td:not(:where(.not-prose, .not-prose *)) {
 		border: 1px solid var(--ds-color-border);
 		padding: var(--ds-spacing-xs) var(--ds-spacing-sm);
 		text-align: start;
@@ -1635,19 +1635,19 @@
 			overflow-wrap: anywhere;
 		}
 
-		.ds-prose table {
+		.ds-prose table:not(:where(.not-prose, .not-prose *)) {
 			overflow-wrap: normal;
 		}
 	}
 
-	.ds-prose th {
+	.ds-prose th:not(:where(.not-prose, .not-prose *)) {
 		color: var(--ds-color-muted-foreground);
 		font-weight: 600;
 	}
 
 	/* A figure in a document is evidence, so it gets the surface and border a
 	   plate deserves, and never exceeds its column. */
-	.ds-prose img {
+	.ds-prose img:not(:where(.not-prose, .not-prose *)) {
 		background: var(--ds-color-surface-2);
 		border: 1px solid var(--ds-color-border);
 		border-radius: var(--ds-radius-sm);

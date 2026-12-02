@@ -239,7 +239,7 @@
 						onclick={(event) => go(event, heading.id)}
 						aria-current={active === heading.id ? 'location' : undefined}
 						class={cn(
-							'focus-visible:ring-ring/50 -ml-px block border-l-2 border-transparent py-1 pr-2 leading-snug outline-none focus-visible:ring-3',
+							'focus-visible:ring-ring/50 -ml-px block border-l-2 text-balance border-transparent py-1 pr-2 leading-snug outline-none focus-visible:ring-3',
 							heading.level === 2 ? 'pl-3' : 'pl-6',
 							active === heading.id
 								? 'border-primary text-foreground font-medium'
