@@ -34,6 +34,10 @@ export default defineConfig(({ command, isPreview }) => {
 		tailwindcss(),
 		sveltekit({
 			preprocess: vitePreprocess(),
+			// Runes only: `export let` and `$:` fail the compile in app source. Packages in
+			// node_modules compile as they ship.
+			dynamicCompileOptions: ({ filename }) =>
+				filename.includes('node_modules') ? undefined : { runes: true },
 			compilerOptions: {
 				// An element in src/elements/ names its tag for its own build
 				// (vite.elements.config.ts), which compiles it as a custom element; the SPA
