@@ -77,8 +77,14 @@ done < <(sed -n 's/^-e \([^ ;]*\).*/\1/p' "$out/closure")
 
 # The server's wheel carries its pins, so its version moves with any library it pins too.
 version=$(stamp "${dir#"$root"/}" uv.lock "${libs[@]}")
-# A re-run of an older run must never roll this host's server back; the same version
-# releases again harmlessly. A release is named <version>-<hash>.
+# A re-run of an older run, or a roll beside a newer push, must never roll this host's
+# server back; the same version releases again harmlessly. A release is named
+# <version>-<hash>. The check and the release hold the server's host lock, as image.sh does.
+locks=${CHANGE_LOCKS:-/var/lib/ci-locks}
+if [ -d "$locks" ] && command -v flock >/dev/null; then
+  exec 9>"$locks/mcp-$server.lock"
+  flock 9
+fi
 if live=$(readlink -e "/var/lib/mcp-release/servers/$server/current"); then
   live=${live##*/} && live=${live%%-*}
   [ "$(printf '%s\n' "$live" "$version" | sort -V | tail -1)" = "$version" ] ||

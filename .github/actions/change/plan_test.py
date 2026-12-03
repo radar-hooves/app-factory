@@ -1948,6 +1948,15 @@ def test_main_tests_only_what_the_rebase_brought_in_since_the_branch_went_green(
     assert legs_main_tests(repo, base, branch, head, tmp_path) == {"b"}
 
 
+def test_main_retests_a_branch_green_member_against_a_library_main_moved_under_it(mono, tmp_path):
+    repo, base = mono
+    branch = change(repo, {"packages/a/a.py": "x = 2\n"})  # green against the old lib
+    run(repo, "git", "reset", "-q", "--hard", base)
+    lib = change(repo, {"packages/lib/lib.py": "x = 2\n"})  # landed, its run green
+    head = change(repo, {"packages/a/a.py": "x = 2\n"})
+    assert "a" in legs_main_tests(repo, lib, branch, head, tmp_path)
+
+
 def test_main_retests_a_branch_green_member_whose_inputs_moved_under_it(mono, tmp_path):
     repo, base = mono
     branch = change(repo, {"packages/a/a.py": "x = 2\n"})

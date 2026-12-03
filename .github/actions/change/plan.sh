@@ -68,10 +68,12 @@ walk() {
 
 # Of the members named, those whose test leg a green run of this workflow passed on a tree
 # where nothing the member reads differs from this push's: the plan from that run's head
-# to this one does not reach it. A branch rebased onto a newer main so re-tests only the
-# members the commits it was rebased over reach. Newest first among the last 20 green
-# runs, until every member is answered; a run at or below the base is main's own history,
-# which the base already answers.
+# to this one reaches neither it nor, transitively, a workspace member it depends on (a
+# library main moved under the branch is one its user must now be tested against). A branch
+# rebased onto a newer main so re-tests only the members the commits it was rebased over
+# reach. Newest first among the last 20 green runs of this repo's own code (a fork's run
+# carries its own workflow), until every member is answered; a run at or below the base is
+# main's own history, which the base already answers.
 tested() {
   local need id sha n reached passed
   need=$(printf '%s\n' "$@")
@@ -79,15 +81,17 @@ tested() {
   while read -r id sha; do
     [ -n "$need" ] || return 0
     [ "$id" != "${GITHUB_RUN_ID:-}" ] || continue
-    git -C "$repo" cat-file -e "$sha^{commit}" 2>/dev/null ||
-      git -C "$repo" fetch -q --no-tags origin "$sha" 2>/dev/null || continue
-    [ -z "$base" ] || ! git -C "$repo" merge-base --is-ancestor "$sha" "$base" || continue
-    reached=$(python3 "$here/plan.py" --repo "$repo" --head "$head" --base "$sha" 2>/dev/null |
-      jq -r '.members[] | select(.test) | .name') || continue
-    grep -qvxF -f <(printf '%s' "$reached") <<<"$need" || continue
+    ! { [ -n "$base" ] && git -C "$repo" merge-base --is-ancestor "$sha" "$base" 2>/dev/null; } || continue
     passed=$(gh api --paginate "repos/$slug/actions/runs/$id/jobs?per_page=100" </dev/null \
       --jq '.jobs[] | select(.conclusion == "success") | (.name | sub("^[^ ]+ / "; "")),
         (.steps[]?.name | select(startswith("passed: ")) | ltrimstr("passed: ") | split(" ")[] | "test " + .)') || continue
+    grep -qxF -f <(sed 's/^/test /' <<<"$need") <<<"$passed" || continue
+    git -C "$repo" cat-file -e "$sha^{commit}" 2>/dev/null ||
+      git -C "$repo" fetch -q --no-tags origin "$sha" 2>/dev/null || continue
+    reached=$(python3 "$here/plan.py" --repo "$repo" --head "$head" --base "$sha" 2>/dev/null |
+      jq -r '(.members | map({key: .name, value: .dependents}) | from_entries) as $d
+        | def down: . as $s | ($s + [$s[] | $d[.][]?]) | unique | if . == $s then . else down end;
+        [.members[] | select(.test) | .name] | down | .[]') || continue
     for n in $need; do
       ! grep -qxF "$n" <<<"$reached" && grep -qxF "test $n" <<<"$passed" || continue
       note "$n passed run $id at ${sha:0:12}, and nothing it reads moved since: not tested again" >&2
@@ -95,7 +99,7 @@ tested() {
       need=$(grep -vxF "$n" <<<"$need" || true)
     done
   done < <(gh api "repos/$slug/actions/workflows/change.yaml/runs?status=success&per_page=20" \
-    --jq '.workflow_runs[] | "\(.id) \(.head_sha)"')
+    --jq '.workflow_runs[] | select(.head_repository.full_name == .repository.full_name) | "\(.id) \(.head_sha)"')
 }
 
 fork=$(jq -r '.pull_request.head.repo.full_name // empty' "$event")
