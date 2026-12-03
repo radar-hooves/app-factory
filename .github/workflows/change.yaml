@@ -383,10 +383,12 @@ jobs:
   # bind on a --no-verify commit, a hookless worktree and a web edit alike. Off until the repo
   # sets its repository variable CHANGE_PRECOMMIT to 'true' (the caller is byte for byte one
   # file, so no input can differ per repo).
+  # A change that reaches no member and no repo suite (docs, the handoff) runs its hooks over
+  # its own few files on the light pool, never a test unit; a dispatch on main checks every file.
   precommit:
     needs: plan
     if: vars.CHANGE_PRECOMMIT == 'true'
-    runs-on: [self-hosted, household, linux]
+    runs-on: ${{ needs.plan.outputs.changed == '' && needs.plan.outputs.repo == '' && github.ref_type == 'branch' && !(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') && fromJSON('["self-hosted","household","light"]') || fromJSON('["self-hosted","household","linux"]') }}
     timeout-minutes: 30
     env:
       PRECOMMIT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
