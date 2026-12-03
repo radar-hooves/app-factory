@@ -957,6 +957,7 @@ def test_image_build_takes_the_netrc_from_the_keyring_not_a_file(host, tmp_path)
     kr.chmod(0o755)
     del image.env["NETRC"]
     image.env["UV_INDEX_GODSWOOD_USERNAME"] = "artefact-read"
+    image.env["UV_INDEX_GODSWOOD_URL"] = "https://idx.test/prod/+simple/"
     r, _, _, calls = image([(old, "")], old, new)
     assert r.returncode == 0, r.stdout + r.stderr
     build = next(c for c in calls if c.startswith("docker buildx build"))
