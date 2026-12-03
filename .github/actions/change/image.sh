@@ -23,19 +23,21 @@
 #        image.sh <member-dir> <image-name> --rollback
 . "$(dirname "$0")/lib.sh"
 . "$(dirname "$0")/live.sh"
-# <npmrc>: it with each `tokenHelper=<script>` line replaced by the `_authToken=` the script prints (a leading "Bearer " dropped).
+# <npmrc> <var>: sets <var> to it with each `tokenHelper=<script>` line replaced by the `_authToken=` the script prints
+# (a leading "Bearer " dropped). A variable, never stdout, so the mask line stays out of the body.
 resolve_npmrc() {
-  local line cmd tok
+  local line cmd tok out=
   while IFS= read -r line || [ -n "$line" ]; do
     if [[ $line =~ ^(.*):tokenHelper=(.*)$ ]]; then
       cmd=${BASH_REMATCH[2]}
       tok=$("$cmd") && tok=${tok#Bearer } && [ -n "$tok" ] || die "the token helper $cmd gave no token"
       [ -z "${GITHUB_ACTIONS:-}" ] || echo "::add-mask::$tok"
-      printf '%s:_authToken=%s\n' "${BASH_REMATCH[1]}" "$tok"
+      out+=${BASH_REMATCH[1]}:_authToken=$tok$'\n'
     else
-      printf '%s\n' "$line"
+      out+=$line$'\n'
     fi
   done <"$1"
+  printf -v "$2" %s "$out"
 }
 dir=$(cd "$1" && pwd) name=${2,,} sha=$3 phase=${4:-all}
 case $phase in all | build | release) ;; *) die "unknown phase '$phase'" ;; esac
@@ -72,9 +74,7 @@ if [ "$phase" != release ]; then
     if [ -r "$f" ] && grep -q ':tokenHelper=' "$f"; then
       # The mounted file cannot name a helper the build container lacks: it carries the token the helper prints.
       v=CHANGE_SECRET_${id//[^A-Za-z0-9]/_}
-      body=$(resolve_npmrc "$f")
-      printf -v "$v" '%s\n' "$body"
-      unset body
+      resolve_npmrc "$f" "$v"
       export "${v?}"
       secrets+=(--secret "id=$id,env=$v")
       continue
