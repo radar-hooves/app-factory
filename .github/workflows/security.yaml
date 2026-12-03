@@ -85,7 +85,8 @@ jobs:
   trivy-fs:
     name: Trivy filesystem scan
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ['self-hosted', 'household']
+    # nixos: it failed on a Mac runner of the pool (02/12/2026); gitleaks and the tree check run on either OS.
+    runs-on: ['self-hosted', 'household', 'nixos']
     timeout-minutes: 15
     steps:
       - name: Checkout
