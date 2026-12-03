@@ -5,8 +5,8 @@
 # Usage: wheel.sh <member-dir> [name sha]   (the deploy signature; name and sha are unused.
 # Needs the member's history: not a shallow clone.)
 . "$(dirname "$0")/lib.sh"
-need CHANGE_INDEX_URL CHANGE_INDEX_USER CHANGE_INDEX_PASSWORD_FILE
-[ -r "$CHANGE_INDEX_PASSWORD_FILE" ] || die "CHANGE_INDEX_PASSWORD_FILE is not readable by $(id -un)"
+need CHANGE_INDEX_URL CHANGE_INDEX_USER
+[ -z "${CHANGE_INDEX_PASSWORD_FILE:-}" ] || [ -r "$CHANGE_INDEX_PASSWORD_FILE" ] || die "CHANGE_INDEX_PASSWORD_FILE is not readable by $(id -un)"
 ws "${1:-.}"
 [ "$(git -C "$dir" rev-parse --is-shallow-repository)" = false ] || die "a shallow clone cannot date $name's last change"
 version=$(cd "$dir" && TZ=Australia/Brisbane git log -1 --format=%cd --date=format-local:%Y.%-m.%-d%H%M%S -- .)
@@ -18,8 +18,7 @@ trap 'cp "$out/pyproject.toml" "$dir/" && rm -rf "$out"' EXIT
 whl=$(echo "$out"/dist/*.whl)
 [ "$(basename "$whl" | cut -d- -f2)" = "$version" ] || die "$whl does not carry the version $version"
 export TWINE_PASSWORD
-TWINE_PASSWORD=$(<"$CHANGE_INDEX_PASSWORD_FILE")
-[ -z "${GITHUB_ACTIONS:-}" ] || echo "::add-mask::$TWINE_PASSWORD"
+index_password
 if log=$(uvx --from 'twine==7.0.0' twine upload --non-interactive --disable-progress-bar \
   --repository-url "$CHANGE_INDEX_URL" -u "$CHANGE_INDEX_USER" "$whl" 2>&1); then
   printf '%s\n' "$log"

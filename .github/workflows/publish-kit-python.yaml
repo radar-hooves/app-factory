@@ -11,8 +11,8 @@ name: Publish kits/python
 # GitHub refuses a public repo's call into a private repo's reusable workflow or
 # action at startup. The same shape as supacrawl's publish-wheels.yaml, the
 # other public repo that publishes to the index; keep the two aligned with the
-# reusable. The upload password is read from the atlas runner host
-# (/var/lib/devpi-ci/upload_password), never a GitHub secret (fleet/ci.md).
+# reusable. The upload password is fetched from Portcullis at use
+# (`keyring get`, as the change pipeline's wheel.sh does), never a file or a GitHub secret (fleet/ci.md).
 #
 # On a release tag, or a dispatch ON a tag. Never pull_request: a public repo's
 # pull request must not reach the self-hosted runner.
@@ -32,13 +32,15 @@ concurrency:
 jobs:
   publish:
     if: github.ref_type == 'tag'
-    # atlas, not the pool: the upload password file and the index's LAN address are atlas's (huginn failed v2026.10.72).
+    # atlas, not the pool: the runner's keyring answers for the index only on atlas (huginn failed v2026.10.72).
     runs-on: [self-hosted, household, atlas]
-    env:
-      INDEX_URL: http://172.21.0.2:3141/poodle64/prod/
-      UPLOAD_PASSWORD_FILE: /var/lib/devpi-ci/upload_password
-      DEVPI_USER: poodle64
     steps:
+      - name: Take the index and its user from the runner
+        run: |
+          : "${CHANGE_INDEX_URL:?the runner environment must carry it}" "${CHANGE_INDEX_USER:?the runner environment must carry it}"
+          echo "INDEX_URL=${CHANGE_INDEX_URL}" >> "${GITHUB_ENV}"
+          echo "DEVPI_USER=${CHANGE_INDEX_USER}" >> "${GITHUB_ENV}"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.0
 
       - name: Set up uv (and Python 3.15)
@@ -79,13 +81,11 @@ jobs:
 
       - name: Publish to devpi (a version already present is skipped)
         run: |
-          if [ ! -r "${UPLOAD_PASSWORD_FILE}" ]; then
-            echo "::error::${UPLOAD_PASSWORD_FILE} is missing or unreadable; it is minted by the devpi-credentials unit on atlas."
-            exit 1
-          fi
           export TWINE_USERNAME="${DEVPI_USER}"
           export TWINE_PASSWORD
-          TWINE_PASSWORD="$(cat "${UPLOAD_PASSWORD_FILE}")"
+          TWINE_PASSWORD="$(keyring get "${INDEX_URL}" "${DEVPI_USER}")" && [ -n "${TWINE_PASSWORD}" ] ||
+            { echo "::error::keyring has no login for ${INDEX_URL} as ${DEVPI_USER}"; exit 1; }
+          echo "::add-mask::${TWINE_PASSWORD}"
           rc=0
           for f in dist/*; do
             if out="$(uvx --from 'twine>=6.2' twine upload --repository-url "${INDEX_URL}" --non-interactive "${f}" 2>&1)"; then

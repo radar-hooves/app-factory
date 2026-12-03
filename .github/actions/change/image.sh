@@ -10,7 +10,7 @@
 # The build context is the member, or the repo-relative `[tool.change] context` its
 # pyproject.toml declares; the Dockerfile is always the member's own. Its `secrets` table
 # maps a BuildKit secret id to the runner environment variable naming the file that holds it
-# (`secrets = { npmrc = "NPM_CONFIG_USERCONFIG" }`); `netrc` is $NETRC unless declared; with no $NETRC it is built at job time from
+# (`secrets = { npmrc = "NPM_CONFIG_USERCONFIG" }`; a `//host/:tokenHelper=<script>` line in it is mounted as `//host/:_authToken=<the token the script prints>`, handed to BuildKit by environment); `netrc` is $NETRC unless declared; with no $NETRC it is built at job time from
 # `keyring get` for the private index (UV_INDEX_GODSWOOD_URL, UV_INDEX_GODSWOOD_USERNAME) and handed to BuildKit by environment, never on disk or in argv.
 # The image ref is <registry>/<owner>/<name>, lowercased.
 # A phase splits the work across two runners: `build` builds and pushes :<sha> from BuildKit, then pulls and smokes it;
@@ -23,11 +23,26 @@
 #        image.sh <member-dir> <image-name> --rollback
 . "$(dirname "$0")/lib.sh"
 . "$(dirname "$0")/live.sh"
+# <npmrc>: it with each `tokenHelper=<script>` line replaced by the `_authToken=` the script prints (a leading "Bearer " dropped).
+resolve_npmrc() {
+  local line cmd tok
+  while IFS= read -r line || [ -n "$line" ]; do
+    if [[ $line =~ ^(.*):tokenHelper=(.*)$ ]]; then
+      cmd=${BASH_REMATCH[2]}
+      tok=$("$cmd") && tok=${tok#Bearer } && [ -n "$tok" ] || die "the token helper $cmd gave no token"
+      [ -z "${GITHUB_ACTIONS:-}" ] || echo "::add-mask::$tok"
+      printf '%s:_authToken=%s\n' "${BASH_REMATCH[1]}" "$tok"
+    else
+      printf '%s\n' "$line"
+    fi
+  done <"$1"
+}
 dir=$(cd "$1" && pwd) name=${2,,} sha=$3 phase=${4:-all}
 case $phase in all | build | release) ;; *) die "unknown phase '$phase'" ;; esac
 [ "$sha" != --rollback ] || phase=release
-need CHANGE_REGISTRY CHANGE_REGISTRY_CREDENTIAL_FILE
-files=(CHANGE_REGISTRY_CREDENTIAL_FILE)
+need CHANGE_REGISTRY
+files=()
+[ -z "${CHANGE_REGISTRY_CREDENTIAL_FILE:-}" ] || files+=(CHANGE_REGISTRY_CREDENTIAL_FILE)
 if [ "$phase" != release ]; then
   cfg='{}'
   [ ! -f "$dir/pyproject.toml" ] || cfg=$(python3 -c 'import json, sys, tomllib; print(json.dumps(tomllib.load(open(sys.argv[1], "rb")).get("tool", {}).get("change", {})))' "$dir/pyproject.toml")
@@ -53,8 +68,19 @@ if [ "$phase" != release ]; then
       continue
     fi
     need "${secret_env[$id]}"
+    f=${!secret_env[$id]}
+    if [ -r "$f" ] && grep -q ':tokenHelper=' "$f"; then
+      # The mounted file cannot name a helper the build container lacks: it carries the token the helper prints.
+      v=CHANGE_SECRET_${id//[^A-Za-z0-9]/_}
+      body=$(resolve_npmrc "$f")
+      printf -v "$v" '%s\n' "$body"
+      unset body
+      export "${v?}"
+      secrets+=(--secret "id=$id,env=$v")
+      continue
+    fi
     files+=("${secret_env[$id]}")
-    secrets+=(--secret "id=$id,src=${!secret_env[$id]}")
+    secrets+=(--secret "id=$id,src=$f")
   done
 fi
 if [ "$phase" != build ]; then
@@ -91,8 +117,10 @@ boot() {  # <image>
   return "$ok"
 }
 
-# The password goes from its file to stdin, never through a variable or argv.
+# With a credential file, its password goes to stdin, never through a variable or argv. Without one the
+# runner's ~/.docker/config.json names a credential helper that answers every push and pull, so there is no login.
 login() {
+  [ -n "${CHANGE_REGISTRY_CREDENTIAL_FILE:-}" ] || return 0
   cut -d: -f2- "$CHANGE_REGISTRY_CREDENTIAL_FILE" |
     docker login "$CHANGE_REGISTRY" -u "$(cut -d: -f1 "$CHANGE_REGISTRY_CREDENTIAL_FILE")" --password-stdin >/dev/null
 }

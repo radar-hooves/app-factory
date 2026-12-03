@@ -865,6 +865,7 @@ case "${0##*/} $1 $2 $3" in
     awk -F'\t' -v i="$STUB_REF:latest" 'BEGIN {OFS = FS} {print i, $2, "healthy", $1, 0, "img-" $2, $3, "/box-" $1, $4, $5 == "adhoc" ? "" : "app"}' "$s/boxes" ;;
   "docker image inspect"*) case $4 in *REVISION*) echo "${last##*:}" ;; *) echo "img-${last##*:}" ;; esac ;;
   "docker login"*) cat >/dev/null ;;
+  "docker buildx build"*) [ -z "${CHANGE_SECRET_npmrc:-}" ] || printf %s "$CHANGE_SECRET_npmrc" >"$s/npmrc" ;;
   "docker buildx imagetools inspect")
     case $last in
       *:latest) d=$(cat "$s/latest") ;;
@@ -964,6 +965,48 @@ def test_image_build_takes_the_netrc_from_the_keyring_not_a_file(host, tmp_path)
     assert "id=netrc,env=CHANGE_NETRC_SECRET" in build and "s3cret" not in build + r.stdout + r.stderr
     kr.write_text("#!/usr/bin/env bash\nexit 1\n")
     r, *_ = image([(old, "")], old, new)
+    assert r.returncode != 0 and "keyring has no login" in r.stderr
+
+
+def test_image_with_no_credential_file_never_logs_in(host):
+    old, new, image = host
+    del image.env["CHANGE_REGISTRY_CREDENTIAL_FILE"]
+    r, latest, _, calls = image([(old, "")], old, new)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert latest == f"d-{new}" and any(c.startswith("docker buildx build") for c in calls)
+    assert not any(c.startswith("docker login") for c in calls)
+
+
+def test_image_mounts_the_token_a_npmrc_helper_prints_not_the_helper(host, tmp_path):
+    old, new, image = host
+    helper = tmp_path / "helper"
+    helper.write_text("#!/usr/bin/env bash\necho 'Bearer t0ken'\n")
+    helper.chmod(0o755)
+    rc = tmp_path / "npmrc"
+    rc.write_text(f"@revolist:registry=https://npm.test/\n//npm.test/:tokenHelper={helper}\n")
+    (tmp_path / "app" / "pyproject.toml").write_text(
+        '[tool.change]\nsecrets = { npmrc = "NPM_CONFIG_USERCONFIG" }\n'
+    )
+    image.env["NPM_CONFIG_USERCONFIG"] = str(rc)
+    r, _, _, calls = image([(old, "")], old, new)
+    assert r.returncode == 0, r.stdout + r.stderr
+    build = next(c for c in calls if c.startswith("docker buildx build"))
+    assert "id=npmrc,env=CHANGE_SECRET_npmrc" in build and "t0ken" not in build + r.stdout + r.stderr
+    assert (tmp_path / "stub" / "npmrc").read_text() == "@revolist:registry=https://npm.test/\n//npm.test/:_authToken=t0ken\n"
+    helper.write_text("#!/usr/bin/env bash\n")
+    r, *_ = image([(old, "")], old, new)
+    assert r.returncode != 0 and "gave no token" in r.stderr
+
+
+def test_the_index_password_comes_from_the_keyring_when_no_file_is_set(tmp_path):
+    kr = tmp_path / "keyring"
+    kr.write_text('#!/usr/bin/env bash\n[ "$1 $2 $3" = "get https://idx.test/ pub" ] && echo s3cret\n')
+    kr.chmod(0o755)
+    env = {**ENV, "PATH": f"{tmp_path}{os.pathsep}{ENV['PATH']}", "CHANGE_INDEX_URL": "https://idx.test/", "CHANGE_INDEX_USER": "pub"}
+    script = f'. {HERE}/lib.sh; index_password; printf %s "$TWINE_PASSWORD"'
+    r = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
+    assert r.stdout == "s3cret", r.stderr
+    r = subprocess.run(["bash", "-c", script], env={**env, "CHANGE_INDEX_USER": "other"}, capture_output=True, text=True)
     assert r.returncode != 0 and "keyring has no login" in r.stderr
 
 
