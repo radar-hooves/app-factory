@@ -950,6 +950,22 @@ def test_image_publishes_and_leaves_a_source_run_container_to_its_host(host, lab
     assert ("healthy on this host" in r.stdout) == ("" in labels)
 
 
+def test_image_build_takes_the_netrc_from_the_keyring_not_a_file(host, tmp_path):
+    old, new, image = host
+    kr = tmp_path / "bin" / "keyring"
+    kr.write_text('#!/usr/bin/env bash\n[ "$1 $3" = "get artefact-read" ] && echo s3cret\n')
+    kr.chmod(0o755)
+    del image.env["NETRC"]
+    image.env["UV_INDEX_GODSWOOD_USERNAME"] = "artefact-read"
+    r, _, _, calls = image([(old, "")], old, new)
+    assert r.returncode == 0, r.stdout + r.stderr
+    build = next(c for c in calls if c.startswith("docker buildx build"))
+    assert "id=netrc,env=CHANGE_NETRC_SECRET" in build and "s3cret" not in build + r.stdout + r.stderr
+    kr.write_text("#!/usr/bin/env bash\nexit 1\n")
+    r, *_ = image([(old, "")], old, new)
+    assert r.returncode != 0 and "keyring has no login" in r.stderr
+
+
 def test_stack_up_recreates_every_container_of_the_image_in_one_call_after_latest_moved(
     host,
 ):
