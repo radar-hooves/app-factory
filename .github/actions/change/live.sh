@@ -4,8 +4,7 @@
 # household.run-from-source=true), a tab, and `true` when every one's host puts back a commit
 # whose main change run goes red (household.puts-back-red=true): each nothing when none runs
 # or they disagree. The planner's base for an image member, whether a root image builds only
-# for its environment, and whether its members' legs before landing test only what a change
-# reaches.
+# for its environment, and whether its members, live at landing, test whole before it.
 # image.sh sources it for running(), sole() and $revision.
 # Usage: live.sh <image-name>
 

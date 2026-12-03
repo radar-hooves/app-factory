@@ -830,7 +830,8 @@ def plan(
     bases: list[str],
     roll: str = "",
     sources: tuple[str, ...] = (),
-    scope: tuple[str, ...] = (),
+    fast: bool = False,
+    whole: tuple[str, ...] = (),
 ) -> dict:
     repo = os.path.abspath(repo)
     if not (head := resolve(repo, head)):
@@ -1267,9 +1268,9 @@ def plan(
         artefacts.append((image, held, srcs))
     if stray := set(sources) - {i for i, *_ in artefacts}:
         raise SystemExit(f"plan: --source names no root image: {sorted(stray)}")
-    if stray := set(scope) - {i for i, *_ in artefacts}:
-        raise SystemExit(f"plan: --scope names no root image: {sorted(stray)}")
-    scoped = {m for image, ms, _ in artefacts if image in scope for m in ms}
+    if stray := set(whole) - {i for i, *_ in artefacts}:
+        raise SystemExit(f"plan: --whole names no root image: {sorted(stray)}")
+    kept = {m for image, ms, _ in artefacts if image in whole for m in ms}
     base_for = {m: own.get(m.name, default) for m in members}
     for image, ms, _ in artefacts:
         base_for |= {m: own[image] for m in ms if image in own and m.name not in own}
@@ -1289,7 +1290,7 @@ def plan(
         for m in ms
         if lock_touched(m, diff(repo, live[image], head))
     }
-    jobs |= {(head, *rest) for _, *rest in jobs}
+    jobs |= {(head, *j[1:]) for j in jobs}
     for sha in {j[0] for j in jobs}:
         workdir(repo, sha)
     with ThreadPoolExecutor(4) as pool:
@@ -1301,12 +1302,25 @@ def plan(
         test, ship, why, owned = evaluate(m, base_for[m])
         if m.name in rolled:
             test, ship, why = True, not newer(base_for[m]), (*why, "roll")
-        # A leg before landing tests what the change reaches; main's own run tests it all.
+        # A run that ships nothing checks: a type check, and of a uv member's tests those
+        # its change reaches short of the whole suite. main's own run tests it all. A Gradle
+        # member holds a unit of its two-unit pool for any check, so it waits for main; a
+        # declared command is the repo's own check, and a member live at landing tests whole.
+        quick = fast and test and m.name not in rolled and m not in kept
         select = None
-        if test and owned and m in scoped and m.toolchain == "uv" and m.name not in rolled:
-            select = reaches(repo, head, m.path, [rel(p, m.path) for p in owned])
-            if select is not None:
-                why = (*why, f"scoped: {len(select)} test files reach it")
+        if quick and m.toolchain == "gradle":
+            test, quick, why = False, False, (*why, "gradle: main's run tests it")
+        elif quick and m.toolchain == "command":
+            quick = False
+        elif quick:
+            if owned and m.toolchain == "uv":
+                select = reaches(repo, head, m.path, [rel(p, m.path) for p in owned])
+            why = (
+                *why,
+                f"scoped: {len(select)} test files reach it"
+                if select
+                else "checks only: main's run tests it",
+            )
         if why:
             reasons[m.name] = list(why)
         if ship:
@@ -1322,6 +1336,7 @@ def plan(
                 "build_on": runners(m.change or {}, "build_on"),
                 "deploy_on": runners(m.change or {}, "deploy_on"),
                 "workers": workers(m.change or {}),
+                "fast": quick,
                 "select": " ".join(select or ()),
                 **(
                     {
@@ -1404,6 +1419,9 @@ def plan(
     typecheck = [p for p in paths if name_of(p) in TYPECHECK and owner(p) is None]
     if repo_paths:
         reasons["repo_suites"] = cap(repo_paths)
+        if fast and not every:
+            reasons["repo_suites"].append("main's run runs them")
+            repo_paths = []
     if typecheck:
         reasons["typecheck_all"] = typecheck
     legs = [o["name"] for o in out if o["test"]]
@@ -1436,10 +1454,15 @@ def main(argv: list[str] | None = None) -> None:
         help="a root image production runs from source: built only for its environment",
     )
     ap.add_argument(
-        "--scope",
+        "--fast",
+        action="store_true",
+        help="a run that ships nothing: its members check, and main's run tests them",
+    )
+    ap.add_argument(
+        "--whole",
         action="append",
         default=[],
-        help="a root image whose host puts back a red main: its members test what reaches them",
+        help="a root image live at landing with no put-back of a red main: tested whole",
     )
     args = ap.parse_args(argv)
     print(
@@ -1450,7 +1473,8 @@ def main(argv: list[str] | None = None) -> None:
                 args.base,
                 args.roll,
                 tuple(args.source),
-                tuple(args.scope),
+                args.fast,
+                tuple(args.whole),
             )
         )
     )

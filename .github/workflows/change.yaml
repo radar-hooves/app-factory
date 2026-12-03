@@ -14,7 +14,8 @@
 # A repo with no recognised manifest declares `test = "..."` in .github/change.toml, optionally `test_on = [labels]`: one member, run in its flake shell, shipping nothing, on `test_on` labels when it names them.
 # A member directory in a toolchain the plan does not know declares the same `.github/change.toml` of its own, beside the recognised members: one member named by its path, tested when a change reaches that directory or its declaration.
 # Past its pool's size (six; Gradle's two) of one runner class, the members share that many `group` legs (group.sh), each member still its own test, wait and deploy, a failure naming it; libraries, image members and members whose pass marker another job reads keep a leg of their own.
-# A run that ships nothing tests only what the change reaches in the members of a source-run root image whose host puts back a red main (plan.sh): that leg is `test <member> (scoped)`, so main's own run, finding no `test <member>` on its tree, tests the member whole.
+# A run that ships nothing (a branch's) checks: a type check, a pnpm `check`, `cargo check`, `go vet`, and of a uv member's tests those its change reaches short of the whole suite; no Gradle leg and no repo suite. That leg is `check <member>`, so main's run, the one that gates every deploy and release, tests the member whole. A source-run root image goes live at landing, so its members test whole before it unless its host puts back a red main (plan.sh).
+# The summary job's `tested <base>..<head>` step names the commits the run tested: a red main's range holds the landing that broke it.
 # A member that ships with a library of this run is a carrier: its legs and groups (`carrier`, `carrier-group`) start once the library legs end, so no leg waits on a leg that has not ended.
 # A repo sets its repository variable CHANGE_LEAN_CHECKOUT to 'true' for blobless checkouts that leave out docs/research (a large repo's legs fetch no blob they do not read); unset, every checkout is the whole repo.
 # A repo whose repository variable CHANGE_PRECOMMIT is 'true' also runs its own pre-commit hooks (precommit.sh) as a required job.
@@ -48,6 +49,7 @@ jobs:
     outputs:
       plan: ${{ steps.plan.outputs.plan }}
       head: ${{ steps.plan.outputs.head }}
+      base: ${{ steps.plan.outputs.base }}
       members: ${{ steps.plan.outputs.members }}
       groups: ${{ steps.plan.outputs.groups }}
       carriers: ${{ steps.plan.outputs.carriers }}
@@ -99,7 +101,7 @@ jobs:
   member:
     needs: plan
     if: needs.plan.outputs.members != '[]'
-    name: test ${{ matrix.member.name }}${{ matrix.member.select && ' (scoped)' || '' }}
+    name: ${{ matrix.member.fast && 'check' || 'test' }} ${{ matrix.member.name }}
     # A Gradle leg needs a runner that can hold its JVMs: the pool labels those `gradle`, and only
     # a gradle-dedicated runner carries it without `linux`, so no other repo's leg competes for it
     # (GitHub does not hand a runner its oldest job). Those runners are Linux, which Roborazzi's
@@ -121,6 +123,7 @@ jobs:
       CHANGE_WORKERS: ${{ matrix.member.workers }}
       CHANGE_BASE: ${{ matrix.member.base }}
       CHANGE_TESTS: ${{ matrix.member.select }}
+      CHANGE_FAST: ${{ matrix.member.fast }}
     steps: &member-steps
       # A work directory a lean run left keeps its partial-clone config and missing blobs; a whole checkout starts from none.
       - if: vars.CHANGE_LEAN_CHECKOUT != 'true'
@@ -161,7 +164,7 @@ jobs:
   group:
     needs: plan
     if: needs.plan.outputs.groups != '[]'
-    name: test ${{ matrix.group.name }}
+    name: ${{ matrix.group.fast && 'check' || 'test' }} ${{ matrix.group.name }}
     runs-on: &group-runs-on ${{ matrix.group.gradle && fromJSON('["self-hosted","household","gradle"]') || matrix.group.release && fromJSON('["self-hosted","household","linux","release"]') || fromJSON('["self-hosted","household","linux"]') }}
     timeout-minutes: 300
     permissions:
@@ -210,7 +213,8 @@ jobs:
           step: group
         env:
           GH_TOKEN: ${{ github.token }}
-      # Green only when every member passed: a later run on this tree reads the names here.
+      # Green only when every member passed: a later run on this tree reads the names here, of
+      # the members it tested whole.
       - name: 'passed: ${{ join(matrix.group.names, '' '') }}'
         run: 'true'
 
@@ -231,6 +235,8 @@ jobs:
         member: ${{ fromJSON(needs.plan.outputs.libraries) }}
     env:
       UV_FROZEN: '1'
+      CHANGE_TESTS: ${{ matrix.member.select }}
+      CHANGE_FAST: ${{ matrix.member.fast }}
     steps:
       # A work directory a lean run left keeps its partial-clone config and missing blobs; a whole checkout starts from none.
       - if: vars.CHANGE_LEAN_CHECKOUT != 'true'
@@ -311,6 +317,7 @@ jobs:
         member: ${{ fromJSON(needs.plan.outputs.libraries) }}
     env:
       UV_FROZEN: '1'
+      CHANGE_FAST: ${{ matrix.member.fast }}
     steps:
       # A work directory a lean run left keeps its partial-clone config and missing blobs; a whole checkout starts from none.
       - if: vars.CHANGE_LEAN_CHECKOUT != 'true'
@@ -612,6 +619,9 @@ jobs:
     runs-on: [self-hosted, household, light]
     timeout-minutes: 5
     steps:
+      # Before the verdict, so a red run names it too: the commits since main's last green run.
+      - name: 'tested ${{ needs.plan.outputs.base }}..${{ needs.plan.outputs.head }}'
+        run: 'true'
       - name: Every leg succeeded or was skipped
         env:
           NEEDS: ${{ toJSON(needs) }}

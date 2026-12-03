@@ -142,22 +142,25 @@ repo_tests() {  # <top> [member-path...]
 
 # Its own tests/, run from the workspace root as the repos' own runners do, under any
 # build.smoke_env its server_config.json declares; on a leg the plan scoped, only the test
-# files of CHANGE_TESTS (paths in the member), in one run. The repo's root member owns every
-# path the other members do not, so it runs every tests/ repo_tests finds.
+# files of CHANGE_TESTS (paths in the member), in one run, and on any other check leg
+# (CHANGE_FAST) none. The repo's root member owns every path the other members do not, so it
+# runs every tests/ repo_tests finds.
 suite() {  # <root> <dir> <name>
   local smoke=() found=() members=() t known top rc=0 rel=${2#"$1"} scoped=
   rel=${rel#/}
   # Explicit: uv.sh tests this with ||, which turns off set -e in here.
   top=$(cd "$(git -C "$2" rev-parse --show-toplevel)" && pwd -P) || return
-  if [ "$2" = "$top" ]; then
-    known=$(python3 "$here/plan.py" --repo "$top" --head HEAD --base HEAD) || return
-    mapfile -t members < <(jq -r '.members[].path' <<<"$known")
-    repo_tests "$top" "${members[@]}" || return
-  elif [ -n "${CHANGE_TESTS:-}" ]; then
+  if [ -n "${CHANGE_TESTS:-}" ]; then
     read -ra found <<<"$CHANGE_TESTS"
     scoped=1
     note "$3: ${#found[@]} test files reach the change; main's run tests it whole"
     found=("${found[@]/#/${rel:+$rel/}}")
+  elif [ "${CHANGE_FAST:-}" = true ]; then
+    note "$3: no test file reaches the change short of the whole suite; main's run tests it" && return 0
+  elif [ "$2" = "$top" ]; then
+    known=$(python3 "$here/plan.py" --repo "$top" --head HEAD --base HEAD) || return
+    mapfile -t members < <(jq -r '.members[].path' <<<"$known")
+    repo_tests "$top" "${members[@]}" || return
   elif [ -d "$2/tests" ]; then
     found=("${rel:+$rel/}tests")
   fi

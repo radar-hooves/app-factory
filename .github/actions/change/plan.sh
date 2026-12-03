@@ -11,10 +11,11 @@
 # differs from this push's (its branch, before it landed and however it was rebased) skips its
 # test leg and ships on that run's test. A green group leg names its members in its
 # `passed: ...` step, so grouped members skip too.
-# A run that ships nothing (a branch's, before it lands) tests only what the change reaches in
-# the members of a root image that runs from source and whose host puts back a commit main's
-# run turns red (its containers' household.puts-back-red=true): main's own run tests them whole,
-# since a scoped leg is named `test <member> (scoped)` and passes no tree on.
+# A run that ships nothing (a branch's, before it lands) checks (plan.py --fast): its legs are
+# named `check <member>` and pass no tree on, so main's own run, which gates every deploy and
+# release, is the one full test. A root image that runs from source goes live at landing, so its
+# members test whole before it unless its host puts back a commit main's run turns red (its
+# containers' household.puts-back-red=true).
 # More than CHANGE_GROUPS members of one runner class share that many group legs (group.sh),
 # Gradle's past CHANGE_GRADLE_GROUPS, its pool's size; a library, an image's member or a
 # declared-runner member keeps its own leg. A member that ships with a library of this run
@@ -23,9 +24,10 @@
 . "$(dirname "$0")/lib.sh"
 repo=$(cd "${1:-.}" && pwd) head=${2:-} base=${3:-}
 ev=${GITHUB_EVENT_NAME:-} event=${GITHUB_EVENT_PATH:-/dev/null} roll=${ROLL:-}
-bases=() scope=() history=''
+bases=() whole=() fast=() history=''
 ship=false
 [ "${GITHUB_REF:-}" = refs/heads/main ] && [[ $ev =~ ^(push|workflow_dispatch)$ ]] && ship=true
+[ "$ship" = true ] || fast=(--fast)
 none='{"members":[],"artefacts":[],"libraries":[],"repo_suites":false,"typecheck_all":false,"changed_members":"","reasons":{}}'
 
 # The newest run of this workflow on main that went green and whose head is an ancestor of
@@ -135,8 +137,8 @@ else
     live=$("$here/live.sh" "$img")
     rev=${live%%$'\t'*} rest=${live#*$'\t'}
     source=${rest%%$'\t'*} back=${rest#*$'\t'}
-    if [ "$ship" = false ] && [ "$source" = true ] && [ "$back" = true ] && grep -qxF "$img" <<<"$roots"; then
-      scope+=(--scope "$img")
+    if [ "$ship" = false ] && [ "$source" = true ] && [ "$back" != true ] && grep -qxF "$img" <<<"$roots"; then
+      whole+=(--whole "$img")
     fi
     [ "$ev" != pull_request ] || continue
     if [ -n "$rev" ] && git -C "$repo" rev-parse -q --verify "$rev^{commit}" >/dev/null; then
@@ -147,7 +149,7 @@ else
     else note "$img runs from source, but only a root image builds as one: it builds as before"
     fi
   done
-  plan=$(python3 "$here/plan.py" --repo "$repo" --head "$head" ${base:+--base "$base"} "${bases[@]}" "${scope[@]}" --roll "$roll")
+  plan=$(python3 "$here/plan.py" --repo "$repo" --head "$head" ${base:+--base "$base"} "${bases[@]}" "${fast[@]}" "${whole[@]}" --roll "$roll")
   if [ "$ev" != pull_request ] && [ -z "$roll" ]; then
     mapfile -t passed < <(tested $(jq -r '.libraries as $l | .members[] | select(.test and (.name | IN($l[]) | not)) | .name' <<<"$plan"))
     # A library keeps its leg: its pass marker in this run is what its dependents ship on.
@@ -196,7 +198,8 @@ split=$(jq -c --argjson s "$ship" --argjson n "$groups" --argjson gn "$gradle" '
      | [$el[] | select(class == $c)] | select(length > $k) | to_entries | group_by(.key % $k)
      | to_entries[] | {name: ($c + "group-" + (.key + 1 | tostring)), release: ($c | IN("release-", "carrier-")),
        gradle: ($c == "gradle-"), members: (.value | map(.value))}
-     | . + {names: [.members[].name], deep: ($s and any(.members[]; .deploy_now))}];
+     | . + {fast: all(.members[]; .fast), names: [.members[] | select(.fast | not) | .name],
+       deep: ($s and any(.members[]; .deploy_now))}];
   legs(["", "release-", "gradle-"]) as $g | legs(["carrier-"]) as $cg
   | ($run - [$g[].members[], $cg[].members[]]) as $own
   | {groups: $g, members: [$own[] | select(class != "carrier-")],
@@ -212,6 +215,7 @@ lib_ships=$(jq -c --argjson s "$ship" '. as $p | [.libraries[] as $n | $p.member
 {
   echo "plan=$plan"
   echo "head=$head"
+  echo "base=$base"
   echo "members=$(jq -c .members <<<"$split")"
   echo "groups=$(jq -c .groups <<<"$split")"
   echo "carriers=$(jq -c .carriers <<<"$split")"

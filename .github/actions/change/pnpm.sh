@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # A pnpm member's leg: install its closure from the lock, then run its own `check` and
-# `test` scripts where it has them (lint is pre-commit's). pnpm comes from corepack, at
+# `test` scripts where it has them (lint is pre-commit's); a check leg (CHANGE_FAST) runs `check`. pnpm comes from corepack, at
 # the version packageManager names; corepack keeps its downloads under the persistent HOME.
 # Usage: pnpm.sh <member-dir> [script...]   (default: check test)
 . "$(dirname "$0")/lib.sh"
@@ -22,6 +22,7 @@ timed "pnpm install" bash -c 'cd "$1" && shift && pnpm install --frozen-lockfile
 rc=0
 scripts=("${@:2}")
 [ "${#scripts[@]}" -gt 0 ] || scripts=(check test)
+[ "${CHANGE_FAST:-}" != true ] || [ "$#" -gt 1 ] || scripts=(check)
 for s in "${scripts[@]}"; do timed "pnpm $s" bash -c 'cd "$1" && pnpm run --if-present "$2"' _ "$dir" "$s" || rc=1; done
 # A factory app's frontend refuses a redrawn src/ that its layout-gate record does not
 # judge as it lands, measured from the plan's CHANGE_BASE (the check's header has the rule).

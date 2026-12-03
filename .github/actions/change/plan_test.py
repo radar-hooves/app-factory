@@ -176,9 +176,10 @@ def plan(
     *bases: str,
     roll: str = "",
     source: tuple[str, ...] = (),
-    scope: tuple[str, ...] = (),
+    fast: bool = False,
+    whole: tuple[str, ...] = (),
 ) -> dict:
-    return planner.plan(str(repo), head, list(bases), roll, source, scope)
+    return planner.plan(str(repo), head, list(bases), roll, source, fast, whole)
 
 
 def member(p: dict, name: str) -> dict:
@@ -832,25 +833,42 @@ def test_a_deleted_module_reaches_the_modules_still_importing_it(sliced):
     assert reached == [APP, BANK, GYM, "tests/test_walk.py"]
 
 
-def test_a_scoped_root_images_member_tests_what_its_change_reaches(sliced):
+def test_a_run_that_ships_nothing_tests_what_a_change_reaches_and_main_tests_it_whole(sliced):
     repo, base = sliced
     head = change(repo, {"backend/src/sample_app/api/tax/__init__.py": "z = 2\n"})
-    p = plan(repo, head, base, scope=("sample-app",))
-    assert member(p, "sample-app")["select"] == f"{TAX} tests/test_walk.py"
+    p = plan(repo, head, base, fast=True)
+    assert (member(p, "sample-app")["fast"], member(p, "sample-app")["select"]) == (True, f"{TAX} tests/test_walk.py")
     assert p["reasons"]["sample-app"][-1] == "scoped: 2 test files reach it"
-    # Unscoped, rolled, or moved by its lock, it tests whole.
-    assert member(plan(repo, head, base), "sample-app")["select"] == ""
-    assert member(plan(repo, head, base, roll="sample-app", scope=("sample-app",)), "sample-app")["select"] == ""
+    # main's run, a roll, and a root image live at landing with no put-back test it whole.
+    for whole in (plan(repo, head, base), plan(repo, head, base, roll="sample-app", fast=True),
+                  plan(repo, head, base, fast=True, whole=("sample-app",))):
+        assert (member(whole, "sample-app")["fast"], member(whole, "sample-app")["select"]) == (False, "")
+    # Moved by its lock, no test file names it short of the suite: it checks and runs none.
     write(repo, {"backend/pyproject.toml": project("sample-app", extra='[dependency-groups]\ndev = ["tool"]\n')})
     lock(repo / "backend", repo.parent / "dist")
     moved = change(repo, {"backend/src/sample_app/api/tax/__init__.py": "z = 3\n"})
-    assert member(plan(repo, moved, base, scope=("sample-app",)), "sample-app")["select"] == ""
+    m = member(plan(repo, moved, base, fast=True), "sample-app")
+    assert (m["test"], m["fast"], m["select"]) == (True, True, "")
 
 
-def test_a_scope_naming_no_root_image_is_fatal(mono):
+def test_a_run_that_ships_nothing_checks_every_toolchain_and_leaves_gradle_and_repo_suites_to_main(app, droid):
+    repo, base = app
+    head = change(repo, {"backend/app.py": "x = 2\n", "frontend/src/x.ts": "2\n", "cli/main.go": "package main\n\n", "tests/test_r.py": "x = 1\n"})
+    p = plan(repo, head, base, fast=True)
+    assert {m["name"]: m["fast"] for m in p["members"] if m["test"]} == {"sample-app": True, "frontend": True, "cli": True}
+    assert not p["repo_suites"] and p["reasons"]["repo_suites"][-1] == "main's run runs them"
+    assert plan(repo, head, base)["repo_suites"]
+    repo, base = droid
+    head = change(repo, {"core/data/src/x.kt": "1\n"})
+    p = plan(repo, head, base, fast=True)
+    assert p["legs"] == [] and p["reasons"]["core-data"][-1] == "gradle: main's run tests it"
+    assert "core-data" in plan(repo, head, base)["legs"]
+
+
+def test_a_whole_naming_no_root_image_is_fatal(mono):
     repo, head = mono
-    with pytest.raises(SystemExit, match="--scope names no root image"):
-        plan(repo, head, head, scope=("emb",))
+    with pytest.raises(SystemExit, match="--whole names no root image"):
+        plan(repo, head, head, whole=("emb",))
 
 
 # docker as image.sh calls it: a registry whose :latest is $STUB/latest, and this host's
@@ -1757,11 +1775,15 @@ def test_a_scoped_leg_runs_only_its_test_files_in_one_run_and_misses_a_break_els
     )
     top = os.path.realpath(rooted)
 
-    def leg(select: str) -> subprocess.CompletedProcess[str]:
+    def leg(select: str, fast: str = "") -> subprocess.CompletedProcess[str]:
         env = {**ENV, "PATH": f"{shim.parent}{os.pathsep}{ENV['PATH']}", "GITHUB_STEP_SUMMARY": str(summary)}
         script = f'. "{HERE}/lib.sh"; suite "$1" "$1/backend" app'
         return subprocess.run(
-            ["bash", "-c", script, "-", top], cwd=top, env={**env, "CHANGE_TESTS": select}, capture_output=True, text=True
+            ["bash", "-c", script, "-", top],
+            cwd=top,
+            env={**env, "CHANGE_TESTS": select, "CHANGE_FAST": fast},
+            capture_output=True,
+            text=True,
         )
 
     r = leg("tests/test_b.py tests/api/gym/test_gym.py")
@@ -1771,6 +1793,9 @@ def test_a_scoped_leg_runs_only_its_test_files_in_one_run_and_misses_a_break_els
     assert "- pytest 2 test files: " in summary.read_text()
     r = leg("")
     assert r.returncode != 0 and "test_bank.py F" in r.stdout
+    # A check leg no test file names short of the whole suite runs none.
+    r = leg("", "true")
+    assert r.returncode == 0 and "main's run tests it" in r.stdout and "passed" not in r.stdout
 
 
 def test_a_pnpm_root_members_repo_leg_runs_no_pytest_without_a_uv_workspace(tmp_path):
@@ -1934,14 +1959,15 @@ def live_container(source: str, back: str) -> str:
     "event, source, back, scoped",
     [
         ("pull_request", "true", "true", True),
-        # Its host would not put a red main back, or production runs an image.
+        # Production runs an image, whose deploy waits on main's run.
+        ("pull_request", "", "", True),
+        # Live at landing, and its host would not put a red main back.
         ("pull_request", "true", "", False),
-        ("pull_request", "", "true", False),
         # main's own run ships, so it tests whole.
         ("push", "true", "true", False),
     ],
 )
-def test_a_pull_request_scopes_a_source_run_image_whose_host_puts_back_red(
+def test_a_pull_request_tests_whole_only_a_source_run_image_whose_host_keeps_a_red_main(
     sliced, tmp_path, event, source, back, scoped
 ):
     repo, base = sliced
@@ -1954,8 +1980,9 @@ def test_a_pull_request_scopes_a_source_run_image_whose_host_puts_back_red(
     out = run_plan_sh(
         repo, head, [(base, "success")], tmp_path, docker=live_container(source, back), GITHUB_EVENT_NAME=event, **pr
     )
-    legs = {m["name"]: m["select"] for m in json.loads(out["members"])}
-    assert legs["sample-app"] == (f"{TAX} tests/test_walk.py" if scoped else "")
+    legs = {m["name"]: (m["fast"], m["select"]) for m in json.loads(out["members"])}
+    assert legs["sample-app"] == ((True, f"{TAX} tests/test_walk.py") if scoped else (False, ""))
+    assert out["base"] == base
 
 
 def test_a_pull_request_on_a_runner_naming_no_registry_reads_no_live_image(sliced, tmp_path):
@@ -1976,11 +2003,12 @@ def test_a_pull_request_on_a_runner_naming_no_registry_reads_no_live_image(slice
         GITHUB_REF="refs/pull/1/merge",
         CHANGE_REGISTRY="",
     )
-    assert {m["name"]: m["select"] for m in json.loads(out["members"])}["sample-app"] == ""
+    # A runner that serves no image reads no live container, so the source-run label is unseen.
+    assert {m["name"]: m["select"] for m in json.loads(out["members"])}["sample-app"] == f"{TAX} tests/test_walk.py"
 
 
-@pytest.mark.parametrize("job, whole", [("test sample-app (scoped)", True), ("test sample-app", False)])
-def test_main_tests_a_member_whole_when_its_branch_leg_was_scoped(sliced, tmp_path, job, whole):
+@pytest.mark.parametrize("job, whole", [("check sample-app", True), ("test sample-app", False)])
+def test_main_tests_a_member_whole_when_its_branch_leg_only_checked(sliced, tmp_path, job, whole):
     repo, base = sliced
     head = change(repo, {"backend/src/sample_app/api/tax/__init__.py": "z = 2\n"})
     gh = f"""case "$*" in
@@ -2254,6 +2282,18 @@ def test_a_run_that_ships_nothing_groups_on_any_runner(many, tmp_path):
     out = run_plan_sh(repo, head, [(base, "success")], tmp_path, ROLL="all", GITHUB_REF="refs/heads/x")
     groups, _ = groups_of(out)
     assert len(groups) == 6 and not any(g["release"] or g["deep"] for g in groups)
+
+
+def test_a_branch_groups_check_legs_that_name_no_member_passed(many, tmp_path):
+    """main's run never takes a check leg's pass for its own test."""
+    repo, base = many
+    head = change(repo, {f"m/m{i}/m.py": "x = 1\n" for i in range(1, 10)})
+    out = run_plan_sh(repo, head, [(base, "success")], tmp_path, GITHUB_REF="refs/heads/x")
+    groups, _ = groups_of(out)
+    assert len(groups) == 6 and all(g["fast"] and g["names"] == [] for g in groups)
+    (tmp_path / "main").mkdir()
+    groups, _ = groups_of(run_plan_sh(repo, head, [(base, "success")], tmp_path / "main"))
+    assert not any(g["fast"] for g in groups) and len([n for g in groups for n in g["names"]]) == 9
 
 
 def test_six_members_or_fewer_keep_their_own_legs(many, tmp_path):
