@@ -24,6 +24,7 @@ inputs:
 outputs:
   plan: { description: 'plan.py output, compact, with a marker per member', value: '${{ steps.run.outputs.plan }}' }
   head: { description: 'the commit planned', value: '${{ steps.run.outputs.head }}' }
+  base: { description: "the commit it diffs from: a push's last green run on main, a pull request's merge-base", value: '${{ steps.run.outputs.base }}' }
   members: { description: 'member rows needing a test leg', value: '${{ steps.run.outputs.members }}' }
   groups: { description: 'group legs: members that share one runner and run one after another', value: '${{ steps.run.outputs.groups }}' }
   carriers: { description: 'member rows that ship with a library of this run: legs that start once the library legs end', value: '${{ steps.run.outputs.carriers }}' }
