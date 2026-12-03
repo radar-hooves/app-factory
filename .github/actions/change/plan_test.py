@@ -2307,3 +2307,33 @@ def test_a_wait_passes_on_the_latest_pass_and_on_a_published_library(tmp_path):
     bad = job("publish lib", "failure", passed=False)
     (tmp_path / "q").mkdir()
     assert wait(tmp_path / "q", [bad], [bad], "published-lib").returncode != 0
+
+
+@pytest.fixture
+def server(tmp_path: Path) -> tuple[Path, str]:
+    """A root MCP server with a root Dockerfile, as browser-driver is."""
+    repo, dist = tmp_path / "srv", tmp_path / "dist"
+    wheel(dist, "1.0")
+    init(
+        repo,
+        {
+            "Dockerfile": "FROM scratch\nCOPY src /s\n",
+            "server_config.json": "{}\n",
+            "pyproject.toml": project("srv", "dep", extra='[tool.change]\nimage = "srv-mcp"\n'),
+            "src/app.py": "x = 1\n",
+        },
+    )
+    lock(repo, dist)
+    return repo, commit(repo)
+
+
+def test_a_root_mcp_server_ships_its_wheel_and_builds_its_root_image(server):
+    repo, base = server
+    p = plan(repo, change(repo, {"src/app.py": "x = 2\n"}), base)
+    assert member(p, "srv")["deploy"] == "mcp" and shipped(p) == ["srv"]
+    assert p["artefacts"][0]["image"] == "srv-mcp" and p["artefacts"][0]["build"]
+
+
+def test_a_root_mcp_server_builds_its_image_on_a_first_run(server):
+    repo, head = server
+    assert plan(repo, head)["artefacts"][0]["build"]

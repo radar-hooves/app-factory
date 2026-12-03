@@ -1258,7 +1258,7 @@ def plan(
         held = [
             m
             for m in members
-            if m.deploy not in ("image", "mcp")
+            if (m.deploy == "mcp" and not m.path or m.deploy not in ("image", "mcp"))
             and any(
                 (t := stem(s)) == "." or within(t, m.path) or within(m.path, t)
                 for s in srcs
@@ -1374,6 +1374,9 @@ def plan(
             why = cap(hits) + [
                 m.name for m in ms if m.name in rolled or evaluate(m, base)[1]
             ]
+        else:
+            # A root MCP server is the image: with no base it builds, as it ships.
+            why += [m.name for m in ms if m.deploy == "mcp"]
         build = bool(why) and not newer(base)
         if why:
             reasons[f"image:{image}"] = (
