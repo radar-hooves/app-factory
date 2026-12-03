@@ -17,10 +17,11 @@
  * - LAYOUT_GATE_ROUTES     comma-separated paths to gate instead of crawling.
  * - LAYOUT_GATE_MAX_ROUTES crawl cap, default 30.
  * - LAYOUT_GATE_JUDGE      `off` renders, measures and reports with no model call.
- * - LITELLM_URL, LITELLM_VIRTUAL_KEY  the proxy and a key vended from the broker
- *   (`portcullis exec --vend LITELLM_VIRTUAL_KEY=<the app's gateway key> -- pnpm
- *   layout-gate`); both are required for model calls. The key is never
- *   printed or written.
+ * - LITELLM_URL, LITELLM_VIRTUAL_KEY  the proxy and a key vended from the broker; both
+ *   are required for model calls. Run it as
+ *   `LITELLM_URL=<gateway URL> portcullis exec --broker <broker URL> --key <the app's
+ *   enrolled key file> --vend LITELLM_VIRTUAL_KEY=<the app's gateway key credential> --
+ *   pnpm layout-gate <routes>`. The key is never printed or written.
  * - LAYOUT_GATE_REJUDGE   `1` forces a full review, bypassing reuse and prior findings.
  * - AGY_HOME               the Gemini seat's home (default /var/lib/agy/google on atlas),
  *   where `agy` holds the household's Google AI Ultra login. When gpt/sol is
