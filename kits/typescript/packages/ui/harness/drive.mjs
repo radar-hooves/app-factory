@@ -999,12 +999,12 @@ window.__probe = { composite, stack, contrast, inkRatio, fillRatio };
 
 	check(
 		'DetailPanel: default titleFace resolves the mono (code) family',
-		fonts.mono.includes('JetBrains Mono'),
+		fonts.mono.includes('Menlo'),
 		fonts.mono
 	);
 	check(
-		'DetailPanel: titleFace="display" resolves the display (Fraunces) family',
-		fonts.display.includes('Fraunces'),
+		'DetailPanel: titleFace="display" resolves the display (system) family',
+		fonts.display.includes('system-ui'),
 		fonts.display
 	);
 	check('DetailPanel: the two settings resolve to different families', fonts.mono !== fonts.display, `mono: ${fonts.mono} | display: ${fonts.display}`);
@@ -2820,12 +2820,12 @@ window.__probe = { composite, stack, contrast, inkRatio, fillRatio };
 	// the code face — resolved families, not class names (#9's lesson).
 	check(
 		'library: the document title resolves the display family',
-		docMeasured.titleFont?.includes('Fraunces'),
+		docMeasured.titleFont?.includes('system-ui'),
 		docMeasured.titleFont
 	);
 	check(
 		'library: the content hash resolves the mono family',
-		docMeasured.hashFont?.includes('JetBrains Mono'),
+		docMeasured.hashFont?.includes('Menlo'),
 		docMeasured.hashFont
 	);
 
@@ -2927,7 +2927,7 @@ window.__probe = { composite, stack, contrast, inkRatio, fillRatio };
 	);
 	check(
 		'search-results: the relevance figure resolves mono with tabular numerals',
-		Boolean(before.scoreFont?.includes('JetBrains Mono')) &&
+		Boolean(before.scoreFont?.includes('Menlo')) &&
 			Boolean(before.scoreNumeric?.includes('tabular-nums')),
 		`${before.scoreFont} / ${before.scoreNumeric}`
 	);
@@ -2972,7 +2972,6 @@ window.__probe = { composite, stack, contrast, inkRatio, fillRatio };
 		const table = read('prose-table');
 		return {
 			headingFamily: getComputedStyle(read('prose-h2')).fontFamily,
-			bodyFamily: getComputedStyle(read('prose')).fontFamily,
 			codeFamily: getComputedStyle(read('prose-code')).fontFamily,
 			listStyle: getComputedStyle(read('prose-list')).listStyleType,
 			quoteBorder: getComputedStyle(read('prose-quote')).borderInlineStartWidth,
@@ -2990,12 +2989,12 @@ window.__probe = { composite, stack, contrast, inkRatio, fillRatio };
 
 	check(
 		'prose: a heading in rendered content resolves the display face',
-		prose.headingFamily.includes('Fraunces') && prose.headingFamily !== prose.bodyFamily,
+		prose.headingFamily.includes('system-ui'),
 		`heading ${prose.headingFamily}`
 	);
 	check(
 		'prose: inline code resolves the code face',
-		prose.codeFamily.includes('JetBrains Mono'),
+		prose.codeFamily.includes('Menlo'),
 		prose.codeFamily
 	);
 	check(
@@ -4173,12 +4172,12 @@ for (const density of ['comfortable', 'compact']) {
 	);
 	check(
 		'FactGrid: a numeric fact resolves the mono figures face',
-		measured.totalFont.includes('JetBrains Mono'),
+		measured.totalFont.includes('Menlo'),
 		measured.totalFont
 	);
 	check(
 		'FactGrid: a plain-words fact does NOT resolve the mono face',
-		!measured.storeFont.includes('JetBrains Mono'),
+		!measured.storeFont.includes('Menlo'),
 		measured.storeFont
 	);
 	check('FactGrid: no page error', errors.length === 0, JSON.stringify(errors));

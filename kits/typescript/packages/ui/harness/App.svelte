@@ -1948,7 +1948,7 @@
 	<!-- The ledger as a tool page's last block, under a header and a summary: a phone's list scrolls with the page. -->
 	<AppShell nav={[{ label: 'Spending', href: '#/spending', icon: LayoutDashboard }]} currentPath="#/spending" brandTitle="Harness" title="Transactions" onSearch={() => {}} pageType="tool">
 		<PageContainer>
-			<PageLead lead="1,204 lines since 1 July." subtitle="Newest first." />
+			<PageLead title="Transactions" byline="1,204 lines since 1 July, newest first." />
 			<div class="bg-card h-40 flex-none rounded-lg border p-4 text-sm" data-probe="ledger-summary">A summary and its filters.</div>
 		<Ledger
 			rows={ledgerData}

@@ -214,15 +214,6 @@ importers:
         specifier: ^3.4.0
         version: 3.7.0
     devDependencies:
-      '@fontsource-variable/fraunces':
-        specifier: ^5.1.0
-        version: 5.3.0
-      '@fontsource-variable/hanken-grotesk':
-        specifier: ^5.1.0
-        version: 5.3.0
-      '@fontsource-variable/jetbrains-mono':
-        specifier: ^5.1.0
-        version: 5.3.0
       '@playwright/test':
         specifier: 1.65.0
         version: 1.65.0
@@ -259,15 +250,6 @@ importers:
 
   packages/design-tokens:
     devDependencies:
-      '@fontsource-variable/fraunces':
-        specifier: ^5.1.0
-        version: 5.3.0
-      '@fontsource-variable/hanken-grotesk':
-        specifier: ^5.1.0
-        version: 5.3.0
-      '@fontsource-variable/jetbrains-mono':
-        specifier: ^5.1.0
-        version: 5.3.0
       '@tailwindcss/cli':
         specifier: ^4.3.2
         version: 4.3.2
@@ -731,15 +713,6 @@ packages:
 
   '@floating-ui/utils@0.2.12':
     resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
-
-  '@fontsource-variable/fraunces@5.3.0':
-    resolution: {integrity: sha512-9BYGySn4AHEJdgp9Z28tQ3X+laJMEOITXkQarZXeloWQZDq5oOvXJ3kDA8c7MGIfpogIaZfjrQBqmda8POOCKA==}
-
-  '@fontsource-variable/hanken-grotesk@5.3.0':
-    resolution: {integrity: sha512-DOd0FqL+3cH2dfNy0JtSq9tUfxBz5mLmHMjTU0DOr3E9Zo6wxuatCl53DIPNrSPgCsnuKyM739BTIG5glCLirw==}
-
-  '@fontsource-variable/jetbrains-mono@5.3.0':
-    resolution: {integrity: sha512-F32xpS2NsGYoQi2ADSkKTgpJj7ozajsGgDJ8woTnqjmIB+dxDIqImjl4pXZVEExu8UFZ2ndhmX18EBS/hdz3Lw==}
 
   '@grafana/faro-core@2.13.0':
     resolution: {integrity: sha512-Zfmroynd3y/NRghfIYXGCAinIb7mIx8EhGBpC3WUYoJT/4nO/jWvbKBEpELP29Z7g1Ul2TlJwbmNa1yh3x3+uw==}
@@ -3429,12 +3402,6 @@ snapshots:
       '@floating-ui/utils': 0.2.12
 
   '@floating-ui/utils@0.2.12': {}
-
-  '@fontsource-variable/fraunces@5.3.0': {}
-
-  '@fontsource-variable/hanken-grotesk@5.3.0': {}
-
-  '@fontsource-variable/jetbrains-mono@5.3.0': {}
 
   '@grafana/faro-core@2.13.0':
     dependencies:

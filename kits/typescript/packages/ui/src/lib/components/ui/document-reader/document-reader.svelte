@@ -293,7 +293,7 @@
 			)}
 		>
 			{#if title || breadcrumbs?.length || meta || actions}
-				<PageHeader {title} {subtitle} {breadcrumbs} {meta} {actions} />
+				<PageHeader {title} byline={subtitle} {breadcrumbs} {meta} {actions} />
 			{/if}
 			{#if loading}
 				<ContentSkeleton shape="prose" label="Loading the document…" />

@@ -35,14 +35,14 @@
 	];
 </script>
 
-<!-- The rail names the page (`title` in +page.ts); the page opens on its lead.
+<!-- The page opens on its title and a byline of a little more detail.
      prettier-ignore, because this tag's WIDTH is an answer, not a style: the
-     sentence is rendered from a copier answer, and an app whose sentence runs
+     byline is rendered from a copier answer, and an app whose byline runs
      long is past prettier's print width on one line, a terser app has the
      pre-wrapped form collapsed back onto one. Ignoring the tag is the only form
      stable at every length. -->
 <!-- prettier-ignore -->
-<PageLead eyebrow="{% endraw %}{{ project_name }}{% raw %}" lead="{% endraw %}{{ description }}{% raw %}" />
+<PageLead title="{% endraw %}{{ project_title }}{% raw %}" byline="{% endraw %}{{ description }}{% raw %}" />
 
 <ShellControls>
 	<Segmented bind:value={view} options={VIEW_OPTIONS} label="View" size="sm" />

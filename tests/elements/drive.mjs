@@ -72,19 +72,12 @@ for (const { name, url, scope, count } of placements) {
 		check(`${at}: no page or console error`, errors.length === 0, errors);
 		primaries[at] = seen.primary;
 
-		// The display face: the token names a family the page's own @font-face
-		// registered, and the browser has loaded it for the element's heading.
-		const face = await page.evaluate(async () => {
+		// The display face: the token's system stack reaches the element's heading inside its shadow root.
+		const face = await page.evaluate(() => {
 			const heading = document.querySelector('selftest-card').shadowRoot.querySelector('[data-testid=display]');
-			await document.fonts.ready;
-			const loaded = [...document.fonts].filter((font) => font.status === 'loaded').map((font) => font.family);
-			return { stack: getComputedStyle(heading).fontFamily, loaded };
+			return getComputedStyle(heading).fontFamily;
 		});
-		check(
-			`${at}: the display face names the family the page registered, and it loaded`,
-			face.stack.includes('Fraunces Variable') && face.loaded.some((family) => family.includes('Fraunces')),
-			face
-		);
+		check(`${at}: the display face is the system stack`, face.includes('system-ui'), face);
 
 		// A pop-over: opened inside the shadow root, so it keeps the kit's stylesheet,
 		// and drawn in the page's surface, not the browser's default.

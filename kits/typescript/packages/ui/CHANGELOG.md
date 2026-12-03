@@ -2,6 +2,25 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.2] - 2026-12-03
+
+Need: a page's lead read as generated, a kicker above a headline sentence narrating the figures beside it ("feels very AI"; "a headline is supposed to be a title, and then a byline has a little bit more detail", the Principal, 03/12/2026). Consumer: eight; every app with a `PageLead` or `PageHeader`.
+
+### Changed
+
+- **`PageLead` is a title and a byline.** `title` (the `h2`) and `byline`, one line of a little more detail, then the page's figures after it; `icon` and `meta` stay.
+- **`PageHeader`'s `subtitle` is `byline`.** `SettingsPage` and `DocumentReader` keep their own `subtitle` prop and pass it on.
+- The faces are the platform's own (`@poodle64/design-tokens` 2026.12.1); the harness checks the resolved families against the new stacks.
+
+### Removed
+
+- `PageLead`'s `lead` (the answer sentence), `eyebrow`, `subtitle` and `data-answer`; `PageHeader`'s `eyebrow`.
+
+### Consumer must change
+
+- `<PageLead lead=… eyebrow=… subtitle=…>` becomes `<PageLead title=… byline=…>`: a short title, never a sentence restating the figures, and one line under it. Drop the eyebrow.
+- `<PageHeader subtitle=…>` becomes `byline=…`; drop `eyebrow`.
+
 ## [2026.12.1] - 2026-12-02
 
 Need: an interactive component inside a `not-prose` wrapper on a markdown reading page still took `.ds-prose` heading margins and table styling, dropping Panel titles below their icons, and the layout gate failed the page; and the `DocumentReader` contents list could leave one word alone on a line (consumer: caspo, /education lesson pages).

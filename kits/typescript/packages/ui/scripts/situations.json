@@ -322,13 +322,13 @@
         },
         {
           "name": "PageHeader",
-          "props": "title?, eyebrow?, breadcrumbs?, icon?, subtitle?, info?, meta?, actions?",
+          "props": "title?, breadcrumbs?, icon?, byline?, info?, meta?, actions?",
           "insteadOf": "a hand-written <h1> and title bar (the drift gate fails this)"
         },
         {
           "name": "PageLead",
-          "props": "lead, eyebrow?, subtitle?, meta?",
-          "insteadOf": "an app-side lead component: the answer-led sentence a page opens on, under the rail's title (its actions go to ShellActions)"
+          "props": "title, byline?, icon?, meta?",
+          "insteadOf": "an app-side lead component: the title and one-line byline a page opens on, before its figures; never a sentence restating the figures or a kicker above the title (its actions go to ShellActions)"
         },
         {
           "name": "Breadcrumbs",
