@@ -2,6 +2,18 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.1] - 2026-12-03
+
+Need: the bundled faces read as generated ("I hate the font", the Principal, 03/12/2026: what would Apple do). Consumer: eight; every stamped app takes it by version bump.
+
+### Changed
+
+- **Every face is the platform's own.** `--ds-font-display` and `--ds-font-body` are `system-ui, -apple-system, BlinkMacSystemFont, sans-serif` (SF on a Mac); `--ds-font-code` is `ui-monospace, Menlo, Consolas, monospace`, Menlo named because Chromium on macOS resolves neither `ui-monospace` nor `'SF Mono'` by name.
+
+### Removed
+
+- Fraunces, Hanken Grotesk, JetBrains Mono and Avenir Next from the stacks, the three `@fontsource-variable` dev dependencies and `test/fonts.test.js`, which checked the stacks against them. A consumer deletes its `@fontsource-variable/*` dependencies and imports.
+
 ## [2026.11.1] - 2026-11-21
 
 Need: every household app reads to the operator as AI-generated ("our icons are shit", 21/11/2026), because the kit wore shadcn's stock look, the one the AI app builders generate (radar-hooves/app-factory#171). Consumer: eight, relayed by master-project's orchestrator; every stamped app takes it by version bump.

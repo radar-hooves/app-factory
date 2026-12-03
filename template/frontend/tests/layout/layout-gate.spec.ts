@@ -150,12 +150,12 @@ ${pageType === 'reading' ? READING : ''}Judge the picture's craft only, as he wi
 
 The criteria:
 1. Legibility: every text stands off its background, and every table, card and panel separates from the page behind it, by a surface of its own or rules strong enough to hold it together.
-2. Hierarchy: squint; the most important thing dominates, and each heading level is visibly different from the next and from body text.
+2. Hierarchy: squint; the most important thing dominates, and each heading level is visibly different from the next and from body text. A page opens on a short title, a byline of one line under it, then its figures; judge the lead on those three.
 3. Typography: one coherent type scale; measure; line breaks that strand no word and keep a number with its unit or counted noun and a name whole. A headline of several lines breaks between words wherever the browser's balanced wrapping puts it; that wrap is settled and never a fault, and never advice to rephrase or move the break.
 4. Alignment and rhythm: shared edges and baselines; spacing from a scale.
 5. Edges: nothing stranded outside the block it belongs to, such as a label or icon floating far beyond the edge of its content. A control aligned to the edge of the block it serves, such as a view switch above a full-width table, is not stranded. Likewise, in a card or band that spans the page, a text block at the start edge and a figure, tile or action at the end edge, each on the card's own inset and on one row, is one settled composition: the empty span between them is the card's width, never a fault at any width, and never advice to move either one.
 6. Width: on a wide screen the content uses the width; never held in a column narrower than about two thirds of the screen with empty bands beside it. Space below the last content is not a fault.
-7. AI tells: a card per item where a list would do; equal tiles of uneven content; a decorative icon on every label that says nothing the label does not; gradient text, glow, side-tab borders, nested cards, the purple AI palette; a flat page where every block has the same weight.
+7. AI tells: a headline written as a sentence narrating the figures shown beside it; a kicker in tracked capitals above a heading; a card per item where a list would do; equal tiles of uneven content; a decorative icon on every label that says nothing the label does not; gradient text, glow, side-tab borders, nested cards, the purple AI palette; a flat page where every block has the same weight.
 8. Colour and icons: the app's palette and icons give the eye places to land before it reads. The accent marks what matters most and the primary action; status, change and kind each wear a colour of their own; icons mark sections, kinds of thing and states. Judge the content area: the rail and the top bar do not count.
 9. Craft: designed by someone who cares, or assembled from defaults.
 

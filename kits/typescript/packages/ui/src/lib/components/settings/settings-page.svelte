@@ -131,7 +131,7 @@
 	}
 </script>
 
-<PageHeader {title} {subtitle} />
+<PageHeader {title} byline={subtitle} />
 
 {#if loadError}
 	<Panel title="Could not load settings" tone="destructive">{loadError}</Panel>

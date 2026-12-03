@@ -6,8 +6,9 @@
 	import Breadcrumbs, { type BreadcrumbItem } from '../breadcrumbs/breadcrumbs.svelte';
 
 	/**
-	 * The one page-title pattern for every route. `subtitle` is a short line that
-	 * wraps on a phone rather than ending in an ellipsis; reserve longer explanation for `info`,
+	 * The one page-title pattern for every route: a title, then a `byline` of a
+	 * little more detail that wraps on a phone rather than ending in an ellipsis;
+	 * reserve longer explanation for `info`,
 	 * which renders an (i) tooltip beside the title, so the page never carries a
 	 * standing explainer banner.
 	 *
@@ -19,7 +20,7 @@
 	 *
 	 * It grew a breadcrumb slot rather than becoming a second component. A
 	 * separate `BreadcrumbHeader` would have had to re-implement the actions row,
-	 * the eyebrow, the info tip and the spacing, and every app would then face a
+	 * the info tip and the spacing, and every app would then face a
 	 * choice between two page headers that must not drift — which is precisely
 	 * the drift this package exists to end. One component, one spacing rhythm,
 	 * two shapes.
@@ -38,11 +39,10 @@
 	 * and the row's spacing — because the treatment is the half that drifts.
 	 */
 	let {
-		eyebrow,
 		breadcrumbs,
 		icon,
 		title,
-		subtitle,
+		byline,
 		info,
 		meta,
 		actions,
@@ -50,15 +50,14 @@
 		class: className,
 		...restProps
 	}: WithElementRef<HTMLAttributes<HTMLDivElement>> & {
-		/** A short kicker above the title. Use this OR `breadcrumbs`, not both. */
-		eyebrow?: string;
 		/** The trail above the title: its steps, or a snippet for a trail that is not links. */
 		breadcrumbs?: BreadcrumbItem[] | Snippet;
 		/** The glyph alone. The tinted square around it is this component's. */
 		icon?: Snippet;
 		/** Omit for a header that is a breadcrumb bar with actions. */
 		title?: string;
-		subtitle?: string;
+		/** One line of a little more detail under the title. */
+		byline?: string;
 		info?: string;
 		/** Facts about the page, under the title: badges, dates, a status. */
 		meta?: Snippet;
@@ -93,11 +92,6 @@
 			{:else if breadcrumbs?.length}
 				<Breadcrumbs items={breadcrumbs} class="mb-1.5" />
 			{/if}
-			{#if eyebrow}
-				<div class="ds-label mb-1">
-					{eyebrow}
-				</div>
-			{/if}
 			{#if title}
 				<div class="flex items-center gap-2">
 					<h1 class="font-display text-display leading-tight font-semibold tracking-[var(--ds-font-display-tracking,-0.02em)]">
@@ -121,8 +115,8 @@
 					/>
 				</div>
 			{/if}
-			{#if subtitle}
-				<p class="text-muted-foreground mt-1.5 max-w-4xl text-sm">{subtitle}</p>
+			{#if byline}
+				<p class="text-muted-foreground mt-1.5 max-w-4xl text-sm">{byline}</p>
 			{/if}
 			{#if meta}
 				<!-- `min-w-0` for the reason the actions row carries it: this is a flex

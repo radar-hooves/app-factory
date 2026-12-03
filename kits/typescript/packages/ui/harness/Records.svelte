@@ -413,10 +413,7 @@
 {#if surface === 'records' && list === 'categories'}
 	<AppShell {nav} currentPath="#/spending/categories" brandTitle="Godswood" title="Categories and rules" onSearch={() => {}} texture="grid" pageType="tool">
 		<PageContainer>
-			<PageLead
-				lead="12 of 14 categories took a line since 1 July."
-				subtitle="Busiest first within each kind."
-			/>
+			<PageLead title="Categories" byline="Busiest first within each kind, since 1 July." />
 			<RecordList
 				rows={categories}
 				columns={categoryColumns}

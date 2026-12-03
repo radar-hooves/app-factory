@@ -8,7 +8,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 COPIER = yaml.safe_load((ROOT / "copier.yaml").read_text())
 BRANCH = re.compile(r"\{%-? *(?:el)?if [^%]*(?:headless|omitted_slices)")
-FRONTEND_QUESTIONS = ("team_name", "dark_first", "factory_fonts", "density", "frontend_port", "frontend_e2e_port")
+FRONTEND_QUESTIONS = ("team_name", "dark_first", "density", "frontend_port", "frontend_e2e_port")
 
 
 def test_headless_defaults_to_a_front_end() -> None:

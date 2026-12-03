@@ -640,8 +640,8 @@ class-name half only). Two panels, one per supported setting. Scripted in
 
 | Claim                                                       | Observed                                                                          |
 | ----------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| Default (`titleFace` omitted) resolves the mono/code family | `"JetBrains Mono", "JetBrains Mono Variable", ui-monospace, "SF Mono", monospace` |
-| `titleFace="display"` resolves the display family           | `Fraunces, "Fraunces Variable", ui-serif, Georgia, serif`                         |
+| Default (`titleFace` omitted) resolves the mono/code family | `ui-monospace, Menlo, Consolas, monospace` |
+| `titleFace="display"` resolves the display family           | `system-ui, -apple-system, BlinkMacSystemFont, sans-serif` |
 | The two settings resolve to different families              | asserted directly, not inferred from the two rows above                           |
 
 ## Console-dashboard primitives (`?surface=console`) — design-system#15
@@ -767,7 +767,7 @@ meaningless against a bare page.
 | Claim                                                           | Why jsdom cannot make it                                                                              | Observed                                                                    |
 | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
 | A row click lands a PAINTED document detail                     | jsdom fires the handler but has no layout to show anything legible appeared                           | the detail surface at real width and height, carrying the clicked title     |
-| The detail's title and hash resolve their real families         | jsdom returns the unresolved class-name story; a dead `font-display`/`font-mono` utility passes there | Fraunces on the name-shaped title, JetBrains Mono on the content hash       |
+| The detail's title and hash resolve their real families         | jsdom returns the unresolved class-name story; a dead `font-display`/`font-mono` utility passes there | the system face on the name-shaped title, Menlo on the content hash       |
 | A facet press comes back as a visible chip and a pressed option | the re-render loop through the page's own state is real DOM paint, not a callback assertion           | `tags: property` chip visible, the option `aria-pressed`                    |
 | At 375px the catalogue table scrolls inside its own container   | #5's blindness: jsdom reports scrollWidth 0 either way                                                | table 602px inside a 341px scroller; the content region gains +0px sideways |
 
@@ -787,7 +787,7 @@ painted pixel behind the highlight must move.
 | The highlight occupies real space                        | a real rect, tens of pixels each way                               |
 | It paints a resolved tint distinct from its ground       | a resolved `oklab(...)`, composited pixel differs from the stack   |
 | It follows the consumer's own accent                     | the composited pixel moves when `--ds-color-primary` is overridden |
-| The relevance figure resolves mono with tabular numerals | JetBrains Mono, `font-variant-numeric: tabular-nums`               |
+| The relevance figure resolves mono with tabular numerals | Menlo, `font-variant-numeric: tabular-nums`               |
 
 ## Nested navigation (`?surface=nested`)
 
@@ -1258,8 +1258,8 @@ is the resolved half.
 | The Panel draws a real border                            | `getComputedStyle` on a border returns the class, not a resolved width under jsdom | `1px`                                                          |
 | FactGrid itself draws none — no box in a box              | as above                                                  | `0px`                                                                                        |
 | A long, sentence-length value spans the full grid row     | `col-span-full` is a class; the CLAIM is the resolved width | 574.0px, exactly the grid's own 574.0px                                                  |
-| A numeric fact resolves the mono figures face             | `font-family` is unresolved (`var(--…)`-free here, but still a cascade fact) under jsdom | `"JetBrains Mono", "JetBrains Mono Variable", ui-monospace, "SF Mono", monospace` |
-| A plain-words fact does NOT resolve the mono face         | as above                                                  | `"Avenir Next", "Hanken Grotesk", "Hanken Grotesk Variable", ui-sans-serif, system-ui, -apple-system, sans-serif` |
+| A numeric fact resolves the mono figures face             | `font-family` is unresolved (`var(--…)`-free here, but still a cascade fact) under jsdom | `ui-monospace, Menlo, Consolas, monospace` |
+| A plain-words fact does NOT resolve the mono face         | as above                                                  | `system-ui, -apple-system, BlinkMacSystemFont, sans-serif` |
 
 ## The ledger (`?surface=ledger`) — radar-hooves/godswood, 01/10/2026
 

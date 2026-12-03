@@ -44,7 +44,7 @@
 
 <AppShell {nav} currentPath="#/admin" brandTitle="Godswood" onSearch={() => {}} texture="grid" pageType="tool">
 	<PageContainer>
-		<PageLead lead="Three members, one yet to sign in." subtitle="Who uses this workspace, and since when." icon={lead} />
+		<PageLead title="Workspace members" byline="Who uses this workspace, and since when." icon={lead} />
 		<KeyFigures
 			figures={[
 				{ label: 'Members', value: 3, sub: 'in this workspace' },

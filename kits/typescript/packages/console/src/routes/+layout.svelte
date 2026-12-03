@@ -1,8 +1,5 @@
 <script lang="ts">
 	import '../app.css';
-	import '@fontsource-variable/fraunces';
-	import '@fontsource-variable/hanken-grotesk';
-	import '@fontsource-variable/jetbrains-mono';
 	import { ModeWatcher } from 'mode-watcher';
 
 	let { children } = $props();

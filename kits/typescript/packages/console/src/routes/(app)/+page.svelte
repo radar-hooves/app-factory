@@ -34,7 +34,7 @@
 
 <PageHeader
 	title="Design system"
-	subtitle="The console built from the design system."
+	byline="The console built from the design system."
 />
 
 <PageSection
