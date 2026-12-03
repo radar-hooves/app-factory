@@ -1010,6 +1010,28 @@ def test_the_index_password_comes_from_the_keyring_when_no_file_is_set(tmp_path)
     assert r.returncode != 0 and "keyring has no login" in r.stderr
 
 
+def test_with_github_actions_the_secret_is_captured_alone_and_the_mask_reaches_the_runner(host, tmp_path):
+    kr = tmp_path / "keyring"
+    kr.write_text('#!/usr/bin/env bash\necho s3cret\n')
+    kr.chmod(0o755)
+    env = {**ENV, "PATH": f"{tmp_path}{os.pathsep}{ENV['PATH']}", "GITHUB_ACTIONS": "true", "CHANGE_INDEX_URL": "u", "CHANGE_INDEX_USER": "p"}
+    script = f'. {HERE}/lib.sh; index_password; printf "[%s]" "$TWINE_PASSWORD"'
+    r = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
+    assert r.stdout == "::add-mask::s3cret\n[s3cret]", r.stdout + r.stderr
+    old, new, image = host
+    helper = tmp_path / "helper"
+    helper.write_text("#!/usr/bin/env bash\necho 'Bearer t0ken'\n")
+    helper.chmod(0o755)
+    rc = tmp_path / "npmrc"
+    rc.write_text(f"//npm.test/:tokenHelper={helper}\n")
+    (tmp_path / "app" / "pyproject.toml").write_text('[tool.change]\nsecrets = { npmrc = "NPM_CONFIG_USERCONFIG" }\n')
+    image.env.update({"NPM_CONFIG_USERCONFIG": str(rc), "GITHUB_ACTIONS": "true"})
+    r, *_ = image([(old, "")], old, new)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (tmp_path / "stub" / "npmrc").read_text() == "//npm.test/:_authToken=t0ken\n"
+    assert "::add-mask::t0ken" in r.stdout
+
+
 def test_stack_up_recreates_every_container_of_the_image_in_one_call_after_latest_moved(
     host,
 ):

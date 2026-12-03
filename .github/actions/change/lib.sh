@@ -16,13 +16,14 @@ timed() {  # <label> <cmd...>
   return "$rc"
 }
 
-# <url> <user>: its password from the runner's keyring, masked in Actions logs; an unreachable broker, an
-# undeclared host or an empty answer dies.
+# <url> <user> <var>: sets <var> to the password from the runner's keyring and masks it in Actions logs; an
+# unreachable broker, an undeclared host or an empty answer dies. It sets a variable, never prints: a command
+# substitution would capture the ::add-mask:: line with the secret, and the runner would never see it.
 keyring_password() {
   local pw
   pw=$(keyring get "$1" "$2") && [ -n "$pw" ] || die "keyring has no login for $1 as $2"
   [ -z "${GITHUB_ACTIONS:-}" ] || echo "::add-mask::$pw"
-  printf %s "$pw"
+  printf -v "$3" %s "$pw"
 }
 
 # Sets TWINE_PASSWORD: from CHANGE_INDEX_PASSWORD_FILE when the runner still has one, else from the keyring.
@@ -31,7 +32,7 @@ index_password() {
     TWINE_PASSWORD=$(<"$CHANGE_INDEX_PASSWORD_FILE")
     [ -z "${GITHUB_ACTIONS:-}" ] || echo "::add-mask::$TWINE_PASSWORD"
   else
-    TWINE_PASSWORD=$(keyring_password "$CHANGE_INDEX_URL" "$CHANGE_INDEX_USER")
+    keyring_password "$CHANGE_INDEX_URL" "$CHANGE_INDEX_USER" TWINE_PASSWORD
   fi
 }
 
