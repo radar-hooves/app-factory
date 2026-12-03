@@ -400,6 +400,7 @@ jobs:
         run: |
           set -euo pipefail
           pnpm add \
+            "@poodle64/design-tokens@file:$(ls "${RUNNER_TEMP}"/poodle64-design-tokens-*.tgz)" \
             "@poodle64/ui@file:$(ls "${RUNNER_TEMP}"/poodle64-ui-*.tgz)" \
             "@poodle64/librarian@file:$(ls "${RUNNER_TEMP}"/poodle64-librarian-*.tgz)"
           pnpm add -D sveltekit-superforms formsnap zod
