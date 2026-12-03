@@ -210,6 +210,15 @@ _exclude:
   - "{% if _copier_operation != 'copy' %}backend/tests/test_example.py{% endif %}"
   - "{% if _copier_operation != 'copy' %}backend/tests/test_workspaces_api.py{% endif %}"
   - "{% if _copier_operation != 'copy' %}frontend/tests/e2e/example.spec.ts{% endif %}"
+  # The Android skeleton's seeds, every file its `_skip_if_exists` entries name: an
+  # app deletes the ones it does not use (an Application, the stamped tests).
+  - "{% if _copier_operation != 'copy' %}build.gradle.kts{% endif %}"
+  - "{% if _copier_operation != 'copy' %}src/main/AndroidManifest.xml{% endif %}"
+  - "{% if _copier_operation != 'copy' %}src/main/kotlin{% endif %}"
+  - "{% if _copier_operation != 'copy' %}src/main/res/drawable{% endif %}"
+  - "{% if _copier_operation != 'copy' %}src/main/res/values/strings.xml{% endif %}"
+  - "{% if _copier_operation != 'copy' %}src/main/res/values/themes.xml{% endif %}"
+  - "{% if _copier_operation != 'copy' %}src/test/kotlin{% endif %}"
   # A headless app: no front end, so nothing that builds, serves or tests one.
   - "{% if headless %}frontend{% endif %}"
   - "{% if headless %}backend/src/{{ package_name }}/elements.py{% endif %}"

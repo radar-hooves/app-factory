@@ -33,3 +33,11 @@ def test_every_seed_migration_exists_and_is_copy_only() -> None:
     assert migrations
     for m in migrations:
         assert (ROOT / "template" / (m + ".jinja")).exists() or (ROOT / "template" / m).exists(), m
+
+
+def test_android_seeds_are_copy_only() -> None:
+    skipped = yaml.safe_load((ROOT / "copier.yaml").read_text())["_skip_if_exists"]
+    base = ROOT / "skeletons/android"
+    android = {s.rstrip("/") for s in skipped if (base / s.rstrip("/")).exists() or (base / (s + ".jinja")).exists()}
+    assert "src/main/kotlin" in android and "src/test/kotlin" in android
+    assert android <= set(_gated())
