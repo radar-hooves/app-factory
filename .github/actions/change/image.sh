@@ -10,7 +10,8 @@
 # The build context is the member, or the repo-relative `[tool.change] context` its
 # pyproject.toml declares; the Dockerfile is always the member's own. Its `secrets` table
 # maps a BuildKit secret id to the runner environment variable naming the file that holds it
-# (`secrets = { npmrc = "NPM_CONFIG_USERCONFIG" }`); `netrc` is $NETRC unless declared.
+# (`secrets = { npmrc = "NPM_CONFIG_USERCONFIG" }`); `netrc` is $NETRC unless declared; with no $NETRC it is built at job time from
+# `keyring get` for the private index (UV_INDEX_GODSWOOD_URL, UV_INDEX_GODSWOOD_USERNAME) and handed to BuildKit by environment, never on disk or in argv.
 # The image ref is <registry>/<owner>/<name>, lowercased.
 # A phase splits the work across two runners: `build` builds and pushes :<sha> from BuildKit, then pulls and smokes it;
 # `release` (on the host that runs it) points :latest at that :<sha> and goes live. Without
@@ -40,6 +41,17 @@ if [ "$phase" != release ]; then
   done <<<"$rows"
   secrets=()
   for id in "${!secret_env[@]}"; do
+    if [ "$id" = netrc ] && [ -z "${NETRC:-}" ] && [ -z "$(jq -r '.secrets.netrc // empty' <<<"$cfg")" ]; then
+      need UV_INDEX_GODSWOOD_USERNAME UV_INDEX_GODSWOOD_URL
+      index=$UV_INDEX_GODSWOOD_URL
+      pw=$(keyring get "$index" "$UV_INDEX_GODSWOOD_USERNAME") && [ -n "$pw" ] || die "keyring has no login for $index as $UV_INDEX_GODSWOOD_USERNAME"
+      [ -z "${GITHUB_ACTIONS:-}" ] || echo "::add-mask::$pw"
+      host=${index#*://} host=${host%%/*}
+      export CHANGE_NETRC_SECRET="machine $host login $UV_INDEX_GODSWOOD_USERNAME password $pw"
+      unset pw
+      secrets+=(--secret "id=netrc,env=CHANGE_NETRC_SECRET")
+      continue
+    fi
     need "${secret_env[$id]}"
     files+=("${secret_env[$id]}")
     secrets+=(--secret "id=$id,src=${!secret_env[$id]}")
