@@ -106,6 +106,8 @@ export interface LedgerPreferences {
 	/** The ticked columns' keys, `balance` included. */
 	columns: string[];
 	period: LedgerPeriod;
+	/** Widths the viewer dragged, in pixels by column key; a column without one keeps the module's. */
+	widths?: Record<string, number>;
 }
 
 /** What an opened row's content gets, to line its fields up under the columns. */

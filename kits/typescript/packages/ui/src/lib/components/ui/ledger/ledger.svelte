@@ -226,11 +226,34 @@
 	/** What the consumer kept, read field by field: a stale or foreign key falls back. */
 	const prefs = $derived.by<LedgerPreferences>(() => {
 		const period = preferences?.period;
+		const widths = Object.fromEntries(
+			Object.entries(preferences?.widths ?? {}).filter(
+				([key, px]) => resolved.some((c) => c.key === key) && Number.isFinite(px) && px >= 48
+			)
+		);
 		return {
 			columns: preferences?.columns ?? defaults.columns,
-			period: period && LEDGER_PERIODS.some((p) => p.value === period) ? period : defaults.period
+			period: period && LEDGER_PERIODS.some((p) => p.value === period) ? period : defaults.period,
+			...(Object.keys(widths).length ? { widths } : {})
 		};
 	});
+	/** A column mid-drag: the width follows the pointer here, and is emitted once on release. */
+	let drag = $state<{ key: string; px: number } | null>(null);
+	function resize(key: string, px: number | null, commit: boolean) {
+		if (!commit) {
+			drag = px === null ? null : { key, px };
+			return;
+		}
+		drag = null;
+		const { [key]: _, ...rest } = prefs.widths ?? {};
+		const widths = px === null ? rest : { ...rest, [key]: px };
+		const { widths: __, ...base } = prefs;
+		setPreferences(Object.keys(widths).length ? { ...base, widths } : base);
+	}
+	const trackOf = (c: { key: string; track: { narrow: string; wide: string } }) => {
+		const px = drag?.key === c.key ? drag.px : prefs.widths?.[c.key];
+		return px ? `${px}px` : WIDE ? c.track.wide : c.track.narrow;
+	};
 
 	function setPreferences(next: LedgerPreferences) {
 		preferences = next;
@@ -284,7 +307,7 @@
 		)
 	);
 	const template = $derived(
-		`${selectable ? GUTTER_TICKS : grouped && !BY_DAY ? GUTTER : INSET} ${shown.map((c) => (WIDE ? c.track.wide : c.track.narrow)).join(' ')}`
+		`${selectable ? GUTTER_TICKS : grouped && !BY_DAY ? GUTTER : INSET} ${shown.map(trackOf).join(' ')}`
 	);
 	/** A column's grid line, the gutter being 1; 0 when it is not shown. */
 	const column = (key: string) => {
@@ -1013,6 +1036,7 @@
 							sort={mine ? (mine.dir === -1 ? 'desc' : 'asc') : null}
 							onsort={() => sortBy(c.key)}
 							owner="ledger"
+							onresize={c.key === 'lead' ? undefined : (px, commit) => resize(c.key, px, commit)}
 						/>
 					{/each}
 				</div>

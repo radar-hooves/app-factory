@@ -247,6 +247,50 @@ describe('Ledger: the viewer’s columns, the balance last', () => {
 	});
 });
 
+describe('Ledger: the viewer’s column widths', () => {
+	const track = (c: HTMLElement) =>
+		c.querySelector<HTMLElement>('[data-slot="ledger-head"]')!.style.gridTemplateColumns;
+
+	it('drags a head’s edge: live while dragging, one emit on release, widths kept with the rest', async () => {
+		const { container, probe } = mount();
+		const grip = screen.getByRole('separator', { name: 'Resize Amount' });
+		await fireEvent.pointerDown(grip, { clientX: 100, pointerId: 1 });
+		await fireEvent.pointerMove(grip, { clientX: 220, pointerId: 1 });
+		expect(track(container)).toContain('120px');
+		expect(probe('emitted')).toBe('null');
+		await fireEvent.pointerUp(grip, { clientX: 220, pointerId: 1 });
+		expect(JSON.parse(probe('emitted'))).toEqual({
+			columns: ['category'],
+			period: 'month',
+			widths: { amount: 120 }
+		});
+	});
+
+	it('takes kept widths, ignoring a foreign key or a width too small to read', () => {
+		const { container } = mount({
+			preferences: { widths: { category: 200, gone: 90, amount: 3 } }
+		});
+		expect(track(container)).toContain('200px');
+		expect(track(container)).not.toContain('90px');
+		expect(track(container)).not.toContain('3px');
+	});
+
+	it('resizes by arrow key, gives the module’s width back on a double-click, and on Reset', async () => {
+		const { container, probe } = mount({ preferences: { widths: { category: 200 } } });
+		const grip = screen.getByRole('separator', { name: 'Resize Category' });
+		await fireEvent.keyDown(grip, { key: 'ArrowRight' });
+		expect(JSON.parse(probe('emitted')).widths.category).toBe(48);
+		await fireEvent.dblClick(grip);
+		expect(JSON.parse(probe('emitted'))).toEqual({ columns: ['category'], period: 'month' });
+		expect(track(container)).not.toContain('200px');
+
+		await fireEvent.keyDown(grip, { key: 'ArrowRight' });
+		const menu = await openColumns();
+		await fireEvent.click(within(menu).getByRole('button', { name: 'Reset' }));
+		expect(JSON.parse(probe('emitted'))).toEqual({ columns: ['category'], period: 'month' });
+	});
+});
+
 describe('Ledger: the period', () => {
 	it('regroups when the viewer picks a period, and emits it', async () => {
 		const { all, probe } = mount();

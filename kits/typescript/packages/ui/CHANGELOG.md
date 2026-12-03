@@ -2,6 +2,14 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.3] - 2026-12-03
+
+Need: the Ledger's columns could not be resized, and the operator wants to drag widths as he does in PocketSmith, kept across reloads (consumer: godswood, Spending > Transactions).
+
+### Added
+
+- **`Ledger` columns resize.** Drag a head's right edge (or focus it and use the arrow keys; double-click restores the module's width). The widths ride `LedgerPreferences.widths` (pixels by column key), emitted once on release through `onPreferencesChange`; the consumer persists them as it does the rest. Reset clears them.
+
 ## [2026.12.2] - 2026-12-03
 
 Need: a page's lead read as generated, a kicker above a headline sentence narrating the figures beside it ("feels very AI"; "a headline is supposed to be a title, and then a byline has a little bit more detail", the Principal, 03/12/2026). Consumer: eight; every app with a `PageLead` or `PageHeader`.
