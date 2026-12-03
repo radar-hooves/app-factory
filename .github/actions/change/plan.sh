@@ -7,9 +7,10 @@
 # serves code its host fast-forwards from a checkout, so it builds only when its environment
 # moved, and waits on no test. A fork's pull request plans nothing: its code never runs here.
 # A tag plans nothing either: it releases through the repo's own release workflow.
-# A push whose tree a green run of this workflow already tested (its branch, before it
-# landed) skips those member test legs and ships on that run's tests. A green group leg
-# names its members in its `passed: ...` step, so grouped members skip too.
+# A member a green run of this workflow already tested on a tree where nothing it reads
+# differs from this push's (its branch, before it landed and however it was rebased) skips its
+# test leg and ships on that run's test. A green group leg names its members in its
+# `passed: ...` step, so grouped members skip too.
 # A run that ships nothing (a branch's, before it lands) tests only what the change reaches in
 # the members of a root image that runs from source and whose host puts back a commit main's
 # run turns red (its containers' household.puts-back-red=true): main's own run tests them whole,
@@ -65,21 +66,36 @@ walk() {
   [ -z "$history" ] || note "no green run among main's last 20: no base, so every member tests and none ships"
 }
 
-# The test legs a green run of this workflow passed on this push's exact tree: none when no
-# run among the last 20 green ones carried it.
+# Of the members named, those whose test leg a green run of this workflow passed on a tree
+# where nothing the member reads differs from this push's: the plan from that run's head
+# to this one does not reach it. A branch rebased onto a newer main so re-tests only the
+# members the commits it was rebased over reach. Newest first among the last 20 green
+# runs, until every member is answered; a run at or below the base is main's own history,
+# which the base already answers.
 tested() {
-  local tree id sha
-  tree=$(git -C "$repo" rev-parse "$head^{tree}")
-  gh api "repos/$slug/actions/workflows/change.yaml/runs?status=success&per_page=20" \
-    --jq '.workflow_runs[] | "\(.id) \(.head_sha)"' | while read -r id sha; do
+  local need id sha n reached passed
+  need=$(printf '%s\n' "$@")
+  [ -n "$need" ] || return 0
+  while read -r id sha; do
+    [ -n "$need" ] || return 0
     [ "$id" != "${GITHUB_RUN_ID:-}" ] || continue
-    [ "$(gh api "repos/$slug/commits/$sha" --jq .commit.tree.sha 2>/dev/null)" = "$tree" ] || continue
-    note "tree ${tree:0:12} passed run $id at ${sha:0:12}: its member tests are not run again" >&2
-    gh api --paginate "repos/$slug/actions/runs/$id/jobs?per_page=100" </dev/null \
+    git -C "$repo" cat-file -e "$sha^{commit}" 2>/dev/null ||
+      git -C "$repo" fetch -q --no-tags origin "$sha" 2>/dev/null || continue
+    [ -z "$base" ] || ! git -C "$repo" merge-base --is-ancestor "$sha" "$base" || continue
+    reached=$(python3 "$here/plan.py" --repo "$repo" --head "$head" --base "$sha" 2>/dev/null |
+      jq -r '.members[] | select(.test) | .name') || continue
+    grep -qvxF -f <(printf '%s' "$reached") <<<"$need" || continue
+    passed=$(gh api --paginate "repos/$slug/actions/runs/$id/jobs?per_page=100" </dev/null \
       --jq '.jobs[] | select(.conclusion == "success") | (.name | sub("^[^ ]+ / "; "")),
-        (.steps[]?.name | select(startswith("passed: ")) | ltrimstr("passed: ") | split(" ")[] | "test " + .)'
-    return
-  done
+        (.steps[]?.name | select(startswith("passed: ")) | ltrimstr("passed: ") | split(" ")[] | "test " + .)') || continue
+    for n in $need; do
+      ! grep -qxF "$n" <<<"$reached" && grep -qxF "test $n" <<<"$passed" || continue
+      note "$n passed run $id at ${sha:0:12}, and nothing it reads moved since: not tested again" >&2
+      echo "test $n"
+      need=$(grep -vxF "$n" <<<"$need" || true)
+    done
+  done < <(gh api "repos/$slug/actions/workflows/change.yaml/runs?status=success&per_page=20" \
+    --jq '.workflow_runs[] | "\(.id) \(.head_sha)"')
 }
 
 fork=$(jq -r '.pull_request.head.repo.full_name // empty' "$event")
@@ -129,7 +145,7 @@ else
   done
   plan=$(python3 "$here/plan.py" --repo "$repo" --head "$head" ${base:+--base "$base"} "${bases[@]}" "${scope[@]}" --roll "$roll")
   if [ "$ev" != pull_request ] && [ -z "$roll" ]; then
-    mapfile -t passed < <(tested)
+    mapfile -t passed < <(tested $(jq -r '.libraries as $l | .members[] | select(.test and (.name | IN($l[]) | not)) | .name' <<<"$plan"))
     # A library keeps its leg: its pass marker in this run is what its dependents ship on.
     [ "${#passed[@]}" -eq 0 ] || plan=$(jq -c '.libraries as $l | .members |= map(
       if .test and (.name | IN($l[]) | not) and (("test " + .name) | IN($ARGS.positional[]))

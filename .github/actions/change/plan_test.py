@@ -1918,15 +1918,43 @@ def test_a_pull_request_on_a_runner_naming_no_registry_reads_no_live_image(slice
 def test_main_tests_a_member_whole_when_its_branch_leg_was_scoped(sliced, tmp_path, job, whole):
     repo, base = sliced
     head = change(repo, {"backend/src/sample_app/api/tax/__init__.py": "z = 2\n"})
-    tree = run(repo, "git", "rev-parse", f"{head}^{{tree}}")
     gh = f"""case "$*" in
   *branch=main*) echo '100 {base} push success';;
   *status=success*) echo '200 {head}';;
-  *commits/{head}*) echo {tree};;
   *runs/200/jobs*) echo '{job}';;
 esac"""
     out = run_plan_sh(repo, head, [], tmp_path, gh=gh)
     assert ("sample-app" in [m["name"] for m in json.loads(out["members"])]) == whole
+
+
+def legs_main_tests(repo: Path, base: str, branch: str, head: str, tmp: Path) -> set[str]:
+    """The test legs main's run at head plans when main's last green run is at base and a lane's
+    branch run at branch went green, `test a` and `test b` among its legs."""
+    gh = f"""case "$*" in
+  *branch=main*) echo '100 {base} push success';;
+  *status=success*) echo '200 {branch}';;
+  *runs/200/jobs*) printf 'test a\\ntest b\\n';;
+esac"""
+    out = run_plan_sh(repo, head, [], tmp, gh=gh)
+    return {m["name"] for k in ("members", "carriers") for m in json.loads(out[k]) if m["test"]}
+
+
+def test_main_tests_only_what_the_rebase_brought_in_since_the_branch_went_green(mono, tmp_path):
+    repo, base = mono
+    branch = change(repo, {"packages/a/a.py": "x = 2\n"})  # the lane's branch: green
+    run(repo, "git", "reset", "-q", "--hard", base)
+    change(repo, {"packages/b/b.py": "x = 2\n"})  # landed on main meanwhile, its run displaced
+    head = change(repo, {"packages/a/a.py": "x = 2\n"})  # the branch, rebased and landed
+    assert legs_main_tests(repo, base, branch, head, tmp_path) == {"b"}
+
+
+def test_main_retests_a_branch_green_member_whose_inputs_moved_under_it(mono, tmp_path):
+    repo, base = mono
+    branch = change(repo, {"packages/a/a.py": "x = 2\n"})
+    run(repo, "git", "reset", "-q", "--hard", base)
+    change(repo, {".python-version": "3.13\n"})  # every uv member's interpreter moved under the green branch
+    head = change(repo, {"packages/a/a.py": "x = 2\n"})
+    assert {"a", "b"} <= legs_main_tests(repo, base, branch, head, tmp_path)
 
 
 def test_a_red_runs_code_is_carried_once_then_fixed_forward(app, tmp_path):
