@@ -9,8 +9,10 @@
 # directory for a library.
 # Usage: mcp.sh <member-dir> <name> [sha]   (needs the member's history: not a shallow clone)
 . "$(dirname "$0")/lib.sh"
-need CHANGE_MCP_RELEASE CHANGE_INDEX_URL CHANGE_INDEX_USER CHANGE_INDEX_PASSWORD_FILE
-[ -r "$CHANGE_INDEX_PASSWORD_FILE" ] || die "CHANGE_INDEX_PASSWORD_FILE is not readable by $(id -un)"
+need CHANGE_MCP_RELEASE CHANGE_INDEX_URL CHANGE_INDEX_USER
+[ -z "${CHANGE_INDEX_PASSWORD_FILE:-}" ] || [ -r "$CHANGE_INDEX_PASSWORD_FILE" ] || die "CHANGE_INDEX_PASSWORD_FILE is not readable by $(id -un)"
+export TWINE_PASSWORD
+index_password
 ws "${1:-.}"
 server=$(basename "$dir") sha=${3:-$(git -C "$dir" rev-parse HEAD)}
 [ "$(git -C "$dir" rev-parse --is-shallow-repository)" = false ] || die "a shallow clone cannot date $name's last change"
@@ -98,9 +100,8 @@ python3 "$here/pin_wheel.py" "$whl" "$out/pins" "https://github.com/$slug/commit
 note "releasing $server: $name $version on $(uname -n)"
 "$CHANGE_MCP_RELEASE" "$server" "$out"/dist/*.whl || die "$server did not release here, so nothing was published"
 
-[ -z "${GITHUB_ACTIONS:-}" ] || echo "::add-mask::$(<"$CHANGE_INDEX_PASSWORD_FILE")"
 for w in "$out"/dist/*.whl; do
-  if log=$(TWINE_PASSWORD=$(<"$CHANGE_INDEX_PASSWORD_FILE") uvx --from 'twine==7.0.0' twine upload \
+  if log=$(uvx --from 'twine==7.0.0' twine upload \
     --non-interactive --disable-progress-bar --repository-url "$CHANGE_INDEX_URL" -u "$CHANGE_INDEX_USER" "$w" 2>&1); then
     note "published $(basename "$w")"
   elif grep -qE 'HTTPError: 409' <<<"$log"; then

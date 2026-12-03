@@ -16,6 +16,25 @@ timed() {  # <label> <cmd...>
   return "$rc"
 }
 
+# <url> <user>: its password from the runner's keyring, masked in Actions logs; an unreachable broker, an
+# undeclared host or an empty answer dies.
+keyring_password() {
+  local pw
+  pw=$(keyring get "$1" "$2") && [ -n "$pw" ] || die "keyring has no login for $1 as $2"
+  [ -z "${GITHUB_ACTIONS:-}" ] || echo "::add-mask::$pw"
+  printf %s "$pw"
+}
+
+# Sets TWINE_PASSWORD: from CHANGE_INDEX_PASSWORD_FILE when the runner still has one, else from the keyring.
+index_password() {
+  if [ -n "${CHANGE_INDEX_PASSWORD_FILE:-}" ]; then
+    TWINE_PASSWORD=$(<"$CHANGE_INDEX_PASSWORD_FILE")
+    [ -z "${GITHUB_ACTIONS:-}" ] || echo "::add-mask::$TWINE_PASSWORD"
+  else
+    TWINE_PASSWORD=$(keyring_password "$CHANGE_INDEX_URL" "$CHANGE_INDEX_USER")
+  fi
+}
+
 # <cmd> from <dir>, inside the repo's flake shell when its root holds a flake.nix: the shell
 # its own CI used, carrying the JDK, the SDKs and system libraries such as webkitgtk. Under
 # CHANGE_FLAKE_ROOTS (a group leg's scratch dir) the shell is realised once as a profile there,
