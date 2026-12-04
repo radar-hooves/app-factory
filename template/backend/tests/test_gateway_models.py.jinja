@@ -12,12 +12,13 @@ names, no Python under backend/src, scripts/ or tools/ may:
   `mimir/deep`): any other peer is an account or a vendor, and sending a job there is the
   operator's choice (`rules-library/platform/model-calls.md`).
 
-Tests and docstrings are not read. It imports nothing of the app, so pre-commit runs it without
-the suite's conftest.
+Tests and docstrings are not read. Each file is judged alone, so the suite reads every file and
+pre-commit runs this module as a script over the paths it is handed.
 """
 
 import ast
 import re
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -104,20 +105,30 @@ def _in_model_module(relative: str) -> bool:
     return relative == f"{MODEL_MODULE}.py" or relative.startswith(f"{MODEL_MODULE}/")
 
 
-def _sources() -> list[Path]:
+def _checked(relative: Path) -> bool:
+    return not any(part == "tests" or part.startswith(".") for part in relative.parts) and not _in_model_module(
+        relative.as_posix()
+    )
+
+
+def _found(paths: list[Path]) -> list[str]:
     return [
-        path
-        for tree in TREES
-        for path in sorted((ROOT / tree).rglob("*.py"))
-        if not any(part == "tests" or part.startswith(".") for part in path.relative_to(ROOT).parts)
-        and not _in_model_module(path.relative_to(ROOT).as_posix())
+        f"{path.relative_to(ROOT)}:{violation}"
+        for path in paths
+        if _checked(path.relative_to(ROOT))
+        for violation in violations(path.read_text(encoding="utf-8"))
     ]
+
+
+MESSAGE = f"Outside {MODEL_MODULE}, name a model only by a household gateway alias:\n"
 
 
 def test_models_are_reached_only_through_the_gateway() -> None:
-    found = [
-        f"{path.relative_to(ROOT)}:{violation}"
-        for path in _sources()
-        for violation in violations(path.read_text(encoding="utf-8"))
-    ]
-    assert not found, f"Outside {MODEL_MODULE}, name a model only by a household gateway alias:\n" + "\n".join(found)
+    found = _found([path for tree in TREES for path in sorted((ROOT / tree).rglob("*.py"))])
+    assert not found, MESSAGE + "\n".join(found)
+
+
+if __name__ == "__main__":
+    # pre-commit hands the changed .py paths relative to the repo root, whatever the cwd.
+    found = _found([ROOT / arg for arg in sys.argv[1:]])
+    sys.exit(MESSAGE + "\n".join(found) if found else 0)
