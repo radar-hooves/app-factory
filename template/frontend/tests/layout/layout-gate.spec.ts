@@ -599,7 +599,8 @@ Reply with only one JSON object that matches this JSON schema: ${JSON.stringify(
 							.pop();
 						if (!last) throw new Error(error ? error.message : 'no result event');
 						const r = (JSON.parse(last) as { result: Record<string, string> }).result;
-						if (r.status !== 'SUCCESS') throw new Error(`agy ${r.status}: ${r.error ?? 'no error text'}`);
+						if (r.status !== 'SUCCESS')
+							throw new Error(`agy ${r.status}: ${r.error ?? 'no error text'}`);
 						const sample = {
 							...readSample(result, r.response ?? '', r.conversation_id ?? ''),
 							judge: FALLBACK
