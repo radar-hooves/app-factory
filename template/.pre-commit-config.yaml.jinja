@@ -118,7 +118,13 @@ repos:
   # mypy runs here as well as in CI, so a type error cannot reach main via a
   # green local commit. pass_filenames: false because mypy resolves across
   # files, so it takes the whole tree exactly as CI does; `files` still gates
-  # WHETHER it runs. Warm-cache cost is a fraction of a second.
+  # WHETHER it runs.
+  #
+  # The cache lives in the clone's shared git directory, not the worktree, so a
+  # fresh worktree starts warm: mypy re-hashes a file whose path or mtime moved
+  # and reuses its entry when the content matches. Measured on a 1,174-module
+  # app at load 57 on 20 cores: 189 s with no cache, 11 s reusing another
+  # worktree's. mypy's own parallel workers share one cache the same way.
   #
   # Piped through mypy-baseline so the gate fails on errors this change
   # INTRODUCES, not on debt the repo already carried. A gate that fails on the
@@ -150,22 +156,21 @@ repos:
     hooks:
       - id: mypy
         name: 'python - Type-check with mypy'
-        entry: bash -c 'cd backend || exit; rc=0; out=$(uv run mypy src) || rc=$?; if [ "$rc" -ge 2 ]; then printf "%s\n" "$out"; exit "$rc"; fi; printf "%s\n" "$out" | uv run mypy-baseline filter'
+        entry: bash -c 'cache=$(git rev-parse --path-format=absolute --git-common-dir)/mypy_cache && cd backend || exit; rc=0; out=$(uv run mypy --cache-dir "$cache" src) || rc=$?; if [ "$rc" -ge 2 ]; then printf "%s\n" "$out"; exit "$rc"; fi; printf "%s\n" "$out" | uv run mypy-baseline filter'
         language: system
         pass_filenames: false
         files: ^backend/(src/.*\.py|pyproject\.toml|uv\.lock|mypy-baseline\.txt)$
 
   # A model is reached only through the household gateway, by alias, from the one
   # module copier's `model_module` answer names; the test's docstring lists what
-  # it refuses. It reads source and imports nothing of the app, so the suite's
-  # conftest, which starts a Postgres, is skipped.
+  # it refuses. It judges each file alone, so the commit reads only the files it
+  # changed; the suite reads them all.
   - repo: local
     hooks:
       - id: gateway-only-models
         name: 'python - Models only through the gateway alias'
-        entry: bash -c 'cd backend && exec uv run pytest -q -o addopts= --noconftest -p no:cacheprovider tests/test_gateway_models.py'
+        entry: bash -c 'cd backend && exec uv run python tests/test_gateway_models.py "$@"' --
         language: system
-        pass_filenames: false
         files: '^(backend/src|scripts|tools)/.*\.py$'
 {%- if not headless %}
 
