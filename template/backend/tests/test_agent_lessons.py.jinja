@@ -1,5 +1,5 @@
 """`api/agent/lessons.py`. `report_outcome` is a plain insert, tested against the row it leaves.
-`load` and `retry_unsettled` are where every core-memory call happens: most tests fake `lessons.Client` and
+`load` and `retry_unsettled` are where every core-memory call happens: most tests fake `fastmcp.Client` and
 `lessons.vend_envelope` so no real one is needed; two run against a real closed socket and a real
 server that never answers, since a real fastmcp client wraps a connection fault as a bare
 `RuntimeError` no monkeypatched exception type would ever surface.
@@ -15,6 +15,7 @@ from collections.abc import Iterator
 from types import SimpleNamespace
 from typing import Any
 
+import fastmcp
 import pytest
 from fastmcp.exceptions import ToolError
 from sqlalchemy import delete, select, update
@@ -174,7 +175,7 @@ def without_core_memory(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _fake_client(tool_call: Any) -> type:
     """A stand-in for `fastmcp.Client`: real construction args accepted and ignored, `call_tool`
-    delegates to `tool_call(tool, arguments)`. Monkeypatched in as `lessons.Client` for every test
+    delegates to `tool_call(tool, arguments)`. Monkeypatched in as `fastmcp.Client` for every test
     except the two that verify real-network fault classification."""
 
     class _FakeClient:
@@ -221,7 +222,7 @@ def calls(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[tuple[str, dict[str,
             )
         return SimpleNamespace(structured_content={"result": {"decision_id": "decision-1", "duplicate": False}})
 
-    monkeypatch.setattr(lessons, "Client", _fake_client(_tool_call))
+    monkeypatch.setattr(fastmcp, "Client", _fake_client(_tool_call))
     yield made
 
 
@@ -554,7 +555,7 @@ async def test_load_passes_the_declared_bounds_and_reports_total_and_omitted(
             structured_content={"result": {"lessons": [{"id": BELIEF_1}], "brief": "b", "total": 75, "omitted": 74}}
         )
 
-    monkeypatch.setattr(lessons, "Client", _fake_client(_bounded))
+    monkeypatch.setattr(fastmcp, "Client", _fake_client(_bounded))
     declared = lessons.Lessons(DOMAIN, SITUATION, focus=" ING bank statement ", limit=5, max_chars=4000)
     loaded = await lessons.load(with_core_memory, declared)
     assert seen == [
@@ -589,7 +590,7 @@ async def test_load_retries_unbounded_against_a_core_memory_that_refuses_the_bou
             raise ToolError("Unexpected keyword argument: limit")
         return SimpleNamespace(structured_content={"result": {"lessons": [{"id": BELIEF_1}], "brief": "b"}})
 
-    monkeypatch.setattr(lessons, "Client", _fake_client(_old_server))
+    monkeypatch.setattr(fastmcp, "Client", _fake_client(_old_server))
     with caplog.at_level(logging.WARNING):
         loaded = await lessons.load(with_core_memory, lessons.Lessons(DOMAIN, SITUATION, limit=5))
     assert [("limit" in call) for call in seen] == [True, False]
@@ -603,7 +604,7 @@ async def test_load_fails_open_when_core_memory_cannot_be_reached(
     async def _unreachable(tool: str, arguments: dict[str, Any]) -> SimpleNamespace:
         raise RuntimeError("Client failed to connect: connection refused")
 
-    monkeypatch.setattr(lessons, "Client", _fake_client(_unreachable))
+    monkeypatch.setattr(fastmcp, "Client", _fake_client(_unreachable))
     with caplog.at_level(logging.WARNING):
         assert await lessons.load(with_core_memory, lessons.Lessons(DOMAIN, SITUATION)) == lessons.Loaded()
     assert "starts without them" in caplog.text
@@ -615,13 +616,13 @@ async def test_load_accepts_an_unwrapped_payload_and_warns_with_the_cause_on_a_b
     async def _flat(tool: str, arguments: dict[str, Any]) -> SimpleNamespace:
         return SimpleNamespace(structured_content={"lessons": [{"id": BELIEF_1}], "brief": "b"})
 
-    monkeypatch.setattr(lessons, "Client", _fake_client(_flat))
+    monkeypatch.setattr(fastmcp, "Client", _fake_client(_flat))
     assert await lessons.load(with_core_memory, lessons.Lessons(DOMAIN, SITUATION)) == lessons.Loaded("b", [BELIEF_1])
 
     async def _odd(tool: str, arguments: dict[str, Any]) -> SimpleNamespace:
         return SimpleNamespace(structured_content={"unexpected": 1})
 
-    monkeypatch.setattr(lessons, "Client", _fake_client(_odd))
+    monkeypatch.setattr(fastmcp, "Client", _fake_client(_odd))
     with caplog.at_level(logging.WARNING):
         assert await lessons.load(with_core_memory, lessons.Lessons(DOMAIN, SITUATION)) == lessons.Loaded()
     assert "KeyError" in caplog.text and "brief" in caplog.text and "starts without them" in caplog.text
@@ -784,7 +785,7 @@ async def test_retry_unsettled_settles_core_memorys_own_refusal(
     async def _refuse(tool: str, arguments: dict[str, Any]) -> SimpleNamespace:
         raise ToolError(f"belief {BELIEF_1} is not active")
 
-    monkeypatch.setattr(lessons, "Client", _fake_client(_refuse))
+    monkeypatch.setattr(fastmcp, "Client", _fake_client(_refuse))
     job_id, _ = _seed_report(workspace_id, lessons_used=[BELIEF_1])
 
     await lessons.retry_unsettled(get_session_factory(), with_core_memory, asyncio.Event())
@@ -806,7 +807,7 @@ async def test_retry_unsettled_treats_a_masked_tool_error_as_transient(
     async def _masked(tool: str, arguments: dict[str, Any]) -> SimpleNamespace:
         raise ToolError(f"Error calling tool {tool!r}")
 
-    monkeypatch.setattr(lessons, "Client", _fake_client(_masked))
+    monkeypatch.setattr(fastmcp, "Client", _fake_client(_masked))
     job_id, _ = _seed_report(workspace_id, lessons_used=[BELIEF_1])
 
     await lessons.retry_unsettled(get_session_factory(), with_core_memory, asyncio.Event())
@@ -822,7 +823,7 @@ async def test_retry_unsettled_alerts_on_a_transient_fault_stale_for_a_day(
     async def _unreachable(tool: str, arguments: dict[str, Any]) -> SimpleNamespace:
         raise RuntimeError("Client failed to connect: connection refused")
 
-    monkeypatch.setattr(lessons, "Client", _fake_client(_unreachable))
+    monkeypatch.setattr(fastmcp, "Client", _fake_client(_unreachable))
     job_id, _ = _seed_report(workspace_id, lessons_used=[BELIEF_1])
     _backdate(job_id, workspace_id, datetime.timedelta(days=2))
 
@@ -856,7 +857,7 @@ async def test_a_refusal_keeps_the_alert_up_despite_another_rows_success_in_the_
             raise ToolError(f"belief {BELIEF_2} is not active")
         return SimpleNamespace(structured_content={"decision_id": "decision-1"})
 
-    monkeypatch.setattr(lessons, "Client", _fake_client(_refuse_belief_2))
+    monkeypatch.setattr(fastmcp, "Client", _fake_client(_refuse_belief_2))
     _seed_report(workspace_id, lessons_used=[BELIEF_1])  # succeeds
     _seed_report(workspace_id, lessons_used=[BELIEF_2])  # refused
 

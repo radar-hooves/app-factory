@@ -17,8 +17,6 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from fastmcp import Client
-from fastmcp.client.auth import BearerAuth
 from fastmcp.exceptions import ToolError
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, sessionmaker
@@ -155,6 +153,11 @@ def cited(job: AgentJob) -> list[str]:
 async def _call(settings: AgentSettings, arguments: dict[str, Any], *, timeout: float) -> dict[str, Any]:
     """One `lesson` call on a freshly vended bearer. Raises whatever the call raises: the caller
     classifies it by when it happened, not by type."""
+    # Here, not at the top: fastmcp's client chain costs every process that imports this module about
+    # 0.4 CPU-seconds, and nothing but this call needs it.
+    from fastmcp import Client
+    from fastmcp.client.auth import BearerAuth
+
     async with asyncio.timeout(timeout):
         envelope = await run_in_threadpool(vend_envelope, settings.core_memory_credential)
         bearer = envelope["material"]["access_token"]

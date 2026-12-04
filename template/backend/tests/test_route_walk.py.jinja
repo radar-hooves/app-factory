@@ -45,7 +45,7 @@ OPEN_ROUTES: dict[str, str] = getattr(app_hooks, "OPEN_ROUTES", {})
 
 
 def _routes(app: FastAPI) -> Iterator[tuple[str, str, Dependant]]:
-    """Every API route as served: `app.routes` lists them flat, or (FastAPI 0.139) behind each included router."""
+    """Every API route as served: the app's own `APIRoute`s, and each included router's behind its route contexts."""
     for route in app.routes:
         contexts: Any = getattr(route, "effective_route_contexts", None)
         if isinstance(route, APIRoute):
