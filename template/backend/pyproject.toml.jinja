@@ -4,7 +4,10 @@ version = "2026.1.0"
 description = "{{ description }}"
 requires-python = ">=3.15"
 dependencies = [
-    "fastapi>=0.136.3",
+    # >=0.137: include_router() keeps a router whole instead of rebuilding every
+    # route at each level it is included at, which cost a 667-route app 6 of its
+    # 20 CPU-seconds at import.
+    "fastapi>=0.137.0",
 {%- if 'agent' not in omitted_slices %}
     # python-multipart: a chat's ask takes attachments as multipart (api/agent/router.py).
     "python-multipart>=0.0.20",
