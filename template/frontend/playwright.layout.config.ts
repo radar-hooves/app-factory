@@ -17,7 +17,7 @@ export default defineConfig({
 	grep: undefined,
 	retries: 0,
 	workers: 1,
-	// The Gemini fallback judges one sample at a time, about ten minutes each.
+	// The Gemini fallback judges one sample at a time, a minute or two each on Neon.
 	timeout: 4 * 60 * 60_000,
 	reporter: [['list']],
 	use: { ...base.use, baseURL },

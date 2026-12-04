@@ -337,7 +337,7 @@ function writeRecord(files, base) {
 			prev?.verdict === 'fix' &&
 			prev?.pictures === r.pictures;
 		const ships = r.samples.filter((s) => s.verdict === 'ship').length;
-		const needed = r.samples.some((s) => s.judge === 'google/argon')
+		const needed = r.samples.some((s) => s.judge === 'google/neon')
 			? 3
 			: Math.floor(r.samples.length / 2) + 1;
 		const passed =

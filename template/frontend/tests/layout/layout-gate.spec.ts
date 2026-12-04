@@ -64,17 +64,20 @@ const WIDEST = VIEWPORTS[0]!;
 const MODEL = 'gpt/sol';
 const RUBRIC_JUDGE = 'openai/sol';
 // The fallback when MODEL is unavailable: Gemini through the genuine agy CLI on the owner's
-// own login (foreman's google:cli route: `-p`, stream-json, `--dangerously-skip-permissions`,
-// the seat profile's `argon`), never through the gateway. Carbon, its stronger sibling, took
-// 443-688 s a sample on atlas (23/11/2026, load 22-43), past any timeout and a half hour a
-// route in the one lane the seat allows; Argon took 85-110 s. Being the weaker judge, it
-// ships a route only unanimously (see judge()).
-const FALLBACK = 'google/argon';
-const AGY_MODEL = 'gemini-4-argon-high';
+// own login (foreman's google:cli route: `-p`, stream-json, `--dangerously-skip-permissions`),
+// never through the gateway. The id is one `agy models` lists; the seat retires models without
+// notice (Argon went 04/12/2026), so a failure carries agy's own error. Neon (Medium) took
+// 81-94 s a sample on atlas at load 60-80 (04/12/2026, three pictures, the full prompt), ship
+// on a clean page; Neon (High) 139-263 s, Carbon (High) 511-808 s (past any timeout, and its
+// predecessor's 443-688 s a half hour a route in the one lane the seat allows), Carbon (Low)
+// 31-38 s but 'fix' on every sample of a clean page. Being the weaker judge, it ships a route
+// only unanimously (see judge()).
+const FALLBACK = 'google/neon';
+const AGY_MODEL = 'gemini-4-neon-medium';
 const AGY_HOME = process.env.AGY_HOME ?? '/var/lib/agy/google';
 const SAMPLES = 3;
 const JUDGE_TIMEOUT_MS = 240_000;
-// Argon reads the three pictures in 85-110 s a sample on a loaded atlas (23/11/2026): its own bound.
+// Neon reads the three pictures in 81-94 s a sample on a loaded atlas (04/12/2026): its own bound.
 const AGY_TIMEOUT_MS = 300_000;
 const JUDGE_CONCURRENCY = 3;
 
@@ -596,7 +599,7 @@ Reply with only one JSON object that matches this JSON schema: ${JSON.stringify(
 							.pop();
 						if (!last) throw new Error(error ? error.message : 'no result event');
 						const r = (JSON.parse(last) as { result: Record<string, string> }).result;
-						if (r.status !== 'SUCCESS') throw new Error(`agy ${r.status}`);
+						if (r.status !== 'SUCCESS') throw new Error(`agy ${r.status}: ${r.error ?? 'no error text'}`);
 						const sample = {
 							...readSample(result, r.response ?? '', r.conversation_id ?? ''),
 							judge: FALLBACK
