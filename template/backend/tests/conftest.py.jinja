@@ -202,6 +202,8 @@ def _start_ephemeral_postgres() -> dict[str, str]:
     # `-n 8` ("too many clients"): every worker holds its own pool. Tmpfs memory,
     # nothing else, pays for the headroom.
     container.with_command("postgres -c max_connections=400")
+    if cgroup_parent := os.environ.get("CONTAINER_CGROUP_PARENT"):
+        container.with_kwargs(cgroup_parent=cgroup_parent)
     # Claimed and registered BEFORE start(): a start that fails part-way (the Docker
     # API timing out under load) has already created the container, and a cleanup
     # registered only after success leaves that one behind. Stopping a container

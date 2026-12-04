@@ -240,11 +240,45 @@ if [ "$phase" != release ]; then
   ctx=$dir
   c=$(jq -r '.context // ""' <<<"$cfg")
   [ -z "$c" ] || ctx=$(cd "$(git -C "$dir" rev-parse --show-toplevel)/$c" && pwd)
-  # Two first deploys may race to create it: the loser takes the winner's.
-  docker buildx inspect household >/dev/null 2>&1 ||
-    docker buildx create --name household --driver docker-container --driver-opt network=host >/dev/null ||
-    docker buildx inspect household >/dev/null 2>&1 ||
-    die "cannot create the household builder"
+  builder=household
+  bk=buildx_buildkit_${builder}0
+  want=${CONTAINER_CGROUP_PARENT:-}
+  if [ -n "$want" ]; then
+    # buildx stores a cgroup-parent driver option but does not apply it under the systemd cgroup driver, so with
+    # CONTAINER_CGROUP_PARENT set the builder is a buildkitd this script starts itself in that slice, under the
+    # same container and state volume, and a builder sitting elsewhere is replaced once, its cache kept.
+    # Builds hold the builder's lock shared; the replacing job takes it exclusive without waiting, so a
+    # replacement never lands under a running build (the host converges on a later build instead).
+    if [ -d "$locks" ] && command -v flock >/dev/null; then exec 8>"$locks/builder-$builder.lock"; lk=1; else lk=; fi
+    cur=$(docker inspect -f '{{.HostConfig.CgroupParent}}' "$bk" 2>/dev/null) || cur=
+    if [ "$cur" != "$want" ] || ! docker buildx inspect "$builder" >/dev/null 2>&1; then
+      if [ -z "$lk" ] || flock -x -n 8; then
+        bxdir=${BUILDX_CONFIG:-$HOME/.docker/buildx}
+        mkdir -p "$bxdir/instances"
+        mount=()
+        [ ! -f "$bxdir/buildkitd.default.toml" ] || mount=(-v "$bxdir/buildkitd.default.toml:/etc/buildkit/buildkitd.toml:ro")
+        # buildx refuses its default buildkitd config for a remote driver: create the builder through a view of
+        # its store without that file (the builder's own config is the mount above).
+        view=$(mktemp -d)
+        for f in "$bxdir"/*; do [ "${f##*/}" = buildkitd.default.toml ] || ln -s "$f" "$view/"; done
+        docker buildx rm "$builder" --keep-state >/dev/null 2>&1 || true
+        docker rm -f "$bk" >/dev/null 2>&1 || true
+        docker run -d --name "$bk" --privileged --network host --cgroup-parent "$want" \
+          -v "${bk}_state:/var/lib/buildkit" "${mount[@]}" --restart unless-stopped \
+          moby/buildkit:buildx-stable-1 --allow-insecure-entitlement=network.host >/dev/null &&
+          BUILDX_CONFIG=$view docker buildx create --name "$builder" --driver remote "docker-container://$bk" >/dev/null ||
+          { rm -rf "$view"; die "cannot start the household builder in $want"; }
+        rm -rf "$view"
+      fi
+    fi
+    [ -z "$lk" ] || flock -s 8
+  else
+    # Two first deploys may race to create it: the loser takes the winner's.
+    docker buildx inspect "$builder" >/dev/null 2>&1 ||
+      docker buildx create --name "$builder" --driver docker-container --driver-opt network=host >/dev/null ||
+      docker buildx inspect "$builder" >/dev/null 2>&1 ||
+      die "cannot create the household builder"
+  fi
   login
   timed "image build+push" docker buildx build --builder household --push --provenance=false --sbom=false --pull --build-arg "GIT_SHA=$sha" \
     "${secrets[@]}" -f "$dir/Dockerfile" -t "$ref:$sha" "$ctx"
