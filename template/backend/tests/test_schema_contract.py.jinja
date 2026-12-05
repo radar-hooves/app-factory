@@ -7,8 +7,9 @@ committed file: the paths, the operation each path serves, the component schemas
 and each schema's fields. Seconds, no Node. Types and enum members are not
 compared; regenerating is the fix either way.
 
-Regenerate against a running backend, then format as the app's prettier does:
-`cd frontend && pnpm generate:api && pnpm exec prettier --write --ignore-path /dev/null src/lib/api/schema.d.ts`
+Regenerate against a running backend and commit the generator's output as written;
+`.prettierignore` names the file, so never run prettier on it:
+`cd frontend && pnpm generate:api`
 """
 
 import re
@@ -20,8 +21,7 @@ from fastapi import FastAPI
 _TYPES = Path(__file__).resolve().parents[2] / "frontend" / "src" / "lib" / "api" / "schema.d.ts"
 _FIX = (
     "frontend/src/lib/api/schema.d.ts is stale: it does not match this backend's OpenAPI. "
-    "Regenerate it: cd frontend && pnpm generate:api && "
-    "pnpm exec prettier --write --ignore-path /dev/null src/lib/api/schema.d.ts"
+    "Regenerate it, without prettier (.prettierignore names it): cd frontend && pnpm generate:api"
 )
 _METHODS = ("get", "put", "post", "delete", "options", "head", "patch", "trace")
 
