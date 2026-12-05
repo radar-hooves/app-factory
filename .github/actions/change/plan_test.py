@@ -1940,11 +1940,22 @@ def test_code_from_a_red_run_ships_with_the_next_green_one_though_it_touched_onl
 
 def test_a_server_that_is_also_an_image_ships_both(mono, tmp_path):
     repo, base = mono
+    base = change(repo, {"packages/a/Dockerfile": "FROM scratch\n"})
+    head = change(repo, {"packages/a/a.py": "x = 2\n"})
+    assert member(plan(repo, head, base), "a")["mcp"] is True
+    out = run_plan_sh(repo, head, [(base, "success")], tmp_path)
+    assert [(d["kind"], d["name"]) for d in json.loads(out["deploys"])] == [("image", "a")]
+    assert [(d["kind"], d["name"]) for d in json.loads(out["ships"])] == [("mcp", "a")]
+
+
+def test_an_excluded_image_with_a_server_config_ships_the_image_and_no_wheel(mono, tmp_path):
+    # mcp-servers run 47505317640: redactyl is no uv workspace member, so mcp.sh cannot build it.
+    repo, base = mono
     head = change(repo, {"packages/emb/server_config.json": "{}\n", "packages/emb/e.py": "x = 1\n"})
-    assert member(plan(repo, head, base), "emb")["mcp"] is True
+    assert member(plan(repo, head, base), "emb")["mcp"] is False
     out = run_plan_sh(repo, head, [(base, "success")], tmp_path)
     assert [(d["kind"], d["name"]) for d in json.loads(out["deploys"])] == [("image", "emb")]
-    assert [(d["kind"], d["name"]) for d in json.loads(out["ships"])] == [("mcp", "emb")]
+    assert json.loads(out["ships"]) == []
 
 
 def live_container(source: str, back: str) -> str:

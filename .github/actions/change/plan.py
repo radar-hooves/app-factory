@@ -814,7 +814,8 @@ def discover(
         key = norm(m.name)
         used = any(key in o.deps for o in members if o is not m)
         m.library = m.toolchain == "uv" and key in sourced and used
-        m.mcp = join(m.path, "server_config.json") in paths
+        # A group member resolves from the root lock and has no uv.lock for mcp.sh's wheel.
+        m.mcp = join(m.path, "server_config.json") in paths and not m.group
         if m.path and join(m.path, "Dockerfile") in paths:
             m.deploy = "image"
         elif m.mcp:
