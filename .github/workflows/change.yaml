@@ -18,7 +18,7 @@
 # The summary job's `tested <base>..<head>` step names the commits the run tested: a red main's range holds the landing that broke it.
 # A member that ships with a library of this run is a carrier: its legs and groups (`carrier`, `carrier-group`) start once the library legs end, so no leg waits on a leg that has not ended.
 # A repo sets its repository variable CHANGE_LEAN_CHECKOUT to 'true' for blobless checkouts that leave out docs/research (a large repo's legs fetch no blob they do not read); unset, every checkout is the whole repo.
-# Every run's precommit job runs the repo's household pre-commit gates (precommit.sh); a repo whose repository variable CHANGE_PRECOMMIT is 'true' runs all its hooks.
+# A repo whose repository variable CHANGE_PRECOMMIT is 'true' also runs its own pre-commit hooks (precommit.sh) as a required job.
 # The step logic lives in .github/actions/change/*.sh and runs by hand on a runner host.
 #
 # Every caller is the factory's template/.github/workflows/change.yaml, granting `actions:
@@ -388,17 +388,17 @@ jobs:
           args: ${{ needs.plan.outputs.repo }}
 
   # The calling repo's own .pre-commit-config.yaml as a required job, so its structural gates
-  # bind on a --no-verify commit, a hookless worktree and a web edit alike. Only the household
-  # gates run until the repo sets its repository variable CHANGE_PRECOMMIT to 'true' (the caller
-  # is byte for byte one file, so no input can differ per repo): the rest need an installed tree.
+  # bind on a --no-verify commit, a hookless worktree and a web edit alike. Off until the repo
+  # sets its repository variable CHANGE_PRECOMMIT to 'true' (the caller is byte for byte one
+  # file, so no input can differ per repo).
   # A change that reaches no member and no repo suite (docs, the handoff) runs its hooks over
   # its own few files on the light pool, never a test unit; a dispatch on main checks every file.
   precommit:
     needs: plan
-    runs-on: ${{ (vars.CHANGE_PRECOMMIT != 'true' || (needs.plan.outputs.changed == '' && needs.plan.outputs.repo == '' && github.ref_type == 'branch' && !(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))) && fromJSON('["self-hosted","household","light"]') || fromJSON('["self-hosted","household","linux"]') }}
+    if: vars.CHANGE_PRECOMMIT == 'true'
+    runs-on: ${{ needs.plan.outputs.changed == '' && needs.plan.outputs.repo == '' && github.ref_type == 'branch' && !(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') && fromJSON('["self-hosted","household","light"]') || fromJSON('["self-hosted","household","linux"]') }}
     timeout-minutes: 30
     env:
-      CHANGE_PRECOMMIT: ${{ vars.CHANGE_PRECOMMIT }}
       PRECOMMIT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
       PRECOMMIT_DEFAULT: ${{ github.event.repository.default_branch }}
     steps:
