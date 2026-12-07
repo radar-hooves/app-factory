@@ -21,25 +21,25 @@ repos:
 
   - repo: local
     hooks:
-      # The household gates run where their command is installed: a household machine, and CI's precommit job on a runner that has it.
+      # The household gates run where their command is installed; elsewhere each says it did not run.
       - id: check-pii
         name: 'security - Detect PII (names, mobiles, personal emails)'
         entry: |-
-          bash -c 'command -v "$0" >/dev/null || { echo "$0: not on this machine; a household machine or CI runs it"; exit 0; }; exec "$0" "$@"' household-precommit-pii
+          bash -c 'command -v "$0" >/dev/null || { echo "$0 is not on this machine, so this gate did not run"; exit 0; }; exec "$0" "$@"' household-precommit-pii
         language: system
         types: [text]
 
       - id: check-history
         name: 'governance - A file states what is, not what was'
         entry: |-
-          bash -c 'command -v "$0" >/dev/null || { echo "$0: not on this machine; a household machine or CI runs it"; exit 0; }; exec "$0" "$@"' household-precommit-history
+          bash -c 'command -v "$0" >/dev/null || { echo "$0 is not on this machine, so this gate did not run"; exit 0; }; exec "$0" "$@"' household-precommit-history
         language: system
         types: [text]
 
       - id: rules-fence
         name: 'governance - Rule content lands only at an open sunset-review sitting'
         entry: |-
-          bash -c 'command -v "$0" >/dev/null || { echo "$0: not on this machine; a household machine or CI runs it"; exit 0; }; exec "$0" "$@"' household-precommit-rules-fence
+          bash -c 'command -v "$0" >/dev/null || { echo "$0 is not on this machine, so this gate did not run"; exit 0; }; exec "$0" "$@"' household-precommit-rules-fence
         language: system
         pass_filenames: true
         files: '^\.claude/rules/.*\.md$'
@@ -48,7 +48,7 @@ repos:
       - id: check-handoff-tracks-work
         name: 'governance - Handoff open items are tracked'
         entry: |-
-          bash -c 'command -v "$0" >/dev/null || { echo "$0: not on this machine; a household machine or CI runs it"; exit 0; }; exec "$0" "$@"' household-precommit-handoff-tracking
+          bash -c 'command -v "$0" >/dev/null || { echo "$0 is not on this machine, so this gate did not run"; exit 0; }; exec "$0" "$@"' household-precommit-handoff-tracking
         language: system
         files: '^HANDOFF\.html$'
         pass_filenames: true
@@ -56,7 +56,7 @@ repos:
       - id: check-handoff-closed-trailer
         name: 'governance - Handoff removals name their ids'
         entry: |-
-          bash -c 'command -v "$0" >/dev/null || { echo "$0: not on this machine; a household machine or CI runs it"; exit 0; }; exec "$0" "$@"' household-precommit-handoff-tracking --commit-msg
+          bash -c 'command -v "$0" >/dev/null || { echo "$0 is not on this machine, so this gate did not run"; exit 0; }; exec "$0" "$@"' household-precommit-handoff-tracking --commit-msg
         language: system
         stages: [commit-msg]
         always_run: true
