@@ -58,7 +58,7 @@ The proposed shared desktop layer is `desktop-layer.md`; no app adoption is incl
 
 `package.json` holds the version. `scripts/bump-version.sh X.Y.Z` copies it to `src-tauri/Cargo.toml`, `Cargo.lock`'s entry for the app and `tauri.conf.json` (`release.yaml` compares the tag to that one); `--check` fails when a copy differs. `flake.nix` reads `package.json`, so it holds no fourth copy.
 
-The kit crates (`desktop-shell`, `telemetry`, `tauri-plugin-telemetry`) are git dependencies of this one repository. `flake.nix` derives their `outputHashes` keys from `Cargo.lock` and gives every one `kitHash`; after a kit bump, `scripts/update-kit-hash.sh` sets it to the source tree of the revision `Cargo.lock` pins (`--check` for CI). `pnpmDeps` is `update-pnpm-deps-hash.sh`'s, as before.
+The kit crates (`desktop-shell`, `telemetry`, `tauri-plugin-telemetry`) are git dependencies of this one repository. `flake.nix` derives their `outputHashes` keys from `Cargo.lock` and gives every one `kitHash`; after a kit bump, `scripts/update-kit-hash.sh` sets it to the source tree of the revision `Cargo.lock` pins. `pnpmDeps`'s hash is `update-pnpm-deps-hash.sh`'s. The change pipeline runs each script's `--check` in a branch's legs when a file that decides its hash moves (the cargo leg for `kitHash`, the root pnpm leg for `pnpmDeps`), so a stale hash is red before it reaches main.
 
 ## Moving an existing app onto the stamp
 

@@ -5,7 +5,7 @@
 # red run left unshipped ships with the next green one, carried once (see walk); an image diffs from the
 # revision running live. A root image whose containers carry household.run-from-source=true
 # serves code its host fast-forwards from a checkout, so it builds only when its environment
-# moved, and waits on no test. A fork's pull request plans nothing: its code never runs here.
+# moved, and waits on no test. A fork's pull request fails the plan: its code never runs here, so nothing would check it.
 # A tag plans nothing either: it releases through the repo's own release workflow.
 # A member a green run of this workflow already tested on a tree where nothing it reads
 # differs from this push's (its branch, before it landed and however it was rebased) skips its
@@ -109,8 +109,7 @@ if [ "${GITHUB_REF_TYPE:-}" = tag ]; then
   note "a tag releases through the repo's own release workflow, for an outside consumer: nothing is planned"
   plan=$none
 elif [ -n "$fork" ] && [ "$fork" != "${GITHUB_REPOSITORY:-}" ]; then
-  note "pull request from the fork $fork: its code never runs on this runner, so nothing is planned"
-  plan=$none
+  die "pull request from the fork $fork: a fork's code never runs on a household runner, so nothing checked it. Push the branch to ${GITHUB_REPOSITORY:-this repo} and open the pull request from there (a collaborator without write access asks for it)."
 else
   if [ "$ev" = pull_request ]; then
     head=$(jq -r .pull_request.head.sha "$event")

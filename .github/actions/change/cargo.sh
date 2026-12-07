@@ -11,3 +11,16 @@ all=()
 if grep -q '^\[workspace\]' "$dir/Cargo.toml"; then all=(--workspace); fi
 in_flake "$dir" cargo check --locked --all-targets "${all[@]}"
 [ "${CHANGE_FAST:-}" = true ] || in_flake "$dir" cargo test --locked "${all[@]}"
+# A desktop app's flake.nix carries kitHash, the source hash of the app-factory revision
+# src-tauri/Cargo.lock pins, which a kit bump leaves stale. Checked when a file that decides it
+# moved since $CHANGE_BASE, fetched when a shallow clone lacks it; a base that cannot be had counts
+# as moved. Run plain: the script needs only nix and jq, both on the NixOS runners' PATH.
+top=$(git -C "$dir" rev-parse --show-toplevel)
+if [ -f "$top/scripts/update-kit-hash.sh" ]; then
+  base=${CHANGE_BASE:-}
+  git -C "$top" cat-file -e "$base^{commit}" 2>/dev/null ||
+    git -C "$top" fetch -q --no-tags --depth=1 origin "$base" 2>/dev/null || base=
+  if [ -z "$base" ] || ! git -C "$top" diff --quiet "$base" HEAD -- flake.nix flake.lock src-tauri/Cargo.lock; then
+    timed "kitHash" bash -c 'cd "$1" && scripts/update-kit-hash.sh --check' _ "$top"
+  fi
+fi
