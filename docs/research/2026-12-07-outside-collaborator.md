@@ -10,7 +10,7 @@ The need (master, for nephalemsec, the operator's word of 07/12/2026): on any st
 | 2 | `git commit` | ``Executable `household-precommit-pii` not found`` (also `-history`, `-rules-fence`) | factory | the hooks pass with a line where the command is absent |
 | 3 | open a pull request | his fork's pull request planned nothing and `change` read green | factory | the plan fails a fork's pull request and says to push the branch |
 | 4 | CI on any pull request | `precommit` ran only where `CHANGE_PRECOMMIT=true`; nowhere does a runner carry the household commands | factory (job), master and yggdrasil (commands on runners) | the job runs on every run; it enforces once runners carry the commands |
-| 5 | a web app's `uv sync` | `401` from `pypi.godswood.au` for `api-common`, `redactyl-core` | yggdrasil | open |
+| 5 | a web app's `uv sync` | `401` from the household index for `api-common`, `redactyl-core` | yggdrasil | open |
 
 The dev loop itself works for him: `nix develop`, `pnpm install` (the `@poodle64/*` packages are public on npmjs), `pnpm check` 0 errors, 497 JS and 403 Rust tests pass.
 
@@ -68,7 +68,7 @@ The `kitHash` check was proved by hand on a bragi copy: correct, then stale afte
 - **master: `rules-library/core/pre-commit-config.md`** says check-pii is "never skipped". On a machine without the command it now passes with a line; the rule should say where it runs.
 - **master (org access): write on bragi for nephalemsec**, and that he pushes branches rather than forks; a fork's pull request now reads red everywhere.
 - **master: a Renovate bump carries the new hash.** Renovate runs in a Docker image with no Nix (`.github/workflows/renovate.yaml`), so a lockfile bump in bragi or thoth now arrives red and waits. Either Renovate's post-upgrade task runs `scripts/update-pnpm-deps-hash.sh` (Nix in its container, and the command in `RENOVATE_ALLOWED_COMMANDS`), or someone runs the script on the red branch.
-- **yggdrasil: the private index for a web app.** A web stamp pins `api-common` and `redactyl-core` to `pypi.godswood.au`, which answers him `401` (probed today, no credential). bragi and thoth do not touch it.
+- **yggdrasil: the private index for a web app.** A web stamp pins `api-common` and `redactyl-core` to the household index, which answers him `401` (probed today, no credential). bragi and thoth do not touch it.
 - **bragi (its own README):** "Checks before a pull request" names neither `pre-commit install` (he needs `nix run nixpkgs#pre-commit -- install`) nor pushing a branch.
 
 ## Estate wiring he meets
