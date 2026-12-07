@@ -29,4 +29,16 @@ for s in "${scripts[@]}"; do timed "pnpm $s" bash -c 'cd "$1" && pnpm run --if-p
 # Only an app on a factory release that stamps the check has one, so an app takes it with
 # its update, never at once.
 [ ! -f "$dir/scripts/check-layout-gate.mjs" ] || timed "layout gate" bash -c 'cd "$1" && node scripts/check-layout-gate.mjs' _ "$dir" || rc=1
+# A desktop app's flake packages the lock's pnpm dependencies as a fixed-output derivation whose
+# hash a lockfile bump leaves stale. Checked when a file that decides it moved since $CHANGE_BASE,
+# fetched when a shallow clone lacks it; a base that cannot be had counts as moved. Nix is on the
+# NixOS runners.
+if [ -f "$dir/scripts/update-pnpm-deps-hash.sh" ] && [ -z "$(git -C "$dir" rev-parse --show-prefix)" ]; then
+  base=${CHANGE_BASE:-}
+  git -C "$dir" cat-file -e "$base^{commit}" 2>/dev/null ||
+    git -C "$dir" fetch -q --no-tags --depth=1 origin "$base" 2>/dev/null || base=
+  if [ -z "$base" ] || ! git -C "$dir" diff --quiet "$base" HEAD -- flake.nix flake.lock package.json pnpm-lock.yaml; then
+    timed "pnpmDeps hash" bash -c 'cd "$1" && scripts/update-pnpm-deps-hash.sh --check' _ "$dir" || rc=1
+  fi
+fi
 exit "$rc"
