@@ -21,7 +21,7 @@ A symlink copier follows is how the two skeletons share a source: the drift and 
 | | Kit (versioned, pinned per app) | Skeleton-owned (stamped, converged) | App-owned (first stamp, then the app's) |
 | --- | --- | --- | --- |
 | Rust shell | `desktop-shell`: `traffic_lights::setup(window)`, `guard_tray`, `secrets`, `window`; `telemetry` and `tauri-plugin-telemetry` | `src-tauri/src/main.rs` | `lib.rs` and every module; `Cargo.toml`; `build.rs` |
-| Tauri config | | | `tauri.conf.json` (windows, CSP, bundle, updater key), `capabilities/` |
+| Tauri config | | `tauri.windows.conf.json` (Windows Cargo, NSIS and WebView2 defaults) | `tauri.conf.json` (windows, CSP, bundle, updater key), `capabilities/`, app icons |
 | Frontend shell | `@poodle64/ui`, `@poodle64/design-tokens` | `vite.config.ts` (the SvelteKit options, port from answers), `vitest.config.ts`, `tsconfig.json`, `components.json`, `.npmrc`, `src/app.html`, `src/routes/+layout.ts`, `src/lib/utils.ts`, `src/test/setup.ts` | `package.json`, `src/app.css` (palette), routes and components |
 | Settings pane | the telemetry section: next, into `@poodle64/ui` once `@poodle64/ui/settings` lands | | the pane's other sections |
 | CI | | `.github/workflows/change.yaml`, master's one caller copied unchanged (no `ci.yaml`, no `security.yaml`: the weekly scan is master's) | `release.yaml`: stamped with its gate, a green `change` run on the tagged commit, then the signed build and publish jobs, the app's to extend; `.claude/CLAUDE.md` |
@@ -48,9 +48,27 @@ App-owned Mac release jobs run `bash scripts/cargo-codesign.sh verify-bundles "$
 
 The proposed shared desktop layer is `desktop-layer.md`; no app adoption is included here.
 
+## macOS, Linux and Windows releases
+
+The skeleton supplies one tag-triggered `release.yaml` matrix. Each app owns that workflow after stamping so its rows can express domain toolchains and features. The Windows row targets `x86_64-pc-windows-msvc` on a self-hosted runner with the `household`, `windows` and `x64` labels. It uses the standard frontend lockfile and `pnpm tauri`; the existing macOS and Linux rows use their Nix devShell and the same draft and publisher. The Windows platform config is stamped and shared. App-owned Windows assets belong in the app's icon and resource configuration. [Desktop self-update](../development/desktop-updater.md)
+
+Pass app-only bundle resources via `--config <app-owned JSON file>` in the Windows row. Place Tauri flags and app config before any `--` that forwards the rest to Cargo. The shared action puts the updater artefact flag before the matrix arguments for this reason.
+
+### Windows runner need
+
+On 08/12/2026 both current-main apps built their frontend on atlas with frozen pnpm dependencies and the factory's Windows config and Rust kits. The Tauri NSIS cross-build then failed in cargo-xwin 0.22.0 MSVC CRT setup: `unable to find x86_64 headers for Win11SDK_10.0.26100`. Rust did not compile and no installer was produced.
+
+| App | Time to failure | Shared host 1-minute load, start → end |
+| --- | ---: | ---: |
+| Bragi `bf19a697` | 92 s | 67.49 → 60.00 |
+| Thoth `a1baf283`, Parakeet without default features | 63 s | 62.08 → 56.82 |
+
+The load is host-wide across 20 logical CPUs. The app commands ran serially with three Cargo jobs and no signing key. These are failure timings, with no native build or power measurement yet. [Tauri's NSIS cross-build guide](https://v2.tauri.app/distribute/windows-installer/#build-nsis-installers-on-linux-and-macos)
+
+Yggdrasil needs one household x64 Windows VM, running one ephemeral job at a time. Start it on demand for a queued Windows release job and power it off on exit, including failed builds. Start at **4 vCPU, 16 GiB RAM and a 128 GiB thin disk** for Windows, Visual Studio Build Tools and the app's native build and target directories. Supply the MSVC x64 toolchain and Windows SDK, Rust MSVC target, Git Bash, `jq`, Node and the project's pinned pnpm. The app rows declare domain dependencies such as CMake, LLVM or the Vulkan SDK. The VM has no build GPU requirement. When off it reserves disk only. Build duration, peak RAM, disk and incremental host power need a first native run before accepting this sizing.
+
 ## Not built, and why
 
-- **One release workflow for every app.** Each app's legs differ (runners, targets, toolchains), so `release.yaml` is the app's; what every app's release must do is in the stamped scripts it calls (`docs/development/desktop-updater.md`).
 - **The telemetry settings section.** Both apps render the plugin's `get`/`set`/`probe` in different components. It belongs beside the settings page `@poodle64/ui/settings` is becoming, which another lane is building now.
 - **A Nix kit.** Both flakes share a shape (a rust-overlay toolchain, `buildRustPackage` over `src-tauri`, `fetchPnpmDeps`) but little text; Thoth's carries CUDA, Bragi's mpv. A first stamp gets a devShell, plus a `packages.default` that evaluates once the app commits `pnpm-lock.yaml` and `src-tauri/Cargo.lock` (`cargo-tauri.hook`, `fetchPnpmDeps`); CUDA, mpv and the like are the app's to add.
 
@@ -60,14 +78,10 @@ The proposed shared desktop layer is `desktop-layer.md`; no app adoption is incl
 
 The kit crates (`desktop-shell`, `telemetry`, `tauri-plugin-telemetry`) are git dependencies of this one repository. `flake.nix` derives their `outputHashes` keys from `Cargo.lock` and gives every one `kitHash`; after a kit bump, `scripts/update-kit-hash.sh` sets it to the source tree of the revision `Cargo.lock` pins. `pnpmDeps`'s hash is `update-pnpm-deps-hash.sh`'s. The change pipeline runs each script's `--check` in a branch's legs when a file that decides its hash moves (the cargo leg for `kitHash`, the root pnpm leg for `pnpmDeps`), so a stale hash is red before it reaches main.
 
-## Moving an existing app onto the stamp
+## Updating a stamped app
 
-Thoth and Bragi were copied before the skeleton existed, so neither has a stamp record. One package per app:
+Bragi and Thoth have `.copier-answers.yml` and `.template-parity.json`. Run `copier update` against the factory release on a clean tree. For a desktop app without an answers file, start with `copier copy --data skeleton=desktop --vcs-ref=<factory tag> --overwrite gh:radar-hooves/app-factory .` and supply the app's existing identity and port.
 
-1. **Answers file.** On a clean tree, `copier copy --data skeleton=desktop --vcs-ref=<latest tag> --overwrite gh:radar-hooves/app-factory .`, answering `project_name`, `project_title`, `description`, `frontend_port` and `bundle_identifier` from the app's own config. This writes `.copier-answers.yml`; every later `copier update` reads it. A first-stamp file is skipped when it exists (`_skip_if_exists`), so the app's `package.json`, `flake.nix`, `Cargo.toml`, `tauri.conf.json`, `lib.rs`, `app.css`, routes and baselines survive; the skeleton-owned files are overwritten and `git diff` is the worklist.
-2. **Reconcile each skeleton-owned file** by taking the template unless the app's version is domain code, then record every departure that remains in step 3. Typical ones: a missing `cargo-clippy` or `actionlint` hook, stale UI-drift and design-craft forks (take the template's), TypeScript and edition drift, Bragi's `atlas`/`huginn` runner labels in `release.yaml`, a missing `update-pnpm-deps-hash.sh`, Renovate holds naming the retired SvelteKit 3 reason.
-3. **Parity record.** `household-precommit-template-parity --generate .` writes `.template-parity.json`, hashing each skeleton-owned file as it now stands, so the gate measures the app against the tag it stamped from. A departure that is permanent is a ratified entry in this repo's `variants.yaml`, one per app and key, and the manifest carries it; one that is temporary is a `.canonical-exceptions` line with an expiry and a tracker. An old exception reading "no desktop archetype exists" is deleted, not renewed.
-4. **Adopt the new files.** Replace the app's version script and its flake's three kit hashes with `bump-version.sh` and `kitHash`; keep its own derivation parts (Thoth's CUDA, Bragi's mpv) in the app's `flake.nix`, which stays the app's.
-5. **Prove it.** The app's own gates, then `copier update` to the next tag shows only intended changes.
+Review the diff, apply required changes to app-owned files from the factory CHANGELOG, and refresh `Cargo.lock` and `kitHash` when upgrading the Rust kits. `household-precommit-template-parity --generate .` records the new stamp. Record lasting sanctioned variants in `variants.yaml` and temporary tracked exceptions with an expiry in `.canonical-exceptions`. Run the app's own gates.
 
 Thoth is public and cannot call master's private pipeline, so its parity gate runs from the committed manifest alone (radar-hooves/master-project#460).

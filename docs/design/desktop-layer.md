@@ -30,9 +30,26 @@ Skeleton: mount these APIs, declare defaults, pin compatible packages
 
 The existing factory kits, `@poodle64/ui`, official Tauri plugins and SvelteKit snapshots are the machinery. Foreman, n8n and the MCP fleet are not native UI runtimes. No app adapters, copied shared components, second history stack, custom updater or new settings engine.
 
-Live source checked on 08/10/2026: Thoth carries **127** lines of `traffic_lights.rs`, Bragi **125**. Both still call their local implementation rather than `desktop-shell`; neither uses its `guard_tray`. **Bragi already registers the official window-state plugin**, excluding visibility restoration; the second read's claim that neither app uses window state is not supported by current source. Keep Bragi's working registration; adopt the official plugin in Thoth where appropriate. Do not implement another window-state owner.
+Both apps use `desktop-shell` for traffic lights, tray setup and window-state registration. The kit's window-state plugin excludes visibility restoration.
 
 ## Ownership
+
+### macOS, Linux and Windows
+
+App Factory #208 extends the existing kit and tag-triggered release matrix. The factory adds one native Windows row and one Tauri platform config. It adds no service and needs no standing runner. Shared code uses the existing `desktop-shell` window and secret-store APIs, Tauri plugins and `@poodle64/ui/updater`.
+
+| Concern | Owner and disposition |
+| --- | --- |
+| Window, tray, startup, shortcuts and updates | Keep `desktop-shell::window`, `traffic_lights` and `guard_tray`. AppKit owns the traffic lights and Dock reopen. Use Tauri's single-instance, window-state, autostart, global-shortcut and updater plugins. Apps keep window labels, tray actions, startup arguments, shortcut bindings and updater keys. Keep the kit telemetry process probe in `telemetry::process`. |
+| Secrets and paths | Keep `desktop_shell::secrets::SecretStore`. Select Credential Manager or Secret Service at the kit's native backend. Keep the file backend for macOS and debug. Resolve standard directories through Tauri and platform crates. Apps keep their own domain storage layouts and file-opening commands. |
+| Build and install | Keep the macOS signing runner and Linux DEB/RPM declarations. Use `tauri.windows.conf.json` for the Windows Cargo runner, per-user NSIS bundle and WebView2 bootstrapper. `release.yaml` signs the updater artefacts and publishes the combined feed. App-specific features, Linux package metadata, macOS entitlements and any Windows sidecar files stay with the app. |
+| Bragi playback and media controls | Keep the mpv subprocess protocol and lifecycle in `audio/mpv_ipc` and `audio/mpv_process`, with one transport file per OS and a bundled Windows playback binary. Current main uses mpv JSON IPC over `UnixStream`. A DLL or installer configuration alone cannot port it. Keep media actions in Bragi and put Windows System Media Transport Controls registration behind the media-controls module. Keep its macOS MiniPlayer and artwork/window behaviour in Bragi. |
+| Thoth capture, input and speech | Keep CPAL capture and device policy in `audio`, clipboard and insertion in `clipboard` and `text_insert`, modifier polling and OS-specific hotkeys in `keyboard_service` and `shortcuts`, and pointer/indicator code in `mouse_tracker` and `recording_indicator`. Put system calls in those concerns' OS files. Keep GPU detection, Whisper/Parakeet provider choice, FluidAudio, model downloads and test gates in Thoth. Keep its Linux Wayland paths and macOS grant checks. |
+| Thoth follow-ups | #186 belongs in `audio/mute.rs` and its output backends. #187 belongs in `platform/secure_input.rs`, consumed by shortcuts and text insertion. #188 belongs in `clipboard/macos.rs`, with the receipt and clipboard-restore transaction shared by the two Thoth paste callers. |
+
+Bragi's build script, developer/settings commands, download handling and network code keep their platform branches with their respective asset, settings and playback owners. Thoth's `build.rs`, `commands/mod.rs`, `config.rs`, `database/transcription.rs`, `storage.rs`, `sound.rs`, `tray.rs` and transcription readiness/idle tests keep domain defaults, storage, cue playback and test branches. Delete any duplicated startup, regular shortcut and updater code after adopting the existing plugins. Keep manual branches for modifier-only shortcuts and foreground text insertion.
+
+Rust platform-marker lines before and after this change: Factory **33 → 30**, Bragi `bf19a697` **36 → 36**, Thoth `a1baf283` **215 → 215**. Count one line per tracked `.rs` or `.rs.jinja` containing `target_os` or `target_family` assignment, direct `cfg(windows)` or `cfg(unix)`, `std::os::windows` or `std::os::unix`, or `env::consts::OS`. Exclude comment-only lines. The factory scope is `skeletons/desktop` and `kits/rust`, and app scope is `src-tauri`. Bundle declarations, manifests and release rows are inventoried separately above.
 
 | Owner | Shared behaviour | App-owned input |
 | --- | --- | --- |
@@ -71,7 +88,7 @@ No new generic Rust settings/capability contract. Search and sorting reuse the s
 
 Replacement scope, measured from source on 08/10/2026: shared mechanics only; domain code stays app-owned.
 
-- **Both:** local traffic-light modules deleted; each mounts `desktop_shell::traffic_lights::setup` and `guard_tray`, keeping its own tray actions, and takes window-state through `desktop_shell::window` (0.4.0). Local shared chrome goes as each import lands.
+- **Both:** keep the shared Rust window and tray calls and the apps' own tray actions. Local shared chrome goes as each import lands.
 - **Thoth:** replace the **102-line** About dialogue; remove local bottom-centre/rich-colour Toaster configuration and dark Sonner overrides. Its **1,288-line** settings window mixes chrome and business behaviour: remove only shared framing/sections. Its **397-line** integrations section likewise retains local API/MCP logic. Replace the **153-line** updater store only when shared update behaviour is proven. **Keep all TCC compensation until a signed in-place update proves grant preservation**; local signing or matching requirements alone does not prove this.
 - **Bragi:** replace its **129-line** fail-open runner and **248-line** About page. Replace the **102-line** settings sidebar and **67-line** scroll-memory mechanism. Its **402-line** sidebar, **158-line** navigation store, **68-line** search session and **171-line** sorter mix shared mechanics with music behaviour: remove only the shared parts. Replace its **162-line** telemetry form when the common section is published. Useful diagnostics/shortcuts move to Advanced/Help; notification-test furniture goes.
 

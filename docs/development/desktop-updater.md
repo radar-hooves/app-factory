@@ -36,14 +36,20 @@ Every file below is app-owned (`_skip_if_exists`), so `copier update` does not t
 - `src-tauri/capabilities/default.json`: `updater:default`, `process:allow-restart`.
 - `src-tauri/tauri.conf.json`: `plugins.updater` with the app's pubkey and endpoint `https://github.com/<owner>/<repo>/releases/latest/download/latest.json`. Do not set `bundle.createUpdaterArtifacts`: the release passes it, so a local build needs no private key.
 - `src/routes/+layout.svelte`: `onMount(startUpdateChecks)` from `@poodle64/ui/updater`. Import the store's functions from there in the Settings pane; delete the app's own `updater` store.
-- `.github/workflows/release.yaml` with `scripts/tauri-release.sh` and `scripts/publish-release.sh` (both stamped; `copier update` brings them): the skeleton's `build` and `publish` jobs, or the app's own with `tauri-action`, the two secrets, `--config '{"bundle":{"createUpdaterArtifacts":true}}'`, and a publish job that checks out and runs `bash scripts/publish-release.sh "$GITHUB_REF_NAME" [notes footer]`. `latest.json` is uploaded to the release and found at `releases/latest/download/`, so the release must be published, not a draft. A release that builds with `pnpm tauri build` and uploads installers by hand (Bragi) swaps to `tauri-action`, which writes `latest.json`.
+- `.github/workflows/release.yaml`: copy the skeleton's Windows row and OS-specific frontend install and action runner into the existing release matrix. Keep the app's platform features and publish job. `copier update` brings `tauri.windows.conf.json`, `scripts/tauri-release.sh` and `scripts/publish-release.sh`. Keep `tauri-action`, the two existing secrets, `updaterJsonPreferNsis: true`, and `--config '{"bundle":{"createUpdaterArtifacts":true}}'`. `scripts/publish-release.sh "$GITHUB_REF_NAME" [notes footer]` publishes the draft with all installer signatures in `latest.json`.
 
 An app already shipping an updater (Thoth) keeps its public key and secrets, so installed copies keep updating; it changes only to the kit calls above.
 
-## Platforms
+## macOS, Linux and Windows
 
-- **macOS**: the updater replaces the `.app` with the `.app.tar.gz` the release builds. The bundle is signed by the runner's `APPLE_SIGNING_IDENTITY` (`scripts/cargo-codesign.sh`), so the designated requirement, and the Microphone and Accessibility grants keyed to it, survive an update. The release's last step verifies it.
+- **macOS**: the updater replaces the `.app` with the release's `.app.tar.gz`. Before upload, the signing runner verifies the bundle against `APPLE_SIGNING_IDENTITY`. Confirm Microphone and Accessibility grants with a signed in-place update.
 - **Linux**: the updater installs whichever bundle the app was installed from: an AppImage in place, a `.deb` with `dpkg -i` and an `.rpm` with `rpm -U`, both through pkexec, which asks for the user's password (tauri-plugin-updater 2.14's `install_deb`, `install_rpm`). The skeleton builds `.deb` and `.rpm` on the NixOS runner, where linuxdeploy cannot make an AppImage; `latest.json` carries `linux-x86_64-deb` and `linux-x86_64-rpm` (Bragi 2026.11.1's does). A Nix-store install is read-only and never self-updates.
+- **Windows**: use the x64 NSIS `*-setup.exe`. `tauri.windows.conf.json` selects the current user and downloads the WebView2 bootstrapper when needed. The passively run updater installs the same per-user package from `windows-x86_64` in `latest.json` and hands off restart to NSIS. This uses the existing app updater key. The first installers ship without Authenticode, so a user may see SmartScreen and need to select **More info**, then **Run anyway**.
+
+### Authenticode options
+
+- Microsoft Artifact Signing Basic costs **US$119.88 for 12 months** at US$9.99/month before overage and tax. Public Trust requires Microsoft's identity validation and regional eligibility. [Azure retail prices](https://prices.azure.com/api/retail/prices?%24filter=serviceName%20eq%20%27Trusted%20Signing%27)
+- Sectigo advertises a code-signing certificate from **US$536.25/year on a five-year plan**, with a FIPS-compliant token and identity validation. [Sectigo pricing](https://sectigo.com/ssl-certificates-tls/code-signing)
 
 ## Verified, and not
 

@@ -2,7 +2,21 @@
 
 _{{ description }}_
 
-A Tauri 2 and SvelteKit desktop app, stamped from the desktop skeleton of `gh:radar-hooves/app-factory`.
+A Tauri 2 and SvelteKit app for macOS, Linux and Windows.
+
+## Installation
+
+### Windows 11 x64
+
+1. Open **Releases** in this repository and download the latest `x64-setup.exe` installer.
+2. Run it from your Windows account. If SmartScreen appears, select **More info**, then **Run anyway**.
+3. Finish setup and open {{ project_title }} from the Start menu. Setup installs for the current user and downloads WebView2 if Windows needs it.
+
+To uninstall, open **Settings → Apps → Installed apps** and select **Uninstall** for {{ project_title }}. Select **Delete app data** in the uninstaller to remove its local settings and data directories.
+
+## Contributing
+
+On macOS or Linux, enter the development shell before installing dependencies.
 
 ```bash
 direnv allow   # or: nix develop
@@ -10,7 +24,9 @@ pnpm install
 pnpm tauri dev
 ```
 
-## macOS signing
+On Windows, use Rust with the MSVC target, the Visual Studio C++ build tools, Node and the project's pinned pnpm. Run `pnpm install` and `pnpm tauri dev`.
+
+### macOS signing
 
 The build host declares `APPLE_SIGNING_IDENTITY` as the existing certificate's
 40-hex SHA-1 fingerprint. The public `tauri.conf.json` stays generic with
@@ -29,9 +45,9 @@ policy to `tauri bundle`, including effective `TAURI_CONFIG` overrides; only
 Tauri's `TAURI_ENV_DEBUG=true` permits local ad-hoc bundling. Cargo selects release
 through CLI profile flags: `CARGO_PROFILE` is not a selector, and a config alias
 cannot shadow the built-in `build` command. Optimised dev remains a local build.
-Linux passes straight through to cargo. This skeleton's build
-hosts are Linux and macOS, with Bash; it does not supply a Windows runner. The
-devShell provides `jq`; macOS provides `codesign`. Builds never create certificates.
+Linux passes straight through to cargo. Windows uses Cargo directly through its
+platform configuration. The devShell provides `jq`, and macOS provides `codesign`.
+Builds never create certificates.
 
 Immediately after macOS bundling, before packaging/uploading, the app-owned
 release workflow runs this one step. `BUNDLE_DIRECTORY` is that target's actual

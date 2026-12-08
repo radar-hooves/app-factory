@@ -1,6 +1,6 @@
 [package]
 name = "desktop-shell"
-version = "0.4.0"
+version = "0.4.1"
 description = "The shell every household Tauri app has around its own domain code: centred macOS traffic lights and a tray that cannot take the app down, and secret storage, and the main window managed once"
 authors = ["poodle64"]
 license = "MIT"
@@ -17,8 +17,11 @@ serde_json = "1"
 tauri-plugin-single-instance = "2"
 tauri-plugin-window-state = "2"
 
-[target.'cfg(any(target_os = "linux", target_os = "windows"))'.dependencies]
-keyring = { version = "3", features = ["windows-native", "sync-secret-service"] }
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3", features = ["sync-secret-service"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+keyring = { version = "3", features = ["windows-native"] }
 
 [dev-dependencies]
 tauri = { version = "2", default-features = false, features = ["test"] }
