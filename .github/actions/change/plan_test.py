@@ -2426,6 +2426,17 @@ def test_a_dependant_publishes_only_after_its_library_is_published(mono, tmp_pat
     assert json.loads(out["ships"]) == []
 
 
+@pytest.mark.parametrize("pin, ok", [('["lib"]', True), ('["a"]', False), ('"lib"', False)])
+def test_a_pin_names_wheel_members(mono, pin, ok):
+    repo, _ = mono
+    head = change(repo, {"pyproject.toml": ROOT.replace("CLIENTS", "") + f'[tool.change]\npublish = "wheels"\npin = {pin}\n'})
+    if ok:
+        assert plan(repo, head, head)
+    else:
+        with pytest.raises(SystemExit, match="pin must name wheel members"):
+            plan(repo, head, head)
+
+
 GH_STUB = """#!/bin/sh
 # gh api --paginate <path> --jq <expr>: serves the jobs of the attempt asked for, `all` or `latest`.
 case "$*" in *filter=latest*) f=latest;; *) f=all;; esac

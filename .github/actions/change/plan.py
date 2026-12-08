@@ -822,6 +822,9 @@ def discover(
             m.deploy = "mcp"
         elif m.toolchain == "uv" and change.get("publish") == "wheels":
             m.deploy = "wheel"
+    pin = change.get("pin", [])
+    if not isinstance(pin, list) or set(pin) - {m.name for m in members if m.deploy == "wheel"}:
+        raise SystemExit(f'plan: [tool.change] pin must name wheel members (publish = "wheels"): {pin}')
     return members, change
 
 
