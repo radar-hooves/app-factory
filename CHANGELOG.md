@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: factory-owned code does not name a consumer’s assistant (consumer: master-project for library). Persona fixtures use a neutral name, and chat citations point to the current rule. Consumer must change: take the next factory update and regenerate `.template-parity.json`.
+
 Need: Bragi and Thoth can add a per-user Windows installer to the existing desktop release and signed updater feed (consumer: master-project, radar-hooves/app-factory#208). The desktop skeleton adds a household Windows x64 NSIS leg, a WebView2 download bootstrapper, the Windows platform config and a default ICO. `desktop-shell` 0.4.1 selects the existing native credential backend once and declares each platform's keyring feature separately.
 
 **Consumer must change**

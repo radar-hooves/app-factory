@@ -2,7 +2,7 @@
 	Who this person may ask: the personas they are granted (`GET /api/agent/personas`),
 	each a link to its own page, and straight to the page of the only one. A
 	reader sees whom they are asking, never how the app serves them
-	(canonical-app-shape.md §Milton is a person, not a place).
+	(canonical-app-shape.md §Chat is with a persona).
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';

@@ -24,8 +24,8 @@ def _echo(events: list[dict[str, Any]]) -> dict[str, Any]:
 # ── argv ─────────────────────────────────────────────────────────────────
 
 
-def test_a_chat_turns_argv(settings: cli.Settings, milton: Persona) -> None:
-    assert cli.argv(settings, milton, "what is leave?", resume="abc") == [
+def test_a_chat_turns_argv(settings: cli.Settings, morgan: Persona) -> None:
+    assert cli.argv(settings, morgan, "what is leave?", resume="abc") == [
         settings.executable,
         "-p",
         "what is leave?",
@@ -42,19 +42,19 @@ def test_a_chat_turns_argv(settings: cli.Settings, milton: Persona) -> None:
         "--permission-mode",
         "bypassPermissions",
         "--mcp-config",
-        str(milton.home / ".mcp.json"),
+        str(morgan.home / ".mcp.json"),
         "--strict-mcp-config",
         "--append-system-prompt",
-        f"You are {milton.name}, the {settings.service} service's agent.",
+        f"You are {morgan.name}, the {settings.service} service's agent.",
         "--resume",
         "abc",
     ]
 
 
-def test_a_jobs_argv_takes_its_turns_from_stdin(settings: cli.Settings, milton: Persona, tmp_path: Path) -> None:
+def test_a_jobs_argv_takes_its_turns_from_stdin(settings: cli.Settings, morgan: Persona, tmp_path: Path) -> None:
     command = cli.argv(
         settings,
-        milton,
+        morgan,
         None,
         session_id="job-1",
         mcp_config=tmp_path / "job.json",
@@ -69,7 +69,7 @@ def test_a_jobs_argv_takes_its_turns_from_stdin(settings: cli.Settings, milton: 
     assert "--include-partial-messages" not in command
     assert command[command.index("--mcp-config") + 1] == str(tmp_path / "job.json")
     assert command[command.index("--append-system-prompt") + 1] == (
-        f"You are {milton.name}, the {settings.service} service's agent.\n\nAlso this."
+        f"You are {morgan.name}, the {settings.service} service's agent.\n\nAlso this."
     )
     assert json.loads(command[command.index("--json-schema") + 1]) == {"type": "object"}
     assert command[command.index("--model") + 1] == "opus"
@@ -83,34 +83,34 @@ def test_a_jobs_argv_takes_its_turns_from_stdin(settings: cli.Settings, milton: 
 
 
 def test_the_environment_is_built_from_scratch_around_the_personas_home(
-    settings: cli.Settings, milton: Persona, monkeypatch: pytest.MonkeyPatch
+    settings: cli.Settings, morgan: Persona, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("KIT_TEST_MARKER", "an app secret")
     monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "direct-path-token")
     monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://alloy:4318")
     monkeypatch.setenv("OTEL_SERVICE_NAME", "the-app")
 
-    env = cli.environment(settings, milton)
+    env = cli.environment(settings, morgan)
 
     assert "KIT_TEST_MARKER" not in env
-    assert env["HOME"] == env["CLAUDE_CONFIG_DIR"] == str(milton.home)
+    assert env["HOME"] == env["CLAUDE_CONFIG_DIR"] == str(morgan.home)
     assert env["CLAUDE_CODE_OAUTH_TOKEN"] == "direct-path-token"
     assert env["OTEL_EXPORTER_OTLP_ENDPOINT"] == "http://alloy:4318"
-    assert env["OTEL_SERVICE_NAME"] == "kit-test-agent-milton"
+    assert env["OTEL_SERVICE_NAME"] == "kit-test-agent-morgan"
     assert env["MAX_THINKING_TOKENS"] == "0"
     assert "ANTHROPIC_BASE_URL" not in env
 
 
-def test_thinking_on_sets_no_token_cap(settings: cli.Settings, milton: Persona) -> None:
-    assert "MAX_THINKING_TOKENS" not in cli.environment(cli.Settings(service="s", thinking=True), milton)
+def test_thinking_on_sets_no_token_cap(settings: cli.Settings, morgan: Persona) -> None:
+    assert "MAX_THINKING_TOKENS" not in cli.environment(cli.Settings(service="s", thinking=True), morgan)
 
 
 def test_a_named_gateway_confines_the_child_to_it_even_with_no_key(
-    milton: Persona, monkeypatch: pytest.MonkeyPatch
+    morgan: Persona, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A missing key fails at the gateway rather than falling through to the OAuth token."""
     monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "direct-path-token")
-    env = cli.environment(cli.Settings(service="s", gateway_url="https://gateway.example", haiku_model="h"), milton)
+    env = cli.environment(cli.Settings(service="s", gateway_url="https://gateway.example", haiku_model="h"), morgan)
     assert env["ANTHROPIC_BASE_URL"] == "https://gateway.example"
     assert env["ANTHROPIC_AUTH_TOKEN"] == ""
     assert env["ANTHROPIC_DEFAULT_HAIKU_MODEL"] == "h"
@@ -119,31 +119,31 @@ def test_a_named_gateway_confines_the_child_to_it_even_with_no_key(
     assert "CLAUDE_CODE_OAUTH_TOKEN" not in env
 
 
-def test_no_gateway_names_no_end_user_header(settings: cli.Settings, milton: Persona) -> None:
-    assert "ANTHROPIC_CUSTOM_HEADERS" not in cli.environment(settings, milton)
+def test_no_gateway_names_no_end_user_header(settings: cli.Settings, morgan: Persona) -> None:
+    assert "ANTHROPIC_CUSTOM_HEADERS" not in cli.environment(settings, morgan)
 
 
-def test_a_run_cannot_displace_the_end_user_header(settings: cli.Settings, milton: Persona) -> None:
+def test_a_run_cannot_displace_the_end_user_header(settings: cli.Settings, morgan: Persona) -> None:
     with pytest.raises(ValueError, match="ANTHROPIC_CUSTOM_HEADERS"):
-        cli.environment(settings, milton, {"ANTHROPIC_CUSTOM_HEADERS": "x-litellm-end-user-id: other"})
+        cli.environment(settings, morgan, {"ANTHROPIC_CUSTOM_HEADERS": "x-litellm-end-user-id: other"})
 
 
 def test_a_runs_own_variables_reach_its_environment_and_nothing_else(
-    settings: cli.Settings, milton: Persona, monkeypatch: pytest.MonkeyPatch
+    settings: cli.Settings, morgan: Persona, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("KIT_TEST_MARKER", "an app secret")
-    env = cli.environment(settings, milton, {"ASKER_TOKEN": "one asker's"})
+    env = cli.environment(settings, morgan, {"ASKER_TOKEN": "one asker's"})
     assert env["ASKER_TOKEN"] == "one asker's"
     assert "KIT_TEST_MARKER" not in env
-    assert "ASKER_TOKEN" not in cli.environment(settings, milton)
+    assert "ASKER_TOKEN" not in cli.environment(settings, morgan)
 
 
 @pytest.mark.parametrize("name", ["HOME", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_BASE_URL", "PATH"])
 def test_a_runs_own_variables_may_not_displace_what_the_driver_decides(
-    settings: cli.Settings, milton: Persona, name: str
+    settings: cli.Settings, morgan: Persona, name: str
 ) -> None:
     with pytest.raises(ValueError, match=name):
-        cli.environment(settings, milton, {name: "x"})
+        cli.environment(settings, morgan, {name: "x"})
 
 
 def test_the_gateway_key_never_appears_in_a_repr() -> None:
@@ -154,42 +154,42 @@ def test_the_gateway_key_never_appears_in_a_repr() -> None:
 
 
 async def test_a_turn_yields_the_clis_events_verbatim_and_drops_what_is_not_json(
-    settings: cli.Settings, milton: Persona
+    settings: cli.Settings, morgan: Persona
 ) -> None:
-    events = await _ask(settings, milton, "hello")
+    events = await _ask(settings, morgan, "hello")
 
     assert [event["type"] for event in events] == ["system", "assistant", "result"]
     echo = _echo(events)
     assert echo["argv"][echo["argv"].index("-p") + 1] == "hello"
-    assert echo["cwd"] == str(milton.home)
-    assert echo["env"]["CLAUDE_CONFIG_DIR"] == str(milton.home)
+    assert echo["cwd"] == str(morgan.home)
+    assert echo["env"]["CLAUDE_CONFIG_DIR"] == str(morgan.home)
 
 
 async def test_a_turn_runs_where_it_is_told_with_what_it_is_given(
-    settings: cli.Settings, milton: Persona, tmp_path: Path
+    settings: cli.Settings, morgan: Persona, tmp_path: Path
 ) -> None:
-    echo = _echo(await _ask(settings, milton, "hi", cwd=tmp_path, append_system_prompt="Scoped.", model="opus"))
+    echo = _echo(await _ask(settings, morgan, "hi", cwd=tmp_path, append_system_prompt="Scoped.", model="opus"))
     assert echo["cwd"] == str(tmp_path)
     assert echo["argv"][echo["argv"].index("--append-system-prompt") + 1].endswith("\n\nScoped.")
     assert echo["argv"][echo["argv"].index("--model") + 1] == "opus"
 
 
-async def test_a_line_past_asyncios_default_limit_arrives_intact(settings: cli.Settings, milton: Persona) -> None:
-    events = await _ask(settings, milton, "__giant__")
+async def test_a_line_past_asyncios_default_limit_arrives_intact(settings: cli.Settings, morgan: Persona) -> None:
+    events = await _ask(settings, morgan, "__giant__")
     assistant = next(event for event in events if event["type"] == "assistant")
     assert len(assistant["message"]["content"][0]["text"]) == 200_000
     assert not any(event["type"] == cli.ERROR_EVENT for event in events)
 
 
-async def test_stderr_past_the_pipe_buffer_does_not_stall_the_turn(settings: cli.Settings, milton: Persona) -> None:
-    events = await _ask(settings, milton, "__chatty__")
+async def test_stderr_past_the_pipe_buffer_does_not_stall_the_turn(settings: cli.Settings, morgan: Persona) -> None:
+    events = await _ask(settings, morgan, "__chatty__")
     assert events[-1]["type"] == "result"
 
 
 async def test_a_cli_that_dies_badly_is_one_error_frame_with_its_stderr_scrubbed(
-    settings: cli.Settings, milton: Persona
+    settings: cli.Settings, morgan: Persona
 ) -> None:
-    events = await _ask(settings, milton, "__crash__")
+    events = await _ask(settings, morgan, "__crash__")
 
     assert len(events) == 1
     assert events[0]["type"] == cli.ERROR_EVENT
@@ -199,15 +199,15 @@ async def test_a_cli_that_dies_badly_is_one_error_frame_with_its_stderr_scrubbed
     assert "sk-live-123" not in events[0]["detail"]
 
 
-async def test_a_silent_cli_is_killed_at_the_idle_timeout(settings: cli.Settings, milton: Persona) -> None:
+async def test_a_silent_cli_is_killed_at_the_idle_timeout(settings: cli.Settings, morgan: Persona) -> None:
     quick = cli.Settings(service=settings.service, executable=settings.executable, timeout_seconds=0.5)
-    assert await _ask(quick, milton, "__hang__") == [
+    assert await _ask(quick, morgan, "__hang__") == [
         {"type": cli.ERROR_EVENT, "error": "agent exceeded its wall clock"}
     ]
 
 
-async def test_a_cli_that_cannot_start_is_one_error_frame(milton: Persona, tmp_path: Path) -> None:
-    events = await _ask(cli.Settings(service="s", executable=str(tmp_path / "no-such-cli")), milton, "hi")
+async def test_a_cli_that_cannot_start_is_one_error_frame(morgan: Persona, tmp_path: Path) -> None:
+    events = await _ask(cli.Settings(service="s", executable=str(tmp_path / "no-such-cli")), morgan, "hi")
     assert len(events) == 1
     assert events[0]["error"].startswith("agent could not start: ")
 
@@ -231,8 +231,8 @@ def test_the_scrub_takes_bearer_tokens_and_query_strings() -> None:
 # ── a chat turn, restricted ──────────────────────────────────────────────
 
 
-def test_a_restricted_turn_is_offered_only_what_its_persona_allows(settings: cli.Settings, milton: Persona) -> None:
-    command = cli.argv(settings, milton, "what is leave?", restricted=True)
+def test_a_restricted_turn_is_offered_only_what_its_persona_allows(settings: cli.Settings, morgan: Persona) -> None:
+    command = cli.argv(settings, morgan, "what is leave?", restricted=True)
 
     assert "bypassPermissions" not in command
     at = command.index("--restricted")
@@ -243,56 +243,56 @@ def test_a_restricted_turn_is_offered_only_what_its_persona_allows(settings: cli
         "--tools",
         "Read,Grep",
         "--settings",
-        milton.settings,
+        morgan.settings,
     ]
     prompt = command[command.index("--append-system-prompt") + 1]
-    assert prompt == f"You are {milton.name}, the {settings.service} service's agent.\n\n{milton.instructions}"
+    assert prompt == f"You are {morgan.name}, the {settings.service} service's agent.\n\n{morgan.instructions}"
 
 
 def test_a_restricted_turn_never_offers_a_shell_or_the_web_whatever_its_persona_allows(
-    settings: cli.Settings, milton: Persona
+    settings: cli.Settings, morgan: Persona
 ) -> None:
     allowed = "Bash,WebFetch,WebSearch,Task,Write(./notes/**),mcp__library__search,Read"
-    armed = dataclasses.replace(milton, allowed_tools=allowed)
+    armed = dataclasses.replace(morgan, allowed_tools=allowed)
     assert cli.chat_tools(armed) == "Read,Write"
 
 
-def test_a_persona_with_no_built_in_tool_allowed_is_offered_none(settings: cli.Settings, milton: Persona) -> None:
-    command = cli.argv(settings, dataclasses.replace(milton, allowed_tools="mcp__app__lookup"), "q", restricted=True)
+def test_a_persona_with_no_built_in_tool_allowed_is_offered_none(settings: cli.Settings, morgan: Persona) -> None:
+    command = cli.argv(settings, dataclasses.replace(morgan, allowed_tools="mcp__app__lookup"), "q", restricted=True)
     assert command[command.index("--tools") + 1] == ""
 
 
-def test_a_rewind_resumes_at_its_message(settings: cli.Settings, milton: Persona) -> None:
-    command = cli.argv(settings, milton, "q", resume="abc", rewind="m-1", restricted=True)
+def test_a_rewind_resumes_at_its_message(settings: cli.Settings, morgan: Persona) -> None:
+    command = cli.argv(settings, morgan, "q", resume="abc", rewind="m-1", restricted=True)
     assert command[-4:] == ["--resume", "abc", "--resume-session-at", "m-1"]
 
 
-def test_a_rewind_without_a_session_is_refused(settings: cli.Settings, milton: Persona) -> None:
+def test_a_rewind_without_a_session_is_refused(settings: cli.Settings, morgan: Persona) -> None:
     with pytest.raises(ValueError, match="resumes a session"):
-        cli.argv(settings, milton, "q", rewind="m-1")
+        cli.argv(settings, morgan, "q", rewind="m-1")
 
 
-def test_a_persona_too_long_for_one_argument_is_refused(settings: cli.Settings, milton: Persona) -> None:
-    long = dataclasses.replace(milton, instructions="x" * (cli.INSTRUCTIONS_LIMIT + 1))
+def test_a_persona_too_long_for_one_argument_is_refused(settings: cli.Settings, morgan: Persona) -> None:
+    long = dataclasses.replace(morgan, instructions="x" * (cli.INSTRUCTIONS_LIMIT + 1))
     with pytest.raises(ValueError, match=r"CLAUDE\.md"):
         cli.argv(settings, long, "q", restricted=True)
 
 
-def test_a_restricted_turn_carries_its_personas_imports_expanded(settings: cli.Settings, milton: Persona) -> None:
-    (milton.home.parent / "brief.md").write_text("You answer leave questions.\n")
-    thin = dataclasses.replace(milton, instructions="# Milton\n\n@../brief.md\n")
+def test_a_restricted_turn_carries_its_personas_imports_expanded(settings: cli.Settings, morgan: Persona) -> None:
+    (morgan.home.parent / "brief.md").write_text("You answer leave questions.\n")
+    thin = dataclasses.replace(morgan, instructions="# Morgan\n\n@../brief.md\n")
     command = cli.argv(settings, thin, "q", restricted=True)
-    assert command[command.index("--append-system-prompt") + 1].endswith("# Milton\n\nYou answer leave questions.")
+    assert command[command.index("--append-system-prompt") + 1].endswith("# Morgan\n\nYou answer leave questions.")
 
 
-def test_the_limit_holds_of_the_expanded_brief(settings: cli.Settings, milton: Persona) -> None:
-    (milton.home.parent / "brief.md").write_text("x" * (cli.INSTRUCTIONS_LIMIT + 1))
+def test_the_limit_holds_of_the_expanded_brief(settings: cli.Settings, morgan: Persona) -> None:
+    (morgan.home.parent / "brief.md").write_text("x" * (cli.INSTRUCTIONS_LIMIT + 1))
     with pytest.raises(ValueError, match=r"CLAUDE\.md"):
-        cli.argv(settings, dataclasses.replace(milton, instructions="@../brief.md"), "q", restricted=True)
+        cli.argv(settings, dataclasses.replace(morgan, instructions="@../brief.md"), "q", restricted=True)
 
 
-def test_a_job_leaves_its_imports_to_the_cli(settings: cli.Settings, milton: Persona) -> None:
-    command = cli.argv(settings, dataclasses.replace(milton, instructions="@../absent.md"), "q")
+def test_a_job_leaves_its_imports_to_the_cli(settings: cli.Settings, morgan: Persona) -> None:
+    command = cli.argv(settings, dataclasses.replace(morgan, instructions="@../absent.md"), "q")
     assert "absent" not in command[command.index("--append-system-prompt") + 1]
 
 

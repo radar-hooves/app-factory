@@ -216,7 +216,7 @@ describe('AppIdentity — app-supplied links', () => {
 				onSignOut: () => picked.push('Sign out'),
 				links: [
 					{ label: 'Admin', onSelect: () => picked.push('Admin') },
-					{ label: 'Support Milton', onSelect: () => picked.push('Support Milton') }
+					{ label: 'Support Morgan', onSelect: () => picked.push('Support Morgan') }
 				]
 			}
 		});
@@ -227,14 +227,14 @@ describe('AppIdentity — app-supplied links', () => {
 		expect(labels).toEqual([
 			'Members',
 			'Admin',
-			'Support Milton',
+			'Support Morgan',
 			'Switch theme',
 			'Sign out'
 		]);
 		expect(labels.at(-1)).toBe('Sign out');
 
-		await fireEvent.click(screen.getByText('Support Milton'));
-		expect(picked).toEqual(['Support Milton']);
+		await fireEvent.click(screen.getByText('Support Morgan'));
+		expect(picked).toEqual(['Support Morgan']);
 	});
 
 	it('renders a label-only row beside an iconed one without shifting its label', async () => {
@@ -244,7 +244,7 @@ describe('AppIdentity — app-supplied links', () => {
 				onSignOut: () => {},
 				links: [
 					{ label: 'Admin', icon: Shield, onSelect: () => {} },
-					{ label: 'Support Milton', onSelect: () => {} }
+					{ label: 'Support Morgan', onSelect: () => {} }
 				]
 			}
 		});
@@ -253,7 +253,7 @@ describe('AppIdentity — app-supplied links', () => {
 
 		const [admin, support] = screen
 			.getAllByRole('menuitem')
-			.filter((el) => ['Admin', 'Support Milton'].includes(el.textContent?.trim() ?? ''));
+			.filter((el) => ['Admin', 'Support Morgan'].includes(el.textContent?.trim() ?? ''));
 
 		// The iconed row draws an svg; the label-only row draws an aria-hidden
 		// spacer of the same size, so the two labels start at the same offset.
@@ -269,7 +269,7 @@ describe('AppIdentity — app-supplied links', () => {
 				onSignOut: () => {},
 				links: [
 					{ label: 'Admin', onSelect: () => {} },
-					{ label: 'Support Milton', onSelect: () => {} },
+					{ label: 'Support Morgan', onSelect: () => {} },
 					{ label: 'Status', onSelect: () => {} },
 					{ label: 'Docs', onSelect: () => {} }
 				]

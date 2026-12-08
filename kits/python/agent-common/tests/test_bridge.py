@@ -71,24 +71,24 @@ async def test_a_config_with_no_stdio_server_is_left_as_it_is() -> None:
 
 
 async def test_unconfined_the_apps_config_is_written_as_it_is(
-    settings: cli.Settings, milton: Persona, tmp_path: Path
+    settings: cli.Settings, morgan: Persona, tmp_path: Path
 ) -> None:
     mcp = {"mcpServers": {"app": {"command": "some-server", "env": {"APP_KEY_FILE": "/secrets/app.key"}}}}
-    command = cli.argv(settings, milton, "hello", mcp_config=tmp_path / ".mcp.json")
+    command = cli.argv(settings, morgan, "hello", mcp_config=tmp_path / ".mcp.json")
 
-    process = await cli.spawn(settings, milton, command, cwd=tmp_path, mcp=mcp)
+    process = await cli.spawn(settings, morgan, command, cwd=tmp_path, mcp=mcp)
     await process.communicate()
 
     assert json.loads((tmp_path / ".mcp.json").read_text()) == mcp
 
 
 async def test_the_apps_config_is_written_only_into_the_sessions_own_folder(
-    settings: cli.Settings, milton: Persona, tmp_path: Path
+    settings: cli.Settings, morgan: Persona, tmp_path: Path
 ) -> None:
-    command = cli.argv(settings, milton, "hello", mcp_config=tmp_path / "elsewhere" / ".mcp.json")
+    command = cli.argv(settings, morgan, "hello", mcp_config=tmp_path / "elsewhere" / ".mcp.json")
 
     with pytest.raises(ValueError, match="must name a file in `cwd`"):
-        await cli.spawn(settings, milton, command, cwd=tmp_path, mcp={"mcpServers": {}})
+        await cli.spawn(settings, morgan, command, cwd=tmp_path, mcp={"mcpServers": {}})
 
 
 async def test_an_http_server_whose_header_a_helper_mints_is_relayed() -> None:

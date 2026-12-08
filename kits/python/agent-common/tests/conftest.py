@@ -35,13 +35,13 @@ def write_persona() -> Callable[..., Path]:
 @pytest.fixture
 def personas_dir(tmp_path: Path) -> Path:
     root = tmp_path / "personas"
-    _write_persona(root, "milton")
+    _write_persona(root, "morgan")
     return root
 
 
 @pytest.fixture
-def milton(personas_dir: Path, tmp_path: Path) -> Persona:
-    return persona.load(personas_dir, "milton", tmp_path / "homes")
+def morgan(personas_dir: Path, tmp_path: Path) -> Persona:
+    return persona.load(personas_dir, "morgan", tmp_path / "homes")
 
 
 @pytest.fixture
