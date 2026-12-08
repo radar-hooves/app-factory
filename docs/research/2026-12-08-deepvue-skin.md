@@ -73,6 +73,8 @@ The skin is drawn in the file "Deepvue skin", in Penpot's Household apps team, p
 | Directions explored · New app | What a fresh stamp shows, composed only from those components with the template's own words: Home at 390 dark and 1440 dark and light, chat with the template's test persona, Settings › Application and Settings › Members. A part the plan has no component for is a dashed gap box |
 | Directions explored · godswood and eight | The four pages above as editable boards: today beside the proposed skin, and the proposed skin in light |
 
+Every board is exported from Penpot at 1x in [`2026-12-08-deepvue-skin/penpot/`](2026-12-08-deepvue-skin/penpot/). Each file is named for its page and board, and `components--00-overview.png` stacks the 16 component sets.
+
 The five-second test (GPT, `gpt/sol`, 09/12/2026) on the New app pages:
 
 | Page | What it said |
