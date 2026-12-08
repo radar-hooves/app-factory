@@ -19,8 +19,10 @@
         inherit (pkgs.stdenv.hostPlatform) isLinux isDarwin;
         rustToolchain = pkgs.rust-bin.stable.latest.default.override {
           extensions = [ "rust-src" "rust-analyzer" "rustfmt" "clippy" ];
-          # A macOS release builds both architectures from Apple Silicon.
-          targets = pkgs.lib.optionals isDarwin [ "aarch64-apple-darwin" "x86_64-apple-darwin" ];
+          # A macOS release builds both architectures from Apple Silicon; the
+          # Windows installer is cross-built from Linux.
+          targets = pkgs.lib.optionals isDarwin [ "aarch64-apple-darwin" "x86_64-apple-darwin" ]
+            ++ pkgs.lib.optionals isLinux [ "x86_64-pc-windows-msvc" ];
         };
         pkg = builtins.fromJSON (builtins.readFile ./package.json);
         # The kit crates are git dependencies of one repository, so one hash
@@ -62,7 +64,11 @@
         devShells.default = pkgs.mkShell {
           packages = with pkgs;
             [ rustToolchain pkg-config openssl cmake nodejs_22 pnpm gh jq ]
-            ++ lib.optionals isLinux [ webkitgtk_4_1 libappindicator-gtk3 librsvg glib libsecret ]
+            ++ lib.optionals isLinux [
+              webkitgtk_4_1 libappindicator-gtk3 librsvg glib libsecret
+              # The Windows installer: cargo-xwin with clang-cl, lld, llvm-rc and makensis.
+              cargo-xwin llvmPackages.clang-unwrapped lld llvm nsis
+            ]
             ++ lib.optionals isDarwin [ libiconv ];
           # WebKitGTK's DMABUF renderer crashes on NVIDIA under Wayland, and the
           # tray library is loaded at runtime rather than linked. The pinned

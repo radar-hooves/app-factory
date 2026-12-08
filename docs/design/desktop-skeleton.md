@@ -50,22 +50,24 @@ The proposed shared desktop layer is `desktop-layer.md`; no app adoption is incl
 
 ## macOS, Linux and Windows releases
 
-The skeleton supplies one tag-triggered `release.yaml` matrix. Each app owns that workflow after stamping so its rows can express domain toolchains and features. The Windows row targets `x86_64-pc-windows-msvc` on a self-hosted runner with the `household`, `windows` and `x64` labels. It uses the standard frontend lockfile and `pnpm tauri`; the existing macOS and Linux rows use their Nix devShell and the same draft and publisher. The Windows platform config is stamped and shared. App-owned Windows assets belong in the app's icon and resource configuration. [Desktop self-update](../development/desktop-updater.md)
+The skeleton supplies one tag-triggered `release.yaml` matrix. Each app owns that workflow after stamping so its rows can express domain toolchains and features. Every row runs the Nix devShell and the same draft and publisher; the Windows row targets `x86_64-pc-windows-msvc` on the NixOS runner (`[self-hosted, atlas]`), cross-built with `--runner cargo-xwin`. The Windows platform config is stamped and shared. App-owned Windows assets belong in the app's icon and resource configuration. [Desktop self-update](../development/desktop-updater.md)
 
 Pass app-only bundle resources via `--config <app-owned JSON file>` in the Windows row. Place Tauri flags and app config before any `--` that forwards the rest to Cargo. The shared action puts the updater artefact flag before the matrix arguments for this reason.
 
-### Windows runner need
+### Windows builder
 
-On 08/12/2026 both current-main apps built their frontend on atlas with frozen pnpm dependencies and the factory's Windows config and Rust kits. The Tauri NSIS cross-build then failed in cargo-xwin 0.22.0 MSVC CRT setup: `unable to find x86_64 headers for Win11SDK_10.0.26100`. Rust did not compile and no installer was produced.
+The Windows x64 installer is cross-built on the existing NixOS runner with Tauri's documented route: cargo-xwin, clang-cl, lld-link and makensis. A native Windows runner would have added a 128 GiB disk, 16 GiB RAM while running, a hypervisor, a Windows image with Build Tools, a runner and start/stop machinery; the cross-build adds none of these. [Tauri's NSIS cross-build guide](https://v2.tauri.app/distribute/windows-installer/#build-nsis-installers-on-linux-and-macos)
 
-| App | Time to failure | Shared host 1-minute load, start → end |
-| --- | ---: | ---: |
-| Bragi `bf19a697` | 92 s | 67.49 → 60.00 |
-| Thoth `a1baf283`, Parakeet without default features | 63 s | 62.08 → 56.82 |
+Measured 09/12/2026 on atlas from clean target directories at `-j 6`, on a shared host:
 
-The load is host-wide across 20 logical CPUs. The app commands ran serially with three Cargo jobs and no signing key. These are failure timings, with no native build or power measurement yet. [Tauri's NSIS cross-build guide](https://v2.tauri.app/distribute/windows-installer/#build-nsis-installers-on-linux-and-macos)
+| App | Commit | Wall | Peak RSS | Target dir |
+| --- | --- | ---: | ---: | ---: |
+| Bragi | `bbda1fe` | 11 min 09 s | 3.57 GB | 2.1 GB |
+| Thoth | `c0a78a4` | 15 min 30 s | 3.57 GB | 4.8 GB |
 
-Yggdrasil needs one household x64 Windows VM, running one ephemeral job at a time. Start it on demand for a queued Windows release job and power it off on exit, including failed builds. Start at **4 vCPU, 16 GiB RAM and a 128 GiB thin disk** for Windows, Visual Studio Build Tools and the app's native build and target directories. Supply the MSVC x64 toolchain and Windows SDK, Rust MSVC target, Git Bash, `jq`, Node and the project's pinned pnpm. The app rows declare domain dependencies such as CMake, LLVM or the Vulkan SDK. The VM has no build GPU requirement. When off it reserves disk only. Build duration, peak RAM, disk and incremental host power need a first native run before accepting this sizing.
+The xwin MSVC CRT and SDK cache is 377 MB after its first download. xwin must reach the network: inside a network-restricted sandbox it fails with `unable to find x86_64 headers for Win11SDK_10.0.26100`.
+
+The app's Linux devShell carries the `x86_64-pc-windows-msvc` Rust target, `cargo-xwin`, `llvmPackages.clang-unwrapped` (clang-cl), `lld`, `llvm` (llvm-rc, llvm-lib) and `nsis`; the skeleton's flake supplies them. Domain toolchains stay app-owned, such as a Vulkan import library or CMake runtime settings.
 
 ## Not built, and why
 

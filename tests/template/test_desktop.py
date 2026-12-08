@@ -50,4 +50,9 @@ def test_stamp_supplies_a_per_user_nsis_bundle(tmp_path: Path) -> None:
     assert windows["bundle"]["targets"] == ["nsis"]
     assert windows["bundle"]["windows"]["nsis"]["installMode"] == "currentUser"
     assert windows["bundle"]["windows"]["webviewInstallMode"]["type"] == "downloadBootstrapper"
+    release = (tmp_path / ".github/workflows/release.yaml").read_text()
+    assert "args: '--runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis'" in release
+    assert release.count("runner: [self-hosted, atlas]") == 2
+    flake = (tmp_path / "flake.nix").read_text()
+    assert "cargo-xwin" in flake and "nsis" in flake
     assert any(icon.endswith(".ico") and (tauri / icon).is_file() for icon in config["bundle"]["icon"])

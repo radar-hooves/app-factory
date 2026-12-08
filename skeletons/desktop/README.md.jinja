@@ -45,8 +45,8 @@ policy to `tauri bundle`, including effective `TAURI_CONFIG` overrides; only
 Tauri's `TAURI_ENV_DEBUG=true` permits local ad-hoc bundling. Cargo selects release
 through CLI profile flags: `CARGO_PROFILE` is not a selector, and a config alias
 cannot shadow the built-in `build` command. Optimised dev remains a local build.
-Linux passes straight through to cargo. Windows uses Cargo directly through its
-platform configuration. The devShell provides `jq`, and macOS provides `codesign`.
+Linux passes straight through to cargo. Windows release builds cross-compile on
+the Linux runner with cargo-xwin; a Windows developer uses plain cargo. The devShell provides `jq`, and macOS provides `codesign`.
 Builds never create certificates.
 
 Immediately after macOS bundling, before packaging/uploading, the app-owned
