@@ -104,7 +104,7 @@ def test_the_launcher_never_runs_a_command_it_could_not_confine(monkeypatch: pyt
 
 
 async def test_a_session_reads_its_own_folder_and_nothing_else_of_the_app(
-    confined: cli.Settings, milton: Persona, tmp_path: Path
+    confined: cli.Settings, morgan: Persona, tmp_path: Path
 ) -> None:
     job, sibling = tmp_path / "jobs" / "one", tmp_path / "jobs" / "two"
     job.mkdir(parents=True)
@@ -114,13 +114,13 @@ async def test_a_session_reads_its_own_folder_and_nothing_else_of_the_app(
     secret = tmp_path / "data" / "secret.txt"
     secret.parent.mkdir()
     secret.write_text("the app's")
-    other_transcript = milton.home / "projects" / "-another-job" / "s.jsonl"
+    other_transcript = morgan.home / "projects" / "-another-job" / "s.jsonl"
     other_transcript.parent.mkdir(parents=True)
     other_transcript.write_text("another job's transcript")
     environ = Path(f"/proc/{os.getpid()}/environ")
     paths = [job / "in.txt", sibling / "in.txt", secret, other_transcript, environ]
 
-    events = [event async for event in cli.ask(confined, milton, f"{READ} {' '.join(map(str, paths))}", cwd=job)]
+    events = [event async for event in cli.ask(confined, morgan, f"{READ} {' '.join(map(str, paths))}", cwd=job)]
 
     result = next(event for event in events if event.get("type") == "result")
     assert json.loads(result["result"]) == {
@@ -133,23 +133,23 @@ async def test_a_session_reads_its_own_folder_and_nothing_else_of_the_app(
 
 
 async def test_a_confined_sessions_transcript_lands_where_the_readers_look(
-    confined: cli.Settings, milton: Persona, tmp_path: Path
+    confined: cli.Settings, morgan: Persona, tmp_path: Path
 ) -> None:
     job = tmp_path / "jobs" / "one"
     job.mkdir(parents=True)
 
-    events = [event async for event in cli.ask(confined, milton, "hello", cwd=job, session_id="s-1")]
+    events = [event async for event in cli.ask(confined, morgan, "hello", cwd=job, session_id="s-1")]
 
     assert next(event for event in events if event.get("type") == "result")["is_error"] is False
-    turns = transcript.read(milton.home, "s-1")
+    turns = transcript.read(morgan.home, "s-1")
     assert turns is not None
     assert [turn.question for turn in turns] == ["hello"]
 
 
 def test_a_session_connects_only_to_its_models_and_its_mcp_servers_ports(
-    confined: cli.Settings, milton: Persona
+    confined: cli.Settings, morgan: Persona
 ) -> None:
-    config = milton.home / ".mcp.json"
+    config = morgan.home / ".mcp.json"
     config.write_text(
         json.dumps({"mcpServers": {"web": {"type": "http", "url": "http://mcp.example:8123/mcp"}, "local": {}}})
     )
@@ -161,7 +161,7 @@ def test_a_session_connects_only_to_its_models_and_its_mcp_servers_ports(
 
 
 async def test_the_apps_own_stdio_server_runs_outside_the_session_it_serves(
-    confined: cli.Settings, milton: Persona, tmp_path: Path
+    confined: cli.Settings, morgan: Persona, tmp_path: Path
 ) -> None:
     """The server reads the key it vends with, as the app; the session is refused it, and never learns where it is.
 
@@ -178,9 +178,9 @@ async def test_the_apps_own_stdio_server_runs_outside_the_session_it_serves(
     server.write_text(_SERVER)
     entry = {"command": sys.executable, "args": [str(server), "${KIT_TEST_MARKER}"], "env": {"APP_KEY_FILE": str(key)}}
     mcp = {"mcpServers": {"app": {"type": "stdio", **entry, "timeout": 60000}}}
-    command = cli.argv(confined, milton, f"{MCP} {key}", mcp_config=job / ".mcp.json")
+    command = cli.argv(confined, morgan, f"{MCP} {key}", mcp_config=job / ".mcp.json")
 
-    process = await cli.spawn(confined, milton, command, cwd=job, run_env={"KIT_TEST_MARKER": "this run's"}, mcp=mcp)
+    process = await cli.spawn(confined, morgan, command, cwd=job, run_env={"KIT_TEST_MARKER": "this run's"}, mcp=mcp)
     events = [event async for event in cli.events(process, 30)]
     await process.wait()
 
@@ -217,18 +217,18 @@ def test_a_multi_call_binary_is_still_called_by_the_name_it_was_given(tmp_path: 
 
 
 async def test_one_conversation_of_a_persona_cannot_read_another(
-    confined: cli.Settings, milton: Persona, tmp_path: Path
+    confined: cli.Settings, morgan: Persona, tmp_path: Path
 ) -> None:
-    agent = LocalAgent(confined, milton)
+    agent = LocalAgent(confined, morgan)
     first = [event async for event in agent.ask("hello", files={"a.txt": b"first's"})]
     mine = next(event["session_id"] for event in first if event.get("subtype") == "init")
     theirs = [event async for event in agent.ask("hello", files={"b.txt": b"second's"})]
     other = next(event["session_id"] for event in theirs if event.get("subtype") == "init")
-    other_file = next((milton.home / CHATS / other / ATTACHMENTS).rglob("b.txt"))
-    own_file = next((milton.home / CHATS / mine / ATTACHMENTS).rglob("a.txt"))
-    transcript_file = transcript.transcript_file(milton.home, other)
+    other_file = next((morgan.home / CHATS / other / ATTACHMENTS).rglob("b.txt"))
+    own_file = next((morgan.home / CHATS / mine / ATTACHMENTS).rglob("a.txt"))
+    transcript_file = transcript.transcript_file(morgan.home, other)
     assert transcript_file is not None
-    paths = [own_file, other_file, transcript_file, milton.home / "settings.json"]
+    paths = [own_file, other_file, transcript_file, morgan.home / "settings.json"]
 
     resumed = [event async for event in agent.ask(f"{READ} {' '.join(map(str, paths))}", resume=mine)]
 
@@ -237,7 +237,7 @@ async def test_one_conversation_of_a_persona_cannot_read_another(
         str(own_file): "first's",
         str(other_file): "denied",
         str(transcript_file): "denied",
-        str(milton.home / "settings.json"): "denied",
+        str(morgan.home / "settings.json"): "denied",
     }
 
 

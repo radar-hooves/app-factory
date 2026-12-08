@@ -23,7 +23,7 @@ cannot honour every restriction it exits 126 rather than exec: a failed turn
 is the right outcome, an unconfined one never is.
 
 Lifted from the library's `api/librarian/sandbox.py` (radar-hooves/library),
-which confined Milton first. Need: radar-hooves/library, via godswood's
+which first confined the assistant. Need: radar-hooves/library, via godswood's
 sensitive-documents work, 11/10/2026.
 """
 

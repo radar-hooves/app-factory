@@ -42,8 +42,8 @@ def _question_sent(events: list[dict[str, Any]]) -> str:
     return str(_reported(events)["question"])
 
 
-async def test_a_conversation_is_asked_resumed_and_read_back(settings: cli.Settings, milton: Persona) -> None:
-    agent: Agent = LocalAgent(settings, milton)
+async def test_a_conversation_is_asked_resumed_and_read_back(settings: cli.Settings, morgan: Persona) -> None:
+    agent: Agent = LocalAgent(settings, morgan)
 
     session = _session(await _ask(agent, "one"))
     assert _session(await _ask(agent, "two", resume=session)) == session
@@ -54,9 +54,9 @@ async def test_a_conversation_is_asked_resumed_and_read_back(settings: cli.Setti
 
 
 async def test_passages_follow_the_question_and_are_taken_back_off_when_it_is_read(
-    settings: cli.Settings, milton: Persona
+    settings: cli.Settings, morgan: Persona
 ) -> None:
-    agent = LocalAgent(settings, milton)
+    agent = LocalAgent(settings, morgan)
     block = f"{PASSAGES_START}, retrieved for this question:\n\n[1] Pay manual — page 12 (adf-pay)\nRecreation leave accrues."
 
     events = await _ask(agent, "How much leave?", passages=block)
@@ -69,9 +69,9 @@ async def test_passages_follow_the_question_and_are_taken_back_off_when_it_is_re
 
 
 async def test_passages_and_attachments_both_come_off_a_question_that_quotes_their_headings(
-    settings: cli.Settings, milton: Persona
+    settings: cli.Settings, morgan: Persona
 ) -> None:
-    agent = LocalAgent(settings, milton)
+    agent = LocalAgent(settings, morgan)
     asked = f"Explain this heading: {PASSAGES_START}"
 
     events = await _ask(agent, asked, passages=f"{PASSAGES_START}: none were found.", files={"a.txt": b"a"})
@@ -84,9 +84,9 @@ async def test_passages_and_attachments_both_come_off_a_question_that_quotes_the
 
 
 async def test_passages_still_being_retrieved_reach_a_cli_already_started_on_stdin(
-    settings: cli.Settings, milton: Persona
+    settings: cli.Settings, morgan: Persona
 ) -> None:
-    agent = LocalAgent(settings, milton)
+    agent = LocalAgent(settings, morgan)
     block = f"{PASSAGES_START}, retrieved for this question:\n\n[1] Pay manual (adf-pay)\nRecreation leave accrues."
     retrieved: asyncio.Future[str] = asyncio.get_running_loop().create_future()
     asking = asyncio.create_task(_ask(agent, "How much leave?", passages=retrieved))
@@ -105,27 +105,27 @@ async def test_passages_still_being_retrieved_reach_a_cli_already_started_on_std
 
 
 async def test_an_agent_asks_on_its_model_and_one_without_leaves_the_persona_its_own(
-    settings: cli.Settings, milton: Persona
+    settings: cli.Settings, morgan: Persona
 ) -> None:
-    routed = _reported(await _ask(LocalAgent(settings, milton, model="credit/sonnet"), "hi"))["argv"]
+    routed = _reported(await _ask(LocalAgent(settings, morgan, model="credit/sonnet"), "hi"))["argv"]
     assert routed[routed.index("--model") + 1] == "credit/sonnet"
-    assert "--model" not in _reported(await _ask(LocalAgent(settings, milton), "hi"))["argv"]
+    assert "--model" not in _reported(await _ask(LocalAgent(settings, morgan), "hi"))["argv"]
 
 
-async def test_passages_that_fail_end_the_turn_unasked(settings: cli.Settings, milton: Persona) -> None:
+async def test_passages_that_fail_end_the_turn_unasked(settings: cli.Settings, morgan: Persona) -> None:
     async def unreadable() -> str:
         raise ConnectionError("the library is down")
 
     with pytest.raises(ConnectionError):
-        await _ask(LocalAgent(settings, milton), "How much leave?", passages=unreadable())
+        await _ask(LocalAgent(settings, morgan), "How much leave?", passages=unreadable())
 
 
 async def test_a_cli_gone_before_its_question_is_written_ends_the_turn_with_one_error(
-    settings: cli.Settings, milton: Persona
+    settings: cli.Settings, morgan: Persona
 ) -> None:
     gone = dataclasses.replace(settings, executable="false")
     retrieved: asyncio.Future[str] = asyncio.get_running_loop().create_future()
-    asking = asyncio.create_task(_ask(LocalAgent(gone, milton), "How much leave?", passages=retrieved))
+    asking = asyncio.create_task(_ask(LocalAgent(gone, morgan), "How much leave?", passages=retrieved))
     await asyncio.sleep(0.5)
     retrieved.set_result(f"{PASSAGES_START}: none were found.")
 
@@ -134,18 +134,18 @@ async def test_a_cli_gone_before_its_question_is_written_ends_the_turn_with_one_
     assert [(event["type"], event["error"]) for event in events] == [(cli.ERROR_EVENT, "agent exited 1")]
 
 
-async def test_no_passages_asks_the_question_as_it_is(settings: cli.Settings, milton: Persona) -> None:
-    assert _question_sent(await _ask(LocalAgent(settings, milton), "one")) == "one"
+async def test_no_passages_asks_the_question_as_it_is(settings: cli.Settings, morgan: Persona) -> None:
+    assert _question_sent(await _ask(LocalAgent(settings, morgan), "one")) == "one"
 
 
 async def test_attached_files_are_filed_under_the_conversation_and_named_by_path(
-    settings: cli.Settings, milton: Persona
+    settings: cli.Settings, morgan: Persona
 ) -> None:
-    agent = LocalAgent(settings, milton)
+    agent = LocalAgent(settings, morgan)
 
     events = await _ask(agent, "what is in these?", files={"../../report.pdf": b"%PDF", "notes.txt": b"hi"})
     session = _session(events)
-    folder = milton.home / CHATS / session / ATTACHMENTS
+    folder = morgan.home / CHATS / session / ATTACHMENTS
     [turn] = list(folder.iterdir())
 
     assert (turn / "report.pdf").read_bytes() == b"%PDF"
@@ -159,45 +159,45 @@ async def test_attached_files_are_filed_under_the_conversation_and_named_by_path
     assert [turn.question for turn in turns] == ["what is in these?"]
 
 
-async def test_forget_takes_the_transcript_and_the_attachments(settings: cli.Settings, milton: Persona) -> None:
-    agent = LocalAgent(settings, milton)
+async def test_forget_takes_the_transcript_and_the_attachments(settings: cli.Settings, morgan: Persona) -> None:
+    agent = LocalAgent(settings, morgan)
     session = _session(await _ask(agent, "keep this?", files={"a.txt": b"a"}))
 
     await agent.forget(session)
 
     assert await agent.read(session) is None
-    assert not (milton.home / CHATS / session).exists()
+    assert not (morgan.home / CHATS / session).exists()
 
 
 async def test_forget_takes_what_the_cli_filed_under_the_session_and_not_another_sessions(
-    settings: cli.Settings, milton: Persona
+    settings: cli.Settings, morgan: Persona
 ) -> None:
-    agent = LocalAgent(settings, milton)
+    agent = LocalAgent(settings, morgan)
     session = _session(await _ask(agent, "keep this?"))
     other = _session(await _ask(agent, "and this"))
     for name in (f"todos/{session}-agent-{session}.json", f"file-history/{session}/v1", f"debug/{session}.txt"):
-        (milton.home / name).parent.mkdir(parents=True, exist_ok=True)
-        (milton.home / name).write_text("x")
-    (milton.home / "todos" / f"{other}.json").write_text("x")
+        (morgan.home / name).parent.mkdir(parents=True, exist_ok=True)
+        (morgan.home / name).write_text("x")
+    (morgan.home / "todos" / f"{other}.json").write_text("x")
 
     await agent.forget(session)
 
-    assert [path for path in milton.home.rglob("*") if session in str(path)] == []
-    assert (milton.home / "todos" / f"{other}.json").exists()
+    assert [path for path in morgan.home.rglob("*") if session in str(path)] == []
+    assert (morgan.home / "todos" / f"{other}.json").exists()
 
 
 @pytest.mark.parametrize("resume", ["../x", "..", "."])
 async def test_a_resume_that_is_not_a_session_id_is_refused(
-    settings: cli.Settings, milton: Persona, resume: str
+    settings: cli.Settings, morgan: Persona, resume: str
 ) -> None:
     with pytest.raises(ValueError, match="not a session id"):
-        await _ask(LocalAgent(settings, milton), "hi", resume=resume)
+        await _ask(LocalAgent(settings, morgan), "hi", resume=resume)
 
 
 async def test_a_run_carries_its_askers_variables_in_its_process_and_its_repr_does_not(
-    settings: cli.Settings, milton: Persona
+    settings: cli.Settings, morgan: Persona
 ) -> None:
-    agent = LocalAgent(settings, milton, run_env={"ASKER_TOKEN": "one asker's"})
+    agent = LocalAgent(settings, morgan, run_env={"ASKER_TOKEN": "one asker's"})
     events = [event async for event in agent.ask("hi")]
     assistant = next(event for event in events if event.get("type") == "assistant")
     assert json.loads(assistant["message"]["content"][0]["text"])["env"]["ASKER_TOKEN"] == "one asker's"
@@ -212,9 +212,9 @@ def _kept(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 async def test_a_document_the_agent_writes_is_kept_as_a_version_and_announced_after_its_result(
-    settings: cli.Settings, milton: Persona
+    settings: cli.Settings, morgan: Persona
 ) -> None:
-    agent = LocalAgent(settings, milton)
+    agent = LocalAgent(settings, morgan)
 
     events = await _ask(agent, "__write__ brief.md # One")
     session = _session(events)
@@ -240,8 +240,8 @@ async def test_a_document_the_agent_writes_is_kept_as_a_version_and_announced_af
     assert await agent.artefact(session, "brief.md", 3) is None
 
 
-async def test_a_document_without_a_heading_is_titled_by_its_file(settings: cli.Settings, milton: Persona) -> None:
-    [kept] = _kept(await _ask(LocalAgent(settings, milton), "__write__ minute-one.md just words"))
+async def test_a_document_without_a_heading_is_titled_by_its_file(settings: cli.Settings, morgan: Persona) -> None:
+    [kept] = _kept(await _ask(LocalAgent(settings, morgan), "__write__ minute-one.md just words"))
     assert (kept["title"], kept["pages"]) == ("minute-one", 1)
 
 
@@ -275,8 +275,8 @@ def test_a_title_is_bounded() -> None:
     assert len(describe(b"# " + b"x" * 500, "m", "text/markdown")["title"]) == 200
 
 
-async def test_guidance_follows_the_brief_in_the_system_prompt(settings: cli.Settings, milton: Persona) -> None:
-    plain = await _ask(LocalAgent(settings, milton, guidance="SEE THIS"), "hello")
+async def test_guidance_follows_the_brief_in_the_system_prompt(settings: cli.Settings, morgan: Persona) -> None:
+    plain = await _ask(LocalAgent(settings, morgan, guidance="SEE THIS"), "hello")
     assert "SEE THIS" in str(_reported(plain))
 
 
@@ -289,19 +289,19 @@ async def test_guidance_follows_the_brief_in_the_system_prompt(settings: cli.Set
     ],
 )
 async def test_only_a_document_written_into_the_folder_is_kept(
-    settings: cli.Settings, milton: Persona, question: str
+    settings: cli.Settings, morgan: Persona, question: str
 ) -> None:
-    events = await _ask(LocalAgent(settings, milton), question)
+    events = await _ask(LocalAgent(settings, morgan), question)
     assert _kept(events) == []
 
 
 async def test_a_write_that_lands_outside_the_folder_or_in_its_attachments_is_not_kept(
-    settings: cli.Settings, milton: Persona
+    settings: cli.Settings, morgan: Persona
 ) -> None:
-    agent = LocalAgent(settings, milton)
+    agent = LocalAgent(settings, morgan)
     session = _session(await _ask(agent, "hi", files={"a.md": b"theirs"}))
-    [turn] = list((milton.home / CHATS / session / ATTACHMENTS).iterdir())
-    (milton.home / CHATS / "elsewhere.md").write_text("x")
+    [turn] = list((morgan.home / CHATS / session / ATTACHMENTS).iterdir())
+    (morgan.home / CHATS / "elsewhere.md").write_text("x")
 
     attached = await _ask(agent, f"__write__ {ATTACHMENTS}/{turn.name}/a.md mine", resume=session)
     outside = await _ask(agent, "__write__ ../elsewhere.md y", resume=session)
@@ -310,22 +310,22 @@ async def test_a_write_that_lands_outside_the_folder_or_in_its_attachments_is_no
     assert await agent.artefact(session, "../elsewhere.md", 1) is None
 
 
-async def test_forget_takes_every_version(settings: cli.Settings, milton: Persona) -> None:
-    agent = LocalAgent(settings, milton)
+async def test_forget_takes_every_version(settings: cli.Settings, morgan: Persona) -> None:
+    agent = LocalAgent(settings, morgan)
     session = _session(await _ask(agent, "__write__ brief.md # One"))
 
     await agent.forget(session)
 
-    assert not (milton.home / ARTEFACTS / session).exists()
+    assert not (morgan.home / ARTEFACTS / session).exists()
 
 
 # ── an edited question ───────────────────────────────────────────────────
 
 
 async def test_keep_takes_the_conversation_back_to_its_first_turns_before_asking(
-    settings: cli.Settings, milton: Persona
+    settings: cli.Settings, morgan: Persona
 ) -> None:
-    agent = LocalAgent(settings, milton)
+    agent = LocalAgent(settings, morgan)
     session = _session(await _ask(agent, "one"))
     await _ask(agent, "two", resume=session)
 
@@ -338,16 +338,16 @@ async def test_keep_takes_the_conversation_back_to_its_first_turns_before_asking
 
 
 @pytest.mark.parametrize("keep", [0, -1])
-async def test_a_conversation_is_never_kept_to_nothing(settings: cli.Settings, milton: Persona, keep: int) -> None:
-    agent = LocalAgent(settings, milton)
+async def test_a_conversation_is_never_kept_to_nothing(settings: cli.Settings, morgan: Persona, keep: int) -> None:
+    agent = LocalAgent(settings, morgan)
     session = _session(await _ask(agent, "one"))
     with pytest.raises(ValueError, match="at least one turn"):
         await _ask(agent, "again", resume=session, keep=keep)
 
 
-async def test_keep_needs_a_conversation_to_take_back(settings: cli.Settings, milton: Persona) -> None:
+async def test_keep_needs_a_conversation_to_take_back(settings: cli.Settings, morgan: Persona) -> None:
     with pytest.raises(ValueError, match="at least one turn"):
-        await _ask(LocalAgent(settings, milton), "one", keep=1)
+        await _ask(LocalAgent(settings, morgan), "one", keep=1)
 
 
 # ── what a persona that may look further is told ─────────────────────────
@@ -373,9 +373,9 @@ async def test_a_persona_allowed_to_write_is_told_how_to_use_it(settings: cli.Se
 
 
 async def test_a_persona_that_only_reads_its_folder_is_told_nothing_more(
-    settings: cli.Settings, milton: Persona
+    settings: cli.Settings, morgan: Persona
 ) -> None:
-    command = _reported(await _ask(LocalAgent(settings, milton), "hi"))["argv"]
+    command = _reported(await _ask(LocalAgent(settings, morgan), "hi"))["argv"]
     assert TOOLS_BRIEF.splitlines()[0] not in command[command.index("--append-system-prompt") + 1]
 
 
@@ -383,21 +383,21 @@ async def test_a_persona_that_only_reads_its_folder_is_told_nothing_more(
 
 
 async def test_a_word_files_text_is_written_beside_it_and_named_with_it(
-    settings: cli.Settings, milton: Persona
+    settings: cli.Settings, morgan: Persona
 ) -> None:
     word = documents.render(b"# Leave\n\nTwenty days a year.", "text/markdown", "docx")
 
-    events = await _ask(LocalAgent(settings, milton), "what does this say?", files={"policy.docx": word})
-    [turn] = list((milton.home / CHATS / _session(events) / ATTACHMENTS).iterdir())
+    events = await _ask(LocalAgent(settings, morgan), "what does this say?", files={"policy.docx": word})
+    [turn] = list((morgan.home / CHATS / _session(events) / ATTACHMENTS).iterdir())
 
     assert "Twenty days a year." in (turn / "policy.docx.md").read_text()
     assert f"- {turn / 'policy.docx'} (its text: {turn / 'policy.docx.md'})" in _question_sent(events)
 
 
 async def test_keep_past_the_turns_the_conversation_holds_is_refused_before_anything_is_asked(
-    settings: cli.Settings, milton: Persona
+    settings: cli.Settings, morgan: Persona
 ) -> None:
-    agent = LocalAgent(settings, milton)
+    agent = LocalAgent(settings, morgan)
     session = _session(await _ask(agent, "one"))
     with pytest.raises(ValueError, match="no turn 2"):
         await _ask(agent, "again", resume=session, keep=2)
@@ -406,19 +406,19 @@ async def test_keep_past_the_turns_the_conversation_holds_is_refused_before_anyt
 
 
 async def test_a_document_whose_version_cannot_be_kept_leaves_the_turn_answered(
-    settings: cli.Settings, milton: Persona
+    settings: cli.Settings, morgan: Persona
 ) -> None:
     long = "é" * 100 + ".md"  # past one path segment once quoted
-    events = await _ask(LocalAgent(settings, milton), f"__write__ {long} # Long")
+    events = await _ask(LocalAgent(settings, morgan), f"__write__ {long} # Long")
     assert _kept(events) == []
     assert events[-1]["type"] == "result"
 
 
 async def test_an_attachment_named_for_its_folder_is_filed_as_an_attachment(
-    settings: cli.Settings, milton: Persona
+    settings: cli.Settings, morgan: Persona
 ) -> None:
-    events = await _ask(LocalAgent(settings, milton), "what is this?", files={"..": b"x"})
-    [turn] = list((milton.home / CHATS / _session(events) / ATTACHMENTS).iterdir())
+    events = await _ask(LocalAgent(settings, morgan), "what is this?", files={"..": b"x"})
+    [turn] = list((morgan.home / CHATS / _session(events) / ATTACHMENTS).iterdir())
     assert [path.name for path in turn.iterdir()] == ["attachment"]
 
 

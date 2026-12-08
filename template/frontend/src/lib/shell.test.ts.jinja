@@ -32,7 +32,7 @@ const chat = vi.hoisted(() => ({ handOff: vi.fn() }));
 // only where `lib/agent/chat.ts` exists.
 vi.mock('#lib/agent/chat.js', async (importOriginal) => ({
 	...(await importOriginal<Record<string, unknown>>()),
-	personasOf: () => Promise.resolve([{ id: 'milton', name: 'Milton' }]),
+	personasOf: () => Promise.resolve([{ id: 'morgan', name: 'Morgan' }]),
 	handOff: chat.handOff
 }));
 
@@ -250,10 +250,10 @@ describe('the palette', () => {
 
 		const palette = within(await screen.findByRole('dialog'));
 		await fireEvent.input(palette.getByRole('combobox'), { target: { value: 'what is owed?' } });
-		const row = await palette.findByText('Ask Milton: what is owed?', {}, { timeout: 10_000 });
+		const row = await palette.findByText('Ask Morgan: what is owed?', {}, { timeout: 10_000 });
 		await fireEvent.click(row);
 		await waitFor(() =>
-			expect(chat.handOff).toHaveBeenCalledWith('milton', { ask: 'what is owed?' })
+			expect(chat.handOff).toHaveBeenCalledWith('morgan', { ask: 'what is owed?' })
 		);
 	});
 

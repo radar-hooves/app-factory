@@ -187,9 +187,7 @@ def _seed(source: Path, home: Path) -> None:
     `SOURCE_FILES` reach every spawn fresh: an edit to the persona's own
     `CLAUDE.md`, `settings.json` or `.mcp.json` overwrites the copy in `home`
     on the very next ask, so the contract's "read at every spawn" holds of the
-    home Claude Code actually reads and not only of the source (Milton's
-    `settings.json` on atlas once kept `goku/sonnet` through a release that
-    changed it). Everything else in `home` — the CLI's own state — is never in
+    home Claude Code actually reads and not only of the source. Everything else in `home` — the CLI's own state — is never in
     `SOURCE_FILES` and is left alone.
 
     A fresh home is built in a private staging directory and renamed into
