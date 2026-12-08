@@ -2437,6 +2437,20 @@ def test_a_pin_names_wheel_members(mono, pin, ok):
             plan(repo, head, head)
 
 
+def test_a_pinned_member_ships_when_its_pin_inputs_move(mono, tmp_path):
+    repo, _ = mono
+    wheels = ROOT.replace("CLIENTS", "") + '[tool.change]\npublish = "wheels"\n'
+    base = change(repo, {"pyproject.toml": wheels}, delete=("packages/b/server_config.json",))
+    pinned = change(repo, {"pyproject.toml": wheels + 'pin = ["b"]\n'})
+    sibling = change(repo, {"packages/lib/lib.py": "x = 5\n"})
+    other = change(repo, {"packages/a/a.py": "x = 5\n"})
+    for n, (b, h, shipped) in enumerate([(base, pinned, {"b"}), (pinned, sibling, {"b"}), (sibling, other, {"a"})]):
+        (tmp_path / str(n)).mkdir()
+        out = run_plan_sh(repo, h, [(b, "success")], tmp_path / str(n))
+        names = {s["name"] for s in json.loads(out["ships"])} | {s["name"] for s in json.loads(out["lib_ships"])}
+        assert names == shipped | ({"lib"} if h == sibling else set())
+
+
 GH_STUB = """#!/bin/sh
 # gh api --paginate <path> --jq <expr>: serves the jobs of the attempt asked for, `all` or `latest`.
 case "$*" in *filter=latest*) f=latest;; *) f=all;; esac

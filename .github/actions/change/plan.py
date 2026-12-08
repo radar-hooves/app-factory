@@ -1160,6 +1160,12 @@ def plan(
         return cap(hits)
 
     @functools.cache
+    def pinned(sha: str) -> frozenset[str]:
+        """The members the root's [tool.change] pin names at sha."""
+        root = parse(manifests(repo, sha).get("pyproject.toml", b""))
+        return frozenset(dig(root, "tool", "change").get("pin", []) if isinstance(root, dict) else [])
+
+    @functools.cache
     def evaluate(
         m: Member, base: str | None
     ) -> tuple[bool, bool, tuple[str, ...], tuple[str, ...]]:
@@ -1243,6 +1249,11 @@ def plan(
             # The dev toolchain is tested with every member but deployed with none.
             if not m.group and toolchain_moved(m.lock, base):
                 tests.append("lock: dev group moved")
+        # wheel.sh stamps a pinned member from its pinned siblings and the pin list too.
+        if m.name in pinned(head):
+            ship = ship or m.name not in pinned(base) or any(
+                norm(o.name) in m.deps for o in changed_in(base)
+            )
         test = bool(mine or why or tests)
         # What the lock says is what runs: a carried pin ships the member, tests it not.
         ship = (ship or bool(why) or carried) and not newer(base)
