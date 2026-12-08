@@ -5,7 +5,7 @@
 # A member the root pyproject names in `[tool.change] pin = [...]` is published pinned, as an MCP
 # server is (mcp.sh): its Requires-Dist is its lock closure with `==`, all extras, each workspace
 # sibling at the version this script publishes for it, and its own version also moves with
-# uv.lock and those siblings. A sibling must be unpinned: its wheel keeps its ranges.
+# uv.lock, the root pyproject (the pin list) and those siblings. A sibling must be unpinned: its wheel keeps its ranges.
 # Usage: wheel.sh <member-dir> [name sha]   (the deploy signature; name and sha are unused.
 # Needs the member's history: not a shallow clone.)
 . "$(dirname "$0")/lib.sh"
@@ -33,7 +33,7 @@ if pinned "$name"; then
     sibs+=("${sib#"$root"/}")
     echo "$sn==$(stamp "${sib#"$root"/}")" >>"$out/pins"
   done < <(sed -n 's/^-e \([^ ;]*\).*/\1/p' <<<"$closure")
-  version=$(stamp "${dir#"$root"/}" uv.lock "${sibs[@]}")
+  version=$(stamp "${dir#"$root"/}" uv.lock pyproject.toml "${sibs[@]}")
 else
   version=$(stamp "${dir#"$root"/}")
 fi
