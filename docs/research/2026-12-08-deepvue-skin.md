@@ -52,7 +52,45 @@ The "current" pages are hand-built reconstructions, checked by eye against scree
 - In dark, group rows use the lighter row-hover fill, so they stand apart from their children less than they do today.
 - The 12px muted labels are smaller than today's 13 to 14px.
 
-Each is a layout call for that page, not a fault of the skin.
+Those four are layout calls for that page, not faults of the skin. Drawing the skin in Penpot (below) found these, which are faults of the sheet or the plan:
+- **Status tiles fail contrast.** A status word on its own 16% tile measures 3.5 to 3.8:1 in light for every hue, and 3.8 (info) and 4.4 (loss) in dark, against 4.5. In light, the gain (4.4) and warning (4.2) words fail on a white panel too.
+- **eight's gold fails as a light link.** #b8890f on white is 3.2:1, and the sheet uses the accent for links.
+- **Light's active state nearly vanishes.** Raised #f3f5fa on ground #eef1f6 is 1.04:1. The active rail row and the selected segment both sit on the ground.
+- **The sheet contradicts itself on the segmented control.** The shell section gives the active segment the raised fill. The accent section gives it the accent at 14%. Both are drawn.
+- **The template's pages need components the plan does not cover.** These are a switch, a select, a role badge that is not a status, the rail's group heading, a ghost button (Leave, Hide past questions), dialogs and menus, and every part of chat: the composer, the bubbles, the answer actions and the conversation list. The Penpot pages show each as a dashed gap box.
+- **The 216px pane is too narrow.** The kit's side pane is the rail's width. At 216px, chat's "Past questions" strip cannot hold its title, a labelled "New question" button and the hide button.
+- **The lead panel has no answer-sized status.** The template home's one fact, "Connected", sits at 13px under a 20px app name, so the five-second test read the name first.
+- **The template's default accent is no preset.** Its `app.css` sets oklch(0.55 0.12 145) and oklch(0.65 0.12 145) directly, which is not the catalogue's eucalyptus. So the plan's `palette` answer has no default to name.
+
+## In Penpot
+
+The skin is drawn in the file "Deepvue skin", in Penpot's Household apps team, project `app-factory`. Nothing is chosen yet, so every page is a direction. The published "Household apps kit" is untouched, and the file is not connected to it, because the kit holds the values this file proposes to replace.
+
+| Page | What it holds |
+| --- | --- |
+| Directions explored · Foundations | The proposed tokens imported as Penpot tokens, with themes for Dark and Light and for the accents Godswood green, Eight gold and Template default. Sheets for the neutral ladder, status and accents with measured contrast, type, and space and radii, in both modes |
+| Directions explored · Components | The kit as the plan proposes it, as 16 component sets in dark and light: Panel (lead and strip, with a status in the right slot), KeyFigures, the table rows, the rail, the top bar parts, Button, Status (word and tile), Input |
+| Directions explored · New app | What a fresh stamp shows, composed only from those components with the template's own words: Home at 390 dark and 1440 dark and light, chat with the template's test persona, Settings › Application and Settings › Members. A part the plan has no component for is a dashed gap box |
+| Directions explored · godswood and eight | The four pages above as editable boards: today beside the proposed skin, and the proposed skin in light |
+
+The five-second test (GPT, `gpt/sol`, 09/12/2026) on the New app pages:
+
+| Page | What it said |
+| --- | --- |
+| Home | "Factory Selftest is connected, and this screen says it's a test version that was never deployed." It read the name first and "Connected" second |
+| Chat | "This is where I can ask Outrider a question, and I have no past questions yet." |
+| Settings › Application | "This is where I can change application settings, including how many items appear per page and how long agent conversations are kept." |
+| Settings › Members | "I'm on the Members settings page, and Sam Rivers is the only member and the owner." |
+
+The sheet left these values open. Each was drawn from the nearest value it does give, and each is a question for the sheet:
+- **Inputs:** the fill (drawn as the panel colour), the height (28), the inner padding (8) and the help text's step (label).
+- **Top bar:** the icon button's fill (none) and the search field's width (160). The ⌘K chip (drawn as a badge on the raised fill).
+- **Avatar fill:** drawn as the raised fill. Today the kit fills it with the accent, which the sheet's list of accent uses leaves out.
+- **Rail:** the brand title's style (13/600).
+- **Panels:** the strip's meta text step (data, muted).
+- **Sizes:** the badge and tile size (20 high, 6 side padding), the button's side padding (12) and the layout of KeyFigures (16 apart).
+- **Phone shell:** the whole shell below 768px. The drawing follows the kit's current drawer.
+- **Template default accent:** its on-accent text colour, taken from the template's `app.css`.
 
 ## Theirs, ours, the change
 
