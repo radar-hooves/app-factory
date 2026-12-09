@@ -853,7 +853,9 @@
 			     context (a workspace switch), the page's controls, then, from the far
 			     right, the search, the report, the alerts, the day/night toggle and the
 			     account. `min-w-0` lets the trail shrink
-			     under crowding rather than floor at its own content and push the
+			     under crowding (and on a phone, below a readable 7rem, goes unseen
+			     rather than show a clipped fragment of the page's name; the heading above
+			     still names it) rather than floor at its own content and push the
 			     trailing controls past the bar's edge (design-system#111). The trail
 			     stays inline from sm; the page's controls take a second row of the bar
 			     below xl, and on a phone the trail takes the first row's free room. -->
@@ -868,7 +870,7 @@
 					{#if trail.length > 0}
 						<Breadcrumbs
 							items={trail}
-							class="min-w-0 max-sm:flex-1 max-sm:basis-0"
+							class="min-w-0 max-sm:@container max-sm:flex-1 max-sm:basis-0 max-sm:[&>ol]:@max-[7rem]:invisible"
 							data-testid="ds-shell-title"
 						/>
 					{/if}

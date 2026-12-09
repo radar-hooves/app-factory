@@ -2,6 +2,18 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.4] - 2026-12-09
+
+Need: at phone width (411px) the top bar left a clipped fragment of the current page's name between the brand mark and the controls, and the layout gate's judge marked every route `fix` for it (consumer: portcullis, radar-hooves/portcullis#373, via master-project).
+
+### Fixed
+
+- **`AppShell`'s bar shows the trail on a phone only while it has 7rem.** A context control (a store switcher) or the page's controls beside it left the trail a few pixels, so the bar drew "Ov". Below 7rem the trail is hidden; the page's `h1` in the bar still names the page. From `sm` up nothing changes.
+
+### Consumer must change
+
+Nothing: take `^2026.12.4`. An app with a layout-gate record carrying the "clipped fragment" finding re-runs its gate to clear it.
+
 ## [2026.12.3] - 2026-12-03
 
 Need: the Ledger's columns could not be resized, and the operator wants to drag widths as he does in PocketSmith, kept across reloads (consumer: godswood, Spending > Transactions).
