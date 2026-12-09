@@ -4300,7 +4300,7 @@ for (const density of ['comfortable', 'compact']) {
 			return {
 				rem: parseFloat(getComputedStyle(document.documentElement).fontSize),
 				lead: edge !== undefined && {
-					head: lead(headCells[0]),
+					head: lead(headCells[0]?.classList.contains('relative') ? headCells[0].firstElementChild : headCells[0]), // a resizable head wraps its cell
 					row: first ? lead(cellsOf(first)[0]) : null,
 					group: lead(groups[0]?.children[1])
 				},
@@ -5181,6 +5181,37 @@ for (const [height, long] of [
 	});
 	check(`chrome at 1280x${height}: scrolled to its end, the last control is clear and nothing floats over the page`, !floating.covered && floating.fixed.length === 0, JSON.stringify(floating));
 	check(`chrome at 1280x${height}: no page error`, errors.length === 0, JSON.stringify(errors));
+	await context.close();
+}
+
+// At phone width a context control beside the trail leaves it a few pixels: the
+// bar shows a clipped fragment of the page's name (portcullis#373, 09/12/2026).
+// The trail is a readable run or hidden (the page's heading is in the bar for
+// assistive tech either way); wide windows show it whole.
+for (const width of [411, 1728, 2550]) {
+	const { context, page, errors } = await open('surface=chrome', { width, height: 800 });
+	await page.addStyleTag({ content: SETTLE });
+	await page.waitForSelector('[data-testid="ds-shell-title"]');
+	// A store switcher as wide as portcullis's leaves the phone's trail a sliver.
+	await page.evaluate(() => {
+		const control = document.querySelector('[data-testid="chrome-context"]');
+		control.style.cssText = 'width: 300px; flex: none';
+		control.parentElement.style.flex = 'none';
+	});
+	const trail = await page.evaluate(() => {
+		const nav = document.querySelector('[data-testid="ds-shell-title"]');
+		const ol = nav.querySelector('ol');
+		const last = nav.querySelector('li:last-child span');
+		return {
+			navWidth: Math.round(nav.getBoundingClientRect().width),
+			shown: getComputedStyle(ol).visibility === 'visible',
+			clipped: last.scrollWidth > last.clientWidth + 1,
+			lastWidth: Math.round(last.getBoundingClientRect().width)
+		};
+	});
+	const ok = width > 500 ? trail.shown && !trail.clipped : !trail.shown || !trail.clipped;
+	check(`chrome at ${width}px: the trail is whole, a readable run, or hidden, never a fragment`, ok, JSON.stringify(trail));
+	check(`chrome at ${width}px: no page error`, errors.length === 0, JSON.stringify(errors));
 	await context.close();
 }
 
