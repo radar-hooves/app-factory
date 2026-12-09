@@ -4300,7 +4300,7 @@ for (const density of ['comfortable', 'compact']) {
 			return {
 				rem: parseFloat(getComputedStyle(document.documentElement).fontSize),
 				lead: edge !== undefined && {
-					head: lead(headCells[0]),
+					head: lead(headCells[0]?.classList.contains('relative') ? headCells[0].firstElementChild : headCells[0]), // a resizable head wraps its cell
 					row: first ? lead(cellsOf(first)[0]) : null,
 					group: lead(groups[0]?.children[1])
 				},
