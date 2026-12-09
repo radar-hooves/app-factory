@@ -55,6 +55,13 @@ repos:
         files: '^HANDOFF\.html$'
         pass_filenames: true
 
+      - id: check-docs
+        name: 'governance - docs/ keeps one shape'
+        entry: household-precommit-docs
+        language: system
+        files: '(^docs/|\.md$)'
+        pass_filenames: false
+
       - id: check-handoff-closed-trailer
         name: 'governance - Handoff removals name their ids'
         entry: household-precommit-handoff-tracking --commit-msg
