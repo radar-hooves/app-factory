@@ -16,7 +16,8 @@ dependencies = [
     "fastmcp>=4.1.2",
     "pydantic>=2.13.4",
     "pydantic-settings>=2.14.2",
-    "sqlalchemy>=2.0.50",
+    # OpenTelemetry instruments the asyncio entry point too, which requires greenlet on SQLAlchemy 2.1.
+    "sqlalchemy[asyncio]>=2.0.50",
     "alembic>=1.18.4",
     "psycopg[binary]>=3.3.4",
     # httpx: the MCP bearer gate's userinfo client (mcp/http_auth.py), and the
@@ -39,7 +40,7 @@ dependencies = [
     # gunicorn: production process manager (entrypoint.sh, gunicorn.conf.py).
     "gunicorn>=26.0.0",
     # api-common: logging.py's one telemetry call; the extra adds the OTLP exporter and instrumentation.
-    "api-common[telemetry]>=2026.9.319",
+    "api-common[telemetry]>=2026.12.9215542",
     # redactyl-core is api-common's redaction floor and transitive-only here, but
     # under an explicit index a [tool.uv.sources] pin reaches only a DECLARED
     # dependency — undeclared it resolves against PyPI and is not found.
