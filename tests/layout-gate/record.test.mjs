@@ -304,7 +304,7 @@ test('a factory update lands on a fix judgement, and is refused when a ship rout
 	assert.equal(r.status, 1);
 	assert.match(r.stderr, /\/settings judges fix after this factory update and judged ship before it/);
 	// The same tree as an app's own change (the _commit unmoved): a standing fix (/, fix in the
-	// base's record on the same prompt and judge) holds nothing; a fall from ship, or a fix
+	// base's record by the same judge, on any prompt) holds nothing; a fall from ship, or a fix
 	// the base never judged on this judge, holds it.
 	answers('v1');
 	assert.equal(judge({ '/settings': 'ship' }).status, 0);
@@ -317,6 +317,9 @@ test('a factory update lands on a fix judgement, and is refused when a ship rout
 	r = check();
 	assert.equal(r.status, 1);
 	assert.match(r.stderr, /judges? fix on this tree/);
+	// A standing fix re-judged on a new rubric is still the backlog's.
+	assert.equal(judge({ '/settings': 'ship', '/': 'fix' }, 'p2').status, 0);
+	assert.equal(check().status, 0);
 	assert.equal(judge({ '/settings': 'ship', '/': 'fix' }).status, 0);
 	answers('v2');
 	assert.equal(check().status, 0);

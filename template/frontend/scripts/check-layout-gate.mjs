@@ -5,8 +5,8 @@
 // file no route renders leaves another route's judgement valid; one it renders voids it.
 //   An app's own change: every route it redraws, and every judged route whose files it
 //     changed, is judged on this tree and ships; a route it did not redraw itself may
-//     instead stay at a fix the base's record judged on the same prompt by the same judge
-//     (a standing fix, as below); a changed file no judged route renders asks for the
+//     instead stay at a fix the base's record judged by the same judge, on any prompt
+//     (a standing fix); a changed file no judged route renders asks for the
 //     routes that show it.
 //   A factory update (.copier-answers.yml's _commit moved): SHELL_ROUTES and any factory
 //     page it changed are judged on this tree, and no route the base's record judged ship
@@ -116,17 +116,16 @@ export function refusal(now, was, record, { update = false, before = null } = {}
 			if (now.verdict === 'ship') return false;
 			// A page this change redrew itself ships, whatever it judged before.
 			if (want.includes(p)) return true;
-			// A route already at fix on the same prompt and judge is the backlog's, not this change's.
+			// A route already at fix by the same judge is the backlog's, not this change's, whatever
+			// prompt judged it: a new rubric never turns the backlog into this change's blockers.
 			return !(
 				was?.verdict === 'fix' &&
-				!!was.prompt &&
-				was.prompt === now.prompt &&
 				!!was.judge &&
 				was.judge === now.judge
 			);
 		});
 		if (fix.length)
-			return `${list(fix)} fix on this tree, and an app's own redraw lands only when every route it shows on ships or already judged fix before it, on the same prompt and judge; the record names each sample's call.`;
+			return `${list(fix)} fix on this tree, and an app's own redraw lands only when every route it shows on ships or already judged fix before it, by the same judge; the record names each sample's call.`;
 		return null;
 	}
 	const fix = judged.filter((p) => record.routes[p].verdict !== 'ship');
