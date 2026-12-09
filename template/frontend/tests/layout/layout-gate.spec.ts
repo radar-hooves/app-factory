@@ -334,9 +334,10 @@ async function measure(page: Page, status: number): Promise<Metrics> {
 		return {
 			pageType,
 			shell: document.querySelector('.ds-shell') !== null,
+			// The trail's rendered text: innerText is empty for a hidden trail.
 			barTitle:
 				(
-					document.querySelector('[data-testid="ds-shell-location"]') as HTMLElement | null
+					document.querySelector('[data-testid="ds-shell-title"]') as HTMLElement | null
 				)?.innerText.trim() ?? '',
 			// The title may not end in an ellipsis: a cut name is a name nobody can read.
 			barTitleCut: (() => {

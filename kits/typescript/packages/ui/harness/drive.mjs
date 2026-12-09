@@ -5184,15 +5184,16 @@ for (const [height, long] of [
 	await context.close();
 }
 
-// At phone width a context control beside the trail leaves it a few pixels: the
-// bar shows a clipped fragment of the page's name (portcullis#373, 09/12/2026).
-// The trail is a readable run or hidden (the page's heading is in the bar for
-// assistive tech either way); wide windows show it whole.
-for (const width of [411, 1728, 2550]) {
+// At phone width a context control beside the trail once left it a few pixels
+// (portcullis#373, 09/12/2026), then hid it, and a sighted reader saw no page
+// name. Below sm the trail is the bar's own last row, readable and unclipped;
+// wide windows show it whole.
+for (const width of [360, 390, 411, 1728, 2550]) {
+	const phone = width < 500;
 	const { context, page, errors } = await open('surface=chrome', { width, height: 800 });
 	await page.addStyleTag({ content: SETTLE });
 	await page.waitForSelector('[data-testid="ds-shell-title"]');
-	// A store switcher as wide as portcullis's leaves the phone's trail a sliver.
+	// A store switcher as wide as portcullis's would squeeze a trail beside it.
 	await page.evaluate(() => {
 		const control = document.querySelector('[data-testid="chrome-context"]');
 		control.style.cssText = 'width: 300px; flex: none';
@@ -5202,15 +5203,22 @@ for (const width of [411, 1728, 2550]) {
 		const nav = document.querySelector('[data-testid="ds-shell-title"]');
 		const ol = nav.querySelector('ol');
 		const last = nav.querySelector('li:last-child span');
+		const menu = document.querySelector('[data-testid="ds-shell-menu"]');
 		return {
 			navWidth: Math.round(nav.getBoundingClientRect().width),
+			navTop: Math.round(nav.getBoundingClientRect().top),
+			menuBottom: menu ? Math.round(menu.getBoundingClientRect().bottom) : null,
 			shown: getComputedStyle(ol).visibility === 'visible',
 			clipped: last.scrollWidth > last.clientWidth + 1,
 			lastWidth: Math.round(last.getBoundingClientRect().width)
 		};
 	});
-	const ok = width > 500 ? trail.shown && !trail.clipped : !trail.shown || !trail.clipped;
-	check(`chrome at ${width}px: the trail is whole, a readable run, or hidden, never a fragment`, ok, JSON.stringify(trail));
+	if (phone) {
+		check(`chrome at ${width}px: the trail is visible, at least 112px wide and unclipped`, trail.shown && trail.navWidth >= 112 && !trail.clipped, JSON.stringify(trail));
+		check(`chrome at ${width}px: the trail sits on a row below the menu button`, trail.menuBottom !== null && trail.navTop >= trail.menuBottom, JSON.stringify(trail));
+	} else {
+		check(`chrome at ${width}px: the trail is whole and unclipped`, trail.shown && !trail.clipped, JSON.stringify(trail));
+	}
 	check(`chrome at ${width}px: no page error`, errors.length === 0, JSON.stringify(errors));
 	await context.close();
 }

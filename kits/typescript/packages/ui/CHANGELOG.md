@@ -2,6 +2,18 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.5] - 2026-12-09
+
+Need: on a phone a sighted reader saw no page name on a bar with a context control, because 2026.12.4 hid the trail (consumer: portcullis, via master-project).
+
+### Fixed
+
+- **`AppShell`'s phone bar always shows the trail.** Below `sm` the trail takes a row of its own under the bar's first row (menu, brand, right-hand cluster), at least 7rem wide, with the context control beside it or wrapped below when too wide. It is never hidden or clipped to a fragment. From `sm` up nothing changes.
+
+### Consumer must change
+
+Nothing: take `^2026.12.5`. A phone bar with a trail is one row taller.
+
 ## [2026.12.4] - 2026-12-09
 
 Need: at phone width (411px) the top bar left a clipped fragment of the current page's name between the brand mark and the controls, and the layout gate's judge marked every route `fix` for it (consumer: portcullis, radar-hooves/portcullis#373, via master-project).
