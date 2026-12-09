@@ -118,11 +118,7 @@ export function refusal(now, was, record, { update = false, before = null } = {}
 			if (want.includes(p)) return true;
 			// A route already at fix by the same judge is the backlog's, not this change's, whatever
 			// prompt judged it: a new rubric never turns the backlog into this change's blockers.
-			return !(
-				was?.verdict === 'fix' &&
-				!!was.judge &&
-				was.judge === now.judge
-			);
+			return !(was?.verdict === 'fix' && !!was.judge && was.judge === now.judge);
 		});
 		if (fix.length)
 			return `${list(fix)} fix on this tree, and an app's own redraw lands only when every route it shows on ships or already judged fix before it, by the same judge; the record names each sample's call.`;
