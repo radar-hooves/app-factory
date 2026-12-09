@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: database queries in stamped apps appear under their request traces in Tempo (consumer: master-project, radar-hooves/master-project#522). The shared engine uses the SQLAlchemy factory wrapped by api-common 2026.12.9215542 at startup. The SQLAlchemy asyncio extra supplies greenlet for OpenTelemetry's instrumentation on SQLAlchemy 2.1. Nextcloud 2026.7.26.111 is the first release that imports against this api-common floor. Consumer must change: take the factory release with `copier update`, refresh the backend lockfile and regenerate `.template-parity.json`.
+
 Need: on a phone a sighted reader saw no page name on a bar with a context control, and the layout gate passed it because it read the bar's whole location block, whose context control and page controls supplied text (consumer: portcullis, via master-project). The gate's `barTitle` is now the rendered text of the trail itself (`ds-shell-title`), so a hidden trail reads empty. `@poodle64/ui` 2026.12.5 puts the phone's trail on a row of its own, never hidden. Consumer must change: take the new tag and `^2026.12.5`; regenerate `.template-parity.json` (the gate spec).
 
 Need: factory-owned code does not name a consumer’s assistant (consumer: master-project for library). Persona fixtures use a neutral name, and chat citations point to the current rule. Consumer must change: take the next factory update and regenerate `.template-parity.json`.
