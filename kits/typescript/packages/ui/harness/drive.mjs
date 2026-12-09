@@ -5708,7 +5708,7 @@ for (const surface of ['page-kit', 'document-reader']) {
 		return { context, page, errors };
 	};
 
-	// One bar: a menu, the mark, a truncating title and four icon buttons hold one row at 411px.
+	// One bar: a menu, the mark and four icon buttons hold one row at 411px and 360px; the page's name takes the row below.
 	for (const width of [411, 360]) {
 		const { context, page, errors } = await openPhone('surface=records&list=categories', width);
 		await page.waitForSelector('.ds-shell-bar');
@@ -5717,16 +5717,30 @@ for (const surface of ['page-kit', 'document-reader']) {
 			const group = bar.querySelector('.ml-auto');
 			for (let i = 0; i < 2; i += 1) group.appendChild(group.firstElementChild.cloneNode(true));
 			const buttons = [...bar.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().width > 0);
+			const title = document.querySelector('[data-testid="ds-shell-title"]');
+			const titleRect = title.getBoundingClientRect();
 			return {
 				buttons: buttons.length,
 				rows: new Set(buttons.map((b) => Math.round(b.getBoundingClientRect().top))).size,
 				height: Math.round(bar.getBoundingClientRect().height),
-				overflow: document.documentElement.scrollWidth - innerWidth
+				overflow: document.documentElement.scrollWidth - innerWidth,
+				buttonsBottom: Math.round(Math.max(...buttons.map((b) => b.getBoundingClientRect().bottom))),
+				title: {
+					top: Math.round(titleRect.top),
+					width: Math.round(titleRect.width),
+					shown: getComputedStyle(title.querySelector('ol')).visibility === 'visible'
+				}
 			};
 		});
 		check(
-			`AppShell bar at ${width}px: the menu and four icon buttons stay on one row`,
-			bar.buttons === 5 && bar.rows === 1 && bar.height < 72 && bar.overflow <= 0,
+			`AppShell bar at ${width}px: the menu and four icon buttons stay on one row, the page's name visible on the row below`,
+			bar.buttons === 5 &&
+				bar.rows === 1 &&
+				bar.overflow <= 0 &&
+				bar.height < 100 &&
+				bar.title.shown &&
+				bar.title.width >= 112 &&
+				bar.title.top >= bar.buttonsBottom,
 			JSON.stringify(bar)
 		);
 		check(`AppShell bar at ${width}px: no page error`, errors.length === 0, JSON.stringify(errors));

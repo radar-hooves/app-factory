@@ -64,11 +64,16 @@ describe('AppShell — location row', () => {
 		expect(screen.queryByTestId('ds-shell-location')).not.toBeInTheDocument();
 	});
 
-	it('takes the first row’s free room on a phone, truncated', () => {
+	it('is the bar’s own last row on a phone, the trail 7rem at least', () => {
 		render(Harness, { currentPath: '/securities/trading' });
 		const row = screen.getByTestId('ds-shell-location');
-		expect(row).toHaveClass('max-sm:contents');
-		expect(screen.getByTestId('ds-shell-title')).toHaveClass('min-w-0', 'max-sm:flex-1', 'max-sm:basis-0');
+		expect(row).toHaveClass('max-sm:order-last', 'max-sm:basis-full', 'max-sm:flex-wrap');
+		expect(screen.getByTestId('ds-shell-title')).toHaveClass(
+			'min-w-0',
+			'max-sm:min-w-[7rem]',
+			'max-sm:flex-1',
+			'max-sm:basis-0'
+		);
 	});
 
 	it('names a section landing page by the section alone', () => {

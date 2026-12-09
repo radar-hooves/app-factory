@@ -12,7 +12,7 @@ Need: on a phone a sighted reader saw no page name on a bar with a context contr
 
 ### Consumer must change
 
-Nothing: take `^2026.12.5`. A phone bar with a trail is one row taller.
+Nothing: take `^2026.12.5`. A phone bar with a trail is one row taller: with the menu, the mark and four icon buttons, 89px where it was 61px (the buttons still hold one row; at 360px they leave the trail about 24px, too little for a name).
 
 ## [2026.12.4] - 2026-12-09
 
