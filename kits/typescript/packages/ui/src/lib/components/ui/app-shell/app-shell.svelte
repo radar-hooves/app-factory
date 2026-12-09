@@ -852,17 +852,16 @@
 			<!-- The bar, left to right: where you are (the breadcrumbs), the app's own
 			     context (a workspace switch), the page's controls, then, from the far
 			     right, the search, the report, the alerts, the day/night toggle and the
-			     account. `min-w-0` lets the trail shrink
-			     under crowding (and on a phone, below a readable 7rem, goes unseen
-			     rather than show a clipped fragment of the page's name; the heading above
-			     still names it) rather than floor at its own content and push the
-			     trailing controls past the bar's edge (design-system#111). The trail
-			     stays inline from sm; the page's controls take a second row of the bar
-			     below xl, and on a phone the trail takes the first row's free room. -->
+			     account. `min-w-0` lets the trail shrink under crowding rather than
+			     floor at its own content and push the trailing controls past the bar's
+			     edge (design-system#111). The trail stays inline from sm; the page's
+			     controls take a second row of the bar below xl. On a phone the trail
+			     is the bar's last row, 7rem at least, with the context beside it or
+			     wrapped below; the page's controls take a line of their own. -->
 			{#if trail.length > 0 || context || controls.content}
 				<div
 					class={cn(
-						'flex min-w-0 items-center gap-2 max-sm:contents sm:gap-3',
+						'flex min-w-0 items-center gap-2 max-sm:order-last max-sm:basis-full max-sm:flex-wrap sm:gap-3',
 						controls.content && 'sm:order-last sm:basis-full xl:order-none xl:basis-auto'
 					)}
 					data-testid="ds-shell-location"
@@ -870,7 +869,7 @@
 					{#if trail.length > 0}
 						<Breadcrumbs
 							items={trail}
-							class="min-w-0 max-sm:@container max-sm:flex-1 max-sm:basis-0 max-sm:[&>ol]:@max-[7rem]:invisible"
+							class="min-w-0 max-sm:@container max-sm:min-w-[7rem] max-sm:flex-1 max-sm:basis-0"
 							data-testid="ds-shell-title"
 						/>
 					{/if}
