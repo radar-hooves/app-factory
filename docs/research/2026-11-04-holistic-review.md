@@ -289,7 +289,7 @@ Status: **C** confirmed (a corrected detail noted), **R** refuted, **U** uncheck
 | 5 | M-2: prefix exemption, any gate counts, `/api` only, `OPEN_ROUTES` app-owned | C | `test_route_walk.py.jinja:42,67-75`; `entitlements.py.jinja:158` marks `require_app_module` as a gate |
 | 6 | M-2: "the cause of this week's reviews finding open console routes" | R | core-memory not stamped; casefile `OPEN_ROUTES` (`app_hooks.py:80-96`, 20ef850); library excepts the walk (`.canonical-exceptions`, library#162) |
 | 7 | M-3: one rate-limit bucket behind nginx | C | `security.py.jinja:42` `""`; `rate_limit.py.jinja:59-73`; `:53` `100/minute`; only `PORTCULLIS_TRUSTED_PROXY_NETWORKS` set (yggdrasil `compound/compose.yaml:126`) |
-| 8 | L-1: no security profile | C | `git ls-files` has no `docs/security` |
+| 8 | L-1: no security profile | C | `git ls-files` has no security folder |
 | 9 | L-2: `mcp-service` is `claude-code`/agent | C | `config/actors.yaml.jinja:32-35` |
 | 10 | L-2: "#78 (actors keyed on `sub` instead of a username claim)" | R | Default `preferred_username` (`config/sections/mcp.py.jinja:57`); casefile `mcp_actor`; `sub` only as fallback (`http_auth.py:294`) |
 | 11 | L-3: 60 s userinfo cache | C | `http_auth.py:56` |

@@ -21,7 +21,7 @@ A pass over the kit for this work found three more: a tinted track with a raised
 
 ## Directions
 
-All three were drawn in HTML on the kit's own tokens and faces, using the same content: eight's road page, dark, 1440px. Penpot was not reachable from the lane (repo MCP allow-list). The references are eight's `docs/branding/references/status-and-rounds/`.
+All three were drawn in HTML on the kit's own tokens and faces, using the same content: eight's road page, dark, 1440px. Penpot was not reachable from the lane (repo MCP allow-list). The references are the status-and-rounds references in eight's branding docs.
 
 | | From | What it does | Verdict |
 | --- | --- | --- | --- |

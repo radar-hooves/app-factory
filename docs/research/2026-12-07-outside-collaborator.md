@@ -32,7 +32,7 @@ A clean environment on atlas: `env -i` with `HOME` a fresh directory, `PATH` a d
 | same commit, the factory's new `.pre-commit-config.yaml` copied in | passes; the household hooks pass without running |
 | `pnpm tauri dev` | not run: a headless box has no display |
 
-The `specified` hash is the one the 24/11 walk (master `docs/research/2026-11-23-collaborator-first-hour.md`) found stale, so bragi's `nix build` was broken for two weeks before Renovate's weekly major upgrade (`7e9a2cd`) moved the lock again.
+The `specified` hash is the one the 24/11 walk (master's collaborator-first-hour research record of 23/11/2026) found stale, so bragi's `nix build` was broken for two weeks before Renovate's weekly major upgrade (`7e9a2cd`) moved the lock again.
 
 ## What CI did with his pull requests
 

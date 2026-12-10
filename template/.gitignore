@@ -102,9 +102,9 @@ compose.override.yaml
 # ============================================================================
 # TikZ / LaTeX Diagrams
 # ============================================================================
-docs/diagrams/*.aux
-docs/diagrams/*.log
-docs/diagrams/*.pdf
+docs/design/*.aux
+docs/design/*.log
+docs/design/*.pdf
 
 # ============================================================================
 # Nix
