@@ -42,6 +42,11 @@ def free_port() -> int:
         return int(probe.getsockname()[1])
 
 
+# The server is a test double: it never files a real GitHub issue, whatever the host can vend
+# (an empty repo leaves every report `received`; `api/feedback/service.py`). A caller's `env` wins.
+NO_FILING = {"{{ project_name | upper | replace('-', '_') }}_GITHUB_REPO": ""}
+
+
 def _spawn(port: int, env: dict[str, str] | None) -> subprocess.Popen[bytes]:
     return subprocess.Popen(
         [
@@ -55,7 +60,7 @@ def _spawn(port: int, env: dict[str, str] | None) -> subprocess.Popen[bytes]:
             "warning",
         ],
         cwd=BACKEND,
-        env={**os.environ, **(env or {})},
+        env={**os.environ, **NO_FILING, **(env or {})},
     )
 
 

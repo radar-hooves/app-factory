@@ -85,3 +85,13 @@ async def test_a_written_row_is_visible_to_a_second_session_immediately_after_th
                 "session could not see it -- get_session's commit ran after the "
                 "response was sent"
             )
+
+
+async def test_the_live_server_never_files_a_github_issue_even_where_a_token_is_vendable() -> None:
+    """A host that can vend `github-feedback` (or pre-vends it) must not turn a test run into issues."""
+    prefix = "{{ project_name | upper | replace('-', '_') }}_"
+    async with (
+        live_server.run_server(env={f"{prefix}GITHUB_TOKEN": "not-a-real-token"}) as (base_url, _pid),
+        httpx.AsyncClient(base_url=base_url, timeout=5) as client,
+    ):
+        assert (await client.get(f"{API}/system/health")).json()["feedback"].startswith("disabled")
