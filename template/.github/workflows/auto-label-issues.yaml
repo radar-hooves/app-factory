@@ -1,10 +1,7 @@
 # Auto-Label Issues
 #
-# Thin caller of the master-project reusable
-# (rules-library/core/ci-workflow-standard.md). A PUBLIC repo must omit
-# this caller entirely — GitHub cannot resolve the private reusable from a
-# public repo — and record the omission as a registry deviation; delete this
-# file in that case.
+# Thin caller of the factory's reusable workflow, public so a repo of either
+# household account can call it. Copy verbatim into .github/workflows/.
 #
 # Prerequisites in the calling repo:
 #   - Delete default labels: "good first issue", "help wanted"
@@ -22,5 +19,5 @@ jobs:
       issues: write
       models: read
       contents: read
-    uses: radar-hooves/master-project/.github/workflows/auto-label-issues.yaml@main
+    uses: radar-hooves/app-factory/.github/workflows/auto-label-issues.yaml@main
     secrets: inherit

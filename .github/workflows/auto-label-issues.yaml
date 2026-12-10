@@ -1,0 +1,133 @@
+# Reusable Auto-Label Issues Workflow
+#
+# Called by any household repo, whichever account owns it, to classify a new
+# issue with a type and a priority label through the household LLM gateway.
+# Falls back to (enhancement, medium) on any failure, so labelling never blocks.
+#
+# Labels applied: bug | enhancement | documentation, and priority:low|medium|high.
+# Runs on a household self-hosted runner; the classifier key is read from the
+# runner host, never passed in.
+#
+# Prerequisites in the calling repo:
+#   - Delete default labels: "good first issue", "help wanted"
+#   - Create priority labels: priority:low, priority:medium, priority:high
+#   - A self-hosted runner registered for the repo
+#
+# Usage: the factory's template/.github/workflows/auto-label-issues.yaml, copied
+# verbatim into the repo's .github/workflows/.
+
+name: Auto-Label Issues
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  auto-label:
+    runs-on: [self-hosted, household]
+    permissions:
+      issues: write
+      contents: read
+
+    steps:
+      - name: Check if already labelled
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          labels=$(gh issue view ${{ github.event.issue.number }} \
+            --repo ${{ github.repository }} \
+            --json labels -q '.labels[].name' 2>/dev/null || echo "")
+          if echo "$labels" | grep -qE '^(bug|enhancement|documentation)$'; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "Issue already has a type label; skipping classification."
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Classify issue via household LiteLLM proxy
+        if: steps.check.outputs.skip != 'true'
+        id: classify
+        env:
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+        run: |
+          set -euo pipefail
+
+          if [ ! -r /etc/litellm/ci ]; then
+            echo "ci key file missing or unreadable; falling back to defaults"
+            echo '{"type":"enhancement","priority":"medium"}' > /tmp/classify.json
+            exit 0
+          fi
+          KEY=$(cat /etc/litellm/ci)
+
+          # Build request body with jq so issue content cannot break out
+          # of the JSON structure.
+          jq -n \
+            --arg title "$ISSUE_TITLE" \
+            --arg body "$ISSUE_BODY" \
+            '{
+              model: "mimir/deep",
+              temperature: 0,
+              max_tokens: 50,
+              response_format: {type: "json_object"},
+              messages: [
+                {
+                  role: "system",
+                  content: "You classify GitHub issues. Respond with a single JSON object: {\"type\":\"bug|enhancement|documentation\",\"priority\":\"low|medium|high\"}. Rules: type=bug if existing behaviour is incorrect or broken; enhancement if new feature or improvement; documentation if only docs change. Priority=low if nice-to-have; medium is the default; high if critical functionality is broken, a security issue, or blocks development."
+                },
+                {
+                  role: "user",
+                  content: ("Title: " + $title + "\n\nBody:\n" + $body)
+                }
+              ]
+            }' > /tmp/request.json
+
+          if ! curl -sS --max-time 15 \
+              -H "Authorization: Bearer $KEY" \
+              -H "Content-Type: application/json" \
+              -d @/tmp/request.json \
+              http://172.38.0.8:4000/v1/chat/completions \
+              > /tmp/response.json; then
+            echo "LiteLLM call failed; falling back to defaults"
+            echo '{"type":"enhancement","priority":"medium"}' > /tmp/classify.json
+            exit 0
+          fi
+
+          if ! jq -er '.choices[0].message.content | fromjson' /tmp/response.json > /tmp/classify.json; then
+            echo "Unexpected LiteLLM response shape:"
+            jq -r '.choices[0].message.content // .error // .' /tmp/response.json || cat /tmp/response.json
+            echo "Falling back to defaults"
+            echo '{"type":"enhancement","priority":"medium"}' > /tmp/classify.json
+          fi
+
+          echo "Classification:"
+          cat /tmp/classify.json
+
+      - name: Apply derived labels
+        if: steps.check.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE: ${{ github.event.issue.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          type=$(jq -r '.type // empty' /tmp/classify.json)
+          priority=$(jq -r '.priority // empty' /tmp/classify.json)
+
+          case "$type" in
+            bug|enhancement|documentation) ;;
+            *) type="enhancement" ;;
+          esac
+          case "$priority" in
+            low|medium|high) ;;
+            *) priority="medium" ;;
+          esac
+
+          echo "Applying: $type, priority:$priority"
+          gh issue edit "$ISSUE" --repo "$REPO" \
+            --add-label "$type" \
+            --add-label "priority:$priority"
