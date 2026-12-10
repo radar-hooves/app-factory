@@ -141,13 +141,28 @@ const READING = `This is a reading page: one centred column sized for prose. Pro
 
 `;
 
+function imageGuide(): string {
+	let n = 0;
+	return VIEWPORTS.map((vp, i) => {
+		const { screen: whole, tiles } = pictures('', vp);
+		const first = n + 1;
+		n += tiles.length + (whole ? 1 : 0);
+		return `- Image${n > first ? 's' : ''} ${first}${n > first ? ` to ${n}` : ''}: ${vp.width} CSS px wide, ${screen(vp.width, i)}${
+			whole
+				? `. Image ${first} is the whole first screen, shrunk to fit; the rest are tiles of it, left to right and top to bottom, at native size`
+				: ''
+		}.`;
+	}).join('\n');
+}
+
 function prompt(pageType: string | null): string {
-	const images = VIEWPORTS.map(
-		(vp, i) => `- Image ${i + 1}: ${vp.width} CSS px wide, ${screen(vp.width, i)}.`
-	).join('\n');
+	const images = imageGuide();
+	if (!existsSync(LAYOUT_RULE))
+		throw new Error(`layout gate: ${LAYOUT_RULE} is missing; the app needs the design-core skill`);
+	const rule = readFileSync(LAYOUT_RULE, 'utf8').trim();
 	return `You are a senior product designer, the last eye before a web app screen ships. The owner's bar is "clean, elegant, befitting our estate": the craft of a well-made product such as Linear, GitHub or Home Assistant, never a template or a page that looks machine-made.
 
-You see screenshots of ONE page, each at a width the owner uses, at native size:
+You see screenshots of ONE page at each width the owner uses. A wide screen is cut into tiles at native size so that you read it sharp:
 ${images}
 
 ${pageType === 'reading' ? READING : ''}Judge the picture's craft only, as he will meet it at each width. The words, the data, the features and the order of content are other checks'; never report them. For every fault: the width, where on the screen, what is wrong, and the fix in one line.
@@ -158,7 +173,7 @@ The criteria:
 3. Typography: one coherent type scale; measure; line breaks that strand no word and keep a number with its unit or counted noun and a name whole. A headline of several lines breaks between words wherever the browser's balanced wrapping puts it; that wrap is settled and never a fault, and never advice to rephrase or move the break.
 4. Alignment and rhythm: shared edges and baselines; spacing from a scale.
 5. Edges: nothing stranded outside the block it belongs to, such as a label or icon floating far beyond the edge of its content. A control aligned to the edge of the block it serves, such as a view switch above a full-width table, is not stranded. Likewise, in a card or band that spans the page, a text block at the start edge and a figure, tile or action at the end edge, each on the card's own inset and on one row, is one settled composition: the empty span between them is the card's width, never a fault at any width, and never advice to move either one.
-6. Width: on a wide screen the content uses the width; never held in a column narrower than about two thirds of the screen with empty bands beside it. Space below the last content is not a fault.
+6. Layout: judge how the page spends each width by the household's layout rule, given in full below the verdict line: panes by available width, each pane a different job, panes collapsing as the width narrows, prose held to 45 to 75 characters a line. Space below the last content is not a fault.
 7. AI tells: a headline written as a sentence narrating the figures shown beside it; a kicker in tracked capitals above a heading; a card per item where a list would do; equal tiles of uneven content; a decorative icon on every label that says nothing the label does not; gradient text, glow, side-tab borders, nested cards, the purple AI palette; a flat page where every block has the same weight.
 8. Colour and icons: the app's palette and icons give the eye places to land before it reads. The accent marks what matters most and the primary action; status, change and kind each wear a colour of their own; icons mark sections, kinds of thing and states. Judge the content area: the rail and the top bar do not count.
 9. Craft: designed by someone who cares, or assembled from defaults.
@@ -168,13 +183,17 @@ Severity is "major" for these faults only, each as a reader sees it at a glance:
 - headings indistinguishable from each other or from body text;
 - a heading whose line break strands a single word on its own line, or cuts a number from its unit or counted noun ("4" then "setups", "14.9M" then "bars") or a name in two; any other break between words, inside a clause or a parenthesis, is wrapping and not a fault;
 - an element stranded outside the block it belongs to;
-- content held in a column narrower than about two thirds of a wide screen;
+- a wide screen not spent as the layout rule says: one text or table poured across the width, panes that repeat one job, a column with an empty band beside it where a pane of another job belongs, or prose outside 45 to 75 characters a line;
 - content clipped, overlapping or cut off with no cue that more follows (a row of tabs or chips cut at the screen's edge is that cue; text cut inside its own control is minor);
 - an AI tell from criterion 7 that dominates the page;
 - a flat, text-based content area: the eye meets only text in ink and grey, the palette shows as no more than a dot, a button or an avatar, and no icon marks a section, a kind or a state.
 Everything else is "minor": worth fixing, never a reason to hold the page back.
 
-Verdict "ship" when nothing is major; "fix" otherwise.`;
+Verdict "ship" when nothing is major; "fix" otherwise.
+
+The household's layout rule:
+
+${rule}`;
 }
 
 const SCHEMA = {
@@ -218,7 +237,47 @@ const SCHEMA = {
 
 const slug = (path: string) =>
 	path === '/' ? 'home' : path.replace(/^\/|\/$/g, '').replace(/[^\w-]+/g, '_');
-const shotPath = (path: string, width: number) => join(OUT, `${slug(path)}-${width}.png`);
+const TILE = 1072;
+const spans = (extent: number, n: number) =>
+	Array.from({ length: n }, (_, i) => {
+		const at = Math.floor((i * extent) / n);
+		return { at, size: Math.floor(((i + 1) * extent) / n) - at };
+	});
+/** What the judge is shown at one width: the whole first screen (when it is more than one tile), then tiles of at most 1,072 px a side, never shrunk. */
+function pictures(path: string, vp: { width: number; height: number }) {
+	const cols = spans(vp.width, Math.ceil(vp.width / TILE));
+	const rows = spans(vp.height, Math.ceil(vp.height / TILE));
+	const at = (suffix: string) => join(OUT, `${slug(path)}-${vp.width}${suffix}.png`);
+	const tiles = rows.flatMap((row, r) =>
+		cols.map((col, c) => ({
+			file: at(cols.length * rows.length === 1 ? '' : `-r${r + 1}c${c + 1}`),
+			clip: { x: col.at, y: row.at, width: col.size, height: row.size },
+			desc: `${vp.width} px screen, ${
+				cols.length * rows.length === 1
+					? 'the whole first screen'
+					: `tile row ${r + 1} column ${c + 1} of ${rows.length}x${cols.length}`
+			}, native size`
+		}))
+	);
+	const screenFile = cols.length * rows.length > 1 ? at('-screen') : null;
+	return {
+		screen: screenFile
+			? {
+					file: screenFile,
+					desc: `${vp.width} px screen, the whole first screen in one picture, shrunk to fit: judge the placement of panes by it and the craft by the tiles`
+				}
+			: null,
+		tiles
+	};
+}
+const shown = (path: string) =>
+	VIEWPORTS.flatMap((vp) => {
+		const { screen, tiles } = pictures(path, vp);
+		return [...(screen ? [screen] : []), ...tiles];
+	});
+
+// The household's layout rule, read from the skill and never restated here.
+const LAYOUT_RULE = resolve('..', '.claude/skills/design-core/references/layout.md');
 
 function normalise(href: string, origin: string): string | null {
 	try {
@@ -403,14 +462,21 @@ async function renderRoute(
 	save = true
 ): Promise<RouteResult> {
 	const shots: Shot[] = [];
-	const pictures = createHash('sha256');
+	const hash = createHash('sha256');
 	for (const vp of VIEWPORTS) {
 		const { context, page } = await openAt(browser, baseURL, vp);
 		try {
 			const response = await page.goto(path);
 			await settle(page);
-			const picture = await page.screenshot({ path: save ? shotPath(path, vp.width) : undefined });
-			pictures.update(`${vp.width}x${vp.height} `).update(picture);
+			const { screen, tiles } = pictures(path, vp);
+			hash.update(`${vp.width}x${vp.height} `);
+			if (screen) {
+				const whole = await page.screenshot({ path: save ? screen.file : undefined });
+				hash.update(whole);
+			}
+			for (const tile of tiles) {
+				hash.update(await page.screenshot({ path: save ? tile.file : undefined, clip: tile.clip }));
+			}
 			shots.push({ width: vp.width, ...(await measure(page, response?.status() ?? 0)) });
 		} finally {
 			await context.close();
@@ -427,7 +493,7 @@ async function renderRoute(
 			.update(`${RUBRIC_JUDGE}\n${prompt(pageType)}`)
 			.digest('hex')
 			.slice(0, 12),
-		pictures: pictures.digest('hex'),
+		pictures: hash.digest('hex'),
 		reused: false,
 		shots,
 		failures,
@@ -468,7 +534,8 @@ function request(result: RouteResult) {
 	const ids = review.map((_, i) => String(i + 1));
 	return {
 		text: `Check only whether the original blocking faults below remain visible in the new screenshots.
-The images are in viewport order: ${VIEWPORTS.map((vp) => vp.width).join(', ')} CSS px.
+The images, in order:
+${imageGuide()}
 A fault is resolved when the original problem is gone, regardless of the fix used.
 Return only the IDs of the original faults that remain. Ignore new faults and preferences.
 ${review.map((f, i) => `${ids[i]}. ${f.width} px, ${f.where}: ${f.what}`).join('\n')}`,
@@ -514,11 +581,9 @@ class Settled extends Error {}
 
 async function askSol(result: RouteResult): Promise<Sample> {
 	const { text, schema } = request(result);
-	const images = VIEWPORTS.map((vp) => ({
+	const images = shown(result.path).map((p) => ({
 		type: 'image_url',
-		image_url: {
-			url: `data:image/png;base64,${readFileSync(shotPath(result.path, vp.width)).toString('base64')}`
-		}
+		image_url: { url: `data:image/png;base64,${readFileSync(p.file).toString('base64')}` }
 	}));
 	const controller = new AbortController();
 	const timer = setTimeout(() => controller.abort(), JUDGE_TIMEOUT_MS);
@@ -565,7 +630,7 @@ async function askSol(result: RouteResult): Promise<Sample> {
 let agyQueue: Promise<unknown> = Promise.resolve();
 
 function askAgy(result: RouteResult): Promise<Sample> {
-	const files = VIEWPORTS.map((vp) => resolve(shotPath(result.path, vp.width)));
+	const files = shown(result.path).map((p) => resolve(p.file));
 	const { text: instructions, schema } = request(result);
 	const text = `${instructions}
 
