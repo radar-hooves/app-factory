@@ -744,7 +744,7 @@ use this one.
   shows.
 - **The state lab and its screenshot grid**: `packages/console/src/routes/librarian`
   renders eight states from fixtures; `scripts/screenshots.mjs` photographs them
-  at 390/768/1440 in both themes into `docs/screenshots/`, and asserts what a
+  at 390/768/1440 in both themes into `docs/design/screenshots/`, and asserts what a
   screenshot cannot — nothing scrolls sideways at any width, and the source pane
   opens from the keyboard, resizes, and returns focus to the chip on close.
 

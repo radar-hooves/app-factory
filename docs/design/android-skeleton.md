@@ -1,6 +1,6 @@
 # Android skeleton
 
-Rootstock's suite apps stamp from `skeletons/android/`, a third skeleton beside web and desktop (the operator's ruling, 14/11/2026: every app "cut from the same cloth"). Need and design: rootstock's `docs/research/app-stamp-2026-11-14.md`.
+Rootstock's suite apps stamp from `skeletons/android/`, a third skeleton beside web and desktop (the operator's ruling, 14/11/2026: every app "cut from the same cloth"). Need and design: rootstock's app-stamp research record of 14/11/2026.
 
 ```text
 app-factory  skeletons/android/            14 thin files, one copier.yaml

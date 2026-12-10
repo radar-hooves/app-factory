@@ -545,7 +545,7 @@ pnpm run test         # build + vitest
 pnpm run screenshots  # the state grid, real engine (see below)
 ```
 
-`docs/screenshots/` is twenty-three states x three widths x both themes, taken by
+`docs/design/screenshots/` is twenty-three states x three widths x both themes, taken by
 `scripts/screenshots.mjs` against the console's `/chat` lab route
 running from its own static build. The same script asserts what a screenshot
 cannot: that nothing scrolls sideways at any width, that the source pane

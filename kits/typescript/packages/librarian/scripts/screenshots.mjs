@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '../../console/build');
-const out = join(here, '../docs/screenshots');
+const out = join(here, '../docs/design/screenshots');
 const PORT = 4182;
 
 const MIME = {
