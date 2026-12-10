@@ -15,7 +15,7 @@ _{{ description }}_
 **Prerequisites:** Python 3.15+, PostgreSQL (the app's own database — there is no development instance to start), direnv{% if not headless %}, Node.js 22+, pnpm{% endif %}
 
 ```bash
-git clone git@github.com:radar-hooves/{{ project_name }}.git
+git clone git@github.com:{{ github_repo }}.git
 cd {{ project_name }}
 direnv allow
 uv run --project backend alembic upgrade heads
@@ -36,6 +36,6 @@ uv run --project backend uvicorn {{ package_name }}.server:app --reload --port {
 
 <div align="center">
 <sub>
-<a href="https://github.com/radar-hooves/{{ project_name }}/issues">Report Bug</a>
+<a href="https://github.com/{{ github_repo }}/issues">Report Bug</a>
 </sub>
 </div>

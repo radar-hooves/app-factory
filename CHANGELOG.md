@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: a stamped app whose repository is not under radar-hooves gets its own Renovate preset line and README links (consumer: poodle64/caspo). `renovate.json` extended `local>radar-hooves/<project_name>//.github/renovate-app` whatever the app's owner, so the template-parity gate failed every commit once an app moved account. It and the README's clone and issues links now read the `github_repo` answer. Consumer must change: take the factory release and regenerate `.template-parity.json`; an app outside radar-hooves keeps its corrected `renovate.json` and README links.
+
 Need: the diagram build outputs follow the household shape (consumer: master-project, radar-hooves/master-project#522). The stamped `.gitignore` and the desktop skeleton's ignore `docs/design/*.aux|*.log|*.pdf` where they ignored `docs/diagrams/`, the folder the household shape retired. Consumer must change: take the factory release and regenerate `.template-parity.json`; an app that builds diagrams moves them to `docs/design/`.
 
 Need: every household repo calls one auto-label workflow, whichever account owns it (consumers: poodle64/caspo, poodle64/eight, poodle64/mission-autonomy, via master-project). The reusable `auto-label-issues.yaml` moves here from the private master-project, which only same-owner repos could call; the factory is public, as the change pipeline already is. The template's caller names it. Consumer must change: take the factory release with `copier update` and regenerate `.template-parity.json`; a repo that is not stamped repoints its caller to `radar-hooves/app-factory/.github/workflows/auto-label-issues.yaml@main`.
