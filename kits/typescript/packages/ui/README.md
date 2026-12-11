@@ -1195,6 +1195,41 @@ An app writes a record's actions once, as a `MenuAction[]`. `ContextActions` ope
 - `destructive` is red and asks in an `AlertDialog` before `onSelect` runs; `destructive: { title, description, confirmLabel }` words the question. `disabled`, `separatorBefore`, `shortcut`, `icon` and `children` (a sub-menu) are the rest of the shape.
 - The raw `context-menu` primitive (`@poodle64/ui/context-menu`) is bits-ui's `ContextMenu` styled like `dropdown-menu`, for a menu that is not a list of actions.
 
+## A table edited in place
+
+`EditableTable` (`@poodle64/ui/editable-table`) is the household standard for a table of its own records: when every field a person edits is a column, the table edits in place. A record with more than its columns show opens its own page instead; the kit needs nothing new for that.
+
+```svelte
+<script lang="ts">
+  import EditableTable from '@poodle64/ui/editable-table';
+  let shops = $state<Shop[]>([]);
+</script>
+
+<EditableTable
+  noun="shop"
+  rows={shops}
+  rowKey={(s) => s.id}
+  columns={[
+    { key: 'name', header: 'Name', required: true },
+    { key: 'budget', header: 'Budget', type: 'money', cents: true },
+    { key: 'opened', header: 'Opened', type: 'date' },
+    { key: 'kind', header: 'Kind', type: 'select', options: [{ value: 'a', label: 'Alpha' }] },
+    { key: 'active', header: 'Active', type: 'checkbox' }
+  ]}
+  onUpdate={async (shop, values) => { await api.patch(shop.id, values); await reload(); }}
+  onCreate={async (values) => { await api.create(values); await reload(); }}
+  onDelete={async (shop) => { await api.remove(shop.id); await reload(); }}
+/>
+```
+
+- Click a cell and type (or Enter / F2). Enter saves the row; Tab and Shift+Tab move between its editors and save when they leave the row; Esc cancels. Outside an edit, arrows, Tab and Shift+Tab move between cells; while typing, up and down save and move a row, left and right move the caret.
+- `values` holds every editable column, typed: text trimmed, `number` and `money` as numbers (`cents: true` converts dollars to integer cents), `date` as `YYYY-MM-DD`, `select` as the option's `value`, empty as `null`. A row with nothing changed saves nothing; a blank add row saves nothing.
+- The save is optimistic: the row shows its new values at once. Reject (throw) to return the error to the row: the editors reopen with what was typed and the message sits beneath. Resolve after the app has refreshed `rows`.
+- Right-click, touch long-press, Shift+F10 and the row's ⋯ open Edit, Duplicate (`onCreate` with the row's values) and Delete (asks first, `onDelete`) from one list. An omitted handler drops its action; omit `onCreate` and there is no add row. One menu serves the whole table, so the ⋯ opens it rather than mounting an `ActionsDropdown` per row.
+- `readonly: true` shows a column without editing it; `display(row)` replaces its text.
+
+**Moving a table off its own dialog:** (1) list the dialog's fields as `columns`; a field the dialog has that no column can show means the record gets its own page, not this table; (2) turn the dialog's save, create and delete calls into `onUpdate`, `onCreate`, `onDelete` taking `values`; (3) delete the `editingX` state, the dialog and the Add button; (4) keep the page's own refresh inside the handlers.
+
 ## A graph of relations
 
 `GraphCanvas` (`@poodle64/ui/graph-canvas`) draws people, organisations, sources, any entities, as nodes and their relations as edges, laid out live by d3-force and painted on one canvas. It fills its container, so the page gives it a height.

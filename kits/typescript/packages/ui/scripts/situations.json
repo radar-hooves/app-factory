@@ -469,6 +469,18 @@
           "insteadOf": "a row's ⋯ DropdownMenu with its own copy of the actions"
         }
       ]
+    },
+    {
+      "key": "edit-in-place",
+      "title": "A table of the household's own records, edited in place",
+      "description": "When every field a person edits is a column, the table edits in place like a sheet: click a cell and type, Enter or Tab saves the row, Esc cancels, a blank row at the foot adds, right-click gives Edit, Duplicate and Delete. A record with more than its columns show opens its own page instead.",
+      "components": [
+        {
+          "name": "EditableTable",
+          "props": "columns, rows, rowKey, onUpdate?, onCreate?, onDelete?, noun?",
+          "insteadOf": "a table whose rows each open a hand-built edit dialog with its own editingX state"
+        }
+      ]
     }
   ],
   "primitives": {
