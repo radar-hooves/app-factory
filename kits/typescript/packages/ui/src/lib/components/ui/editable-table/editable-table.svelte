@@ -10,6 +10,7 @@
 	import { tick } from 'svelte';
 	import { ContextActions, type MenuAction } from '#lib/components/ui/action-menu/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import { RING_INSET } from '#lib/components/ui/ledger/look.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import CheckIcon from '#lib/icons/check.svelte';
 	import DotsThreeIcon from '#lib/icons/dots-three.svelte';
@@ -456,7 +457,7 @@
 			data-c={c}
 			tabindex={editing ? -1 : tabbable(r, c)}
 			class={cn(
-				'focus-visible:ring-ring/50 outline-none focus-visible:ring-2 focus-visible:ring-inset',
+				RING_INSET,
 				col.type === 'number' || col.type === 'money' ? 'text-right tabular-nums' : '',
 				!col.readonly && canEdit(r) ? 'cursor-text' : '',
 				col.class
