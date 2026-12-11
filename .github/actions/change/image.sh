@@ -12,6 +12,8 @@
 # maps a BuildKit secret id to the runner environment variable naming the file that holds it
 # (`secrets = { npmrc = "NPM_CONFIG_USERCONFIG" }`; a `//host/:tokenHelper=<script>` line in it is mounted as `//host/:_authToken=<the token the script prints>`, handed to BuildKit by environment); `netrc` is $NETRC unless declared; with no $NETRC it is built at job time from
 # `keyring get` for the private index (UV_INDEX_GODSWOOD_URL, UV_INDEX_GODSWOOD_USERNAME) and handed to BuildKit by environment, never on disk or in argv.
+# A build also attaches the image's CycloneDX SBOM and SLSA provenance by digest and signs it, as OCI referrers, offline: it needs
+# cosign and syft on PATH and CHANGE_SIGNING_KEY_FILE, the private key's path (empty password), and fails "not released" without them.
 # The image ref is <registry>/<owner>/<name>, lowercased.
 # A phase splits the work across two runners: `build` builds and pushes :<sha> from BuildKit, then pulls and smokes it;
 # `release` (on the host that runs it) points :latest at that :<sha> and goes live. Without
@@ -46,6 +48,9 @@ need CHANGE_REGISTRY
 files=()
 [ -z "${CHANGE_REGISTRY_CREDENTIAL_FILE:-}" ] || files+=(CHANGE_REGISTRY_CREDENTIAL_FILE)
 if [ "$phase" != release ]; then
+  need CHANGE_SIGNING_KEY_FILE
+  files+=(CHANGE_SIGNING_KEY_FILE)
+  for t in cosign syft; do command -v "$t" >/dev/null || die "$t is not on PATH: the runner must carry it to sign what it publishes"; done
   cfg='{}'
   [ ! -f "$dir/pyproject.toml" ] || cfg=$(python3 -c 'import json, sys, tomllib; print(json.dumps(tomllib.load(open(sys.argv[1], "rb")).get("tool", {}).get("change", {})))' "$dir/pyproject.toml")
   declare -A secret_env=([netrc]=NETRC)
@@ -91,6 +96,7 @@ for f in "${files[@]}"; do
 done
 ref=$CHANGE_REGISTRY/$(printf %s "${GITHUB_REPOSITORY_OWNER:-radar-hooves}" | tr A-Z a-z)/$name
 state=${RUNNER_TEMP:-${TMPDIR:-/tmp}}/change-image-$name.rollback
+art=${RUNNER_TEMP:-${TMPDIR:-/tmp}}/change-image-$name
 # A signal exits through the EXIT trap, so whatever is armed there runs.
 trap 'exit 130' INT
 trap 'exit 143' TERM
@@ -123,6 +129,28 @@ login() {
   [ -n "${CHANGE_REGISTRY_CREDENTIAL_FILE:-}" ] || return 0
   cut -d: -f2- "$CHANGE_REGISTRY_CREDENTIAL_FILE" |
     docker login "$CHANGE_REGISTRY" -u "$(cut -d: -f1 "$CHANGE_REGISTRY_CREDENTIAL_FILE")" --password-stdin >/dev/null
+}
+
+# Attaches $ref@$1's CycloneDX SBOM and SLSA provenance, then its signature: by digest, with the key, offline (no
+# Rekor, Fulcio, timestamp authority or TUF), stored as OCI 1.1 referrers (cosign 3's way with a key) so no tag is added to count against retention.
+# Provenance is BuildKit's own record, the metadata file of the build, given this run's builder, source and workflow.
+attest() {  # <digest>
+  local sub=$ref@$1 prefix
+  local cs=(--key "$CHANGE_SIGNING_KEY_FILE" --use-signing-config=false --tlog-upload=false -y)
+  export COSIGN_PASSWORD=
+  [ "$(jq -r '.["containerimage.digest"]' "$art.meta")" = "$1" ] || { echo "the build's metadata names another digest than $1" >&2; return 1; }
+  prefix=$(git -C "$dir" rev-parse --show-prefix)
+  jq -e --arg sha "$sha" --arg repo "${GITHUB_REPOSITORY:-}" --arg srv "${GITHUB_SERVER_URL:-}" --arg wf "${GITHUB_WORKFLOW_REF:-}" \
+    --arg run "${GITHUB_RUN_ID:-}" --arg runner "${RUNNER_NAME:-}" --arg df "${prefix}Dockerfile" '
+    .["buildx.build.provenance"]
+    | .builder.id = "household-buildx" + (if $runner == "" then "" else "@" + $runner end)
+    | if $repo == "" then . else .invocation.configSource |= {uri: ("git+" + $srv + "/" + $repo), digest: {sha1: $sha}, entryPoint: $df} end
+    | .invocation.environment += ({github_run_id: $run, github_workflow_ref: $wf} | with_entries(select(.value != "")))' \
+    "$art.meta" >"$art.prov" || { echo "the build gave no provenance" >&2; return 1; }
+  timed "image sbom" syft "registry:$sub" -q -o "cyclonedx-json=$art.sbom" &&
+    timed "image attest sbom" cosign attest "${cs[@]}" --type cyclonedx --predicate "$art.sbom" "$sub" &&
+    timed "image attest provenance" cosign attest "${cs[@]}" --type slsaprovenance --predicate "$art.prov" "$sub" &&
+    timed "image sign" cosign sign "${cs[@]}" "$sub"
 }
 
 # running()'s rows on stdin that this pipeline moves: not a source-run one, whose host
@@ -280,8 +308,8 @@ if [ "$phase" != release ]; then
       die "cannot create the household builder"
   fi
   login
-  timed "image build+push" docker buildx build --builder household --push --provenance=false --sbom=false --pull --build-arg "GIT_SHA=$sha" \
-    "${secrets[@]}" -f "$dir/Dockerfile" -t "$ref:$sha" "$ctx"
+  timed "image build+push" env BUILDX_METADATA_PROVENANCE=min docker buildx build --builder household --push --provenance=false --sbom=false \
+    --metadata-file "$art.meta" --pull --build-arg "GIT_SHA=$sha" "${secrets[@]}" -f "$dir/Dockerfile" -t "$ref:$sha" "$ctx"
   docker pull -q "$ref:$sha" >/dev/null
   img=$(docker image inspect --format '{{.ID}}' "$ref:$sha")
   [ "$(docker image inspect --format "$revision" "$ref:$sha")" = "$sha" ] ||
@@ -294,6 +322,10 @@ if [ "$phase" != release ]; then
   else
     timed "image smoke" boot "$ref:$sha" || die "smoke: $ref:$sha did not come up; not released"
   fi
+  digest=$(docker buildx imagetools inspect --format '{{json .Manifest}}' "$ref:$sha" | jq -r .digest)
+  case $digest in "" | null) die "cannot read the digest of $ref:$sha; not released" ;; esac
+  attest "$digest" || { rm -f "$art".*; die "$ref@$digest could not be given its SBOM, provenance and signature; not released"; }
+  rm -f "$art".*
 else
   # Built elsewhere: the image id a container here runs is the config digest of the :<sha> manifest.
   login

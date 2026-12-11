@@ -883,15 +883,30 @@ case "${0##*/} $1 $2 $3" in
     awk -F'\t' -v i="$STUB_REF:latest" 'BEGIN {OFS = FS} {print i, $2, "healthy", $1, 0, "img-" $2, $3, "/box-" $1, $4, $5 == "adhoc" ? "" : "app"}' "$s/boxes" ;;
   "docker image inspect"*) case $4 in *REVISION*) echo "${last##*:}" ;; *) echo "img-${last##*:}" ;; esac ;;
   "docker login"*) cat >/dev/null ;;
-  "docker buildx build"*) [ -z "${CHANGE_SECRET_npmrc:-}" ] || printf %s "$CHANGE_SECRET_npmrc" >"$s/npmrc" ;;
+  "docker buildx build"*)
+    [ -z "${CHANGE_SECRET_npmrc:-}" ] || printf %s "$CHANGE_SECRET_npmrc" >"$s/npmrc"
+    while [ $# -gt 0 ]; do
+      case $1 in
+        --metadata-file) meta=$2 ;;
+        -t) tag=${2##*:} ;;
+      esac
+      shift
+    done
+    printf '{"containerimage.digest": "d-%s", "buildx.build.provenance": {"builder": {"id": ""}, "invocation": {"environment": {}}}}' "$tag" >"$meta" ;;
   "docker buildx imagetools inspect")
     case $last in
       *:latest) d=$(cat "$s/latest") ;;
       *) d=d-${last##*:} ;;
     esac
-    echo "{\"digest\": \"$d\"}" ;;
+    case " $* " in *" --raw "*) echo "{\"config\": {\"digest\": \"img-${last##*:}\"}}" ;; *) echo "{\"digest\": \"$d\"}" ;; esac ;;
   "docker buildx imagetools create") case $last in *@*) echo "${last##*@}" ;; *) echo "d-${last##*:}" ;; esac >"$s/latest" ;;
 esac
+"""
+# cosign and syft as the runner has them: each call recorded, `sign` failing while $STUB/sign-fails exists, syft writing its output file.
+SIGNER = r"""#!/usr/bin/env bash
+echo "${0##*/} $*" >>"$STUB/calls"
+[ "$1" != sign ] || [ ! -e "$STUB/sign-fails" ] || exit 1
+for a; do case $a in cyclonedx-json=*) echo '{}' >"${a#*=}" ;; esac; done
 """
 # The host's stack-up: each container named, box-<id>, recreated on what :latest is now.
 STACK_UP = r"""#!/usr/bin/env bash
@@ -911,12 +926,13 @@ LABELS = pytest.mark.parametrize("labels", [["true"], [""], ["true", ""]], ids=[
 def host(tmp_path: Path):
     """An image member at two commits, and image.sh run against the stub on this host."""
     repo, bin_, s, cred = (tmp_path / n for n in ("app", "bin", "stub", "cred"))
-    init(repo, {"Dockerfile": "FROM scratch\n", "image-smoke.sh": "true\n"})
+    init(repo, {"Dockerfile": "FROM scratch\n", "image-smoke.sh": 'echo smoke >>"$STUB/calls"\n'})
     old, new = commit(repo), commit(repo)
     bin_.mkdir()
     s.mkdir()
     cred.write_text("u:p\n")
-    for tool, script in (("docker", STUB), ("stack-up", STACK_UP)):
+    (tmp_path / "key").write_text("key\n")
+    for tool, script in (("docker", STUB), ("stack-up", STACK_UP), ("cosign", SIGNER), ("syft", SIGNER)):
         (bin_ / tool).write_text(script)
         (bin_ / tool).chmod(0o755)
     env = {
@@ -929,6 +945,7 @@ def host(tmp_path: Path):
         "CHANGE_REGISTRY_CREDENTIAL_FILE": str(cred),
         "NETRC": str(cred),
         "CHANGE_STACK_UP": str(bin_ / "stack-up"),
+        "CHANGE_SIGNING_KEY_FILE": str(tmp_path / "key"),
         "RUNNER_TEMP": str(tmp_path),
         "CHANGE_LOCKS": str(tmp_path / "no-locks"),
     }
@@ -2532,3 +2549,41 @@ def test_a_root_mcp_server_ships_its_wheel_and_builds_its_root_image(server):
 def test_a_root_mcp_server_builds_its_image_on_a_first_run(server):
     repo, head = server
     assert plan(repo, head)["artefacts"][0]["build"]
+
+
+def test_image_is_smoked_then_attested_and_signed_by_digest_before_latest_moves(host):
+    old, new, image = host
+    r, _, _, calls = image([(old, "")], old, new)
+    assert r.returncode == 0, r.stdout + r.stderr
+    sub = f"{REF}@d-{new}"
+    verbs = [c for c in calls if c.split()[0] in ("cosign", "syft")]
+    assert [c.split()[:2] for c in verbs] == [["syft", f"registry:{sub}"], ["cosign", "attest"], ["cosign", "attest"], ["cosign", "sign"]]
+    assert all(c.endswith(sub) for c in verbs[1:]) and not any(f"{REF}:{new}" in c for c in verbs)
+    assert [t for t in ("cyclonedx", "slsaprovenance") if any(f"--type {t}" in c for c in verbs)] == ["cyclonedx", "slsaprovenance"]
+    at = {k: next(i for i, c in enumerate(calls) if c.startswith(k)) for k in ("smoke", "syft", "cosign sign", "docker buildx imagetools create")}
+    assert at["smoke"] < at["syft"] < at["cosign sign"] < at["docker buildx imagetools create"]
+
+
+def test_a_failed_signature_stops_the_release_before_latest_moves(host, tmp_path):
+    old, new, image = host
+    (tmp_path / "stub").mkdir(exist_ok=True)
+    (tmp_path / "stub" / "sign-fails").write_text("")
+    r, latest, _, calls = image([(old, "")], old, new)
+    assert r.returncode != 0 and "not released" in r.stderr
+    assert latest == f"d-{old}" and not any(c.startswith("docker buildx imagetools create") for c in calls)
+
+
+def test_an_image_build_without_a_signing_key_fails_before_building(host):
+    old, new, image = host
+    del image.env["CHANGE_SIGNING_KEY_FILE"]
+    r, _, _, calls = image([(old, "")], old, new)
+    assert r.returncode != 0 and "CHANGE_SIGNING_KEY_FILE is unset" in r.stderr
+    assert not any(c.startswith("docker buildx build") for c in calls)
+
+
+def test_the_release_phase_needs_no_signing_key_and_signs_nothing(host):
+    old, new, image = host
+    del image.env["CHANGE_SIGNING_KEY_FILE"]
+    r, latest, _, calls = image([(old, "")], old, new, "release")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert latest == f"d-{new}" and not any(c.split()[0] in ("cosign", "syft") for c in calls)
