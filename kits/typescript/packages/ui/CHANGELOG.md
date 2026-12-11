@@ -2,6 +2,18 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.7] - 2026-12-12
+
+Need: about twenty godswood tables of the household's own records each hand-built an edit dialog; the operator ruled on 12/12/2026 that such tables edit in place, as the standard for every app (consumer: godswood, via master-project; prior art: pebblestone's Tier A `DataTable`).
+
+### Added
+
+- **`EditableTable`** (`@poodle64/ui/editable-table`). Click a cell and type; the row's cells become editors (`text`, `number`, `money`, `date`, `select`, `checkbox`) and save once, as one `onUpdate(row, values)`. Enter or Tab off the last cell saves, Esc cancels, arrows, Tab and Shift+Tab move between cells. A blank row at the foot adds (`onCreate`). Right-click, long-press, Shift+F10 and the row's ⋯ open Edit, Duplicate and Delete (confirmed) from one `ContextActions`. Saves are optimistic; a refusal (a rejected promise, or a required or non-numeric value) puts the editors back with what was typed and the reason under the row. One instance per table: one delegated handler each for keys, clicks and focus, one menu.
+
+### Consumer must change
+
+Nothing: take `^2026.12.7`. See the README for moving a table off its own edit dialog.
+
 ## [2026.12.6] - 2026-12-12
 
 Need: right-clicking something that has actions (a row, a cell, a calendar entry, an empty day) should open the app's own Edit / Add new / Delete menu; the operator ruled it a factory feature for every app on 12/12/2026 (consumer: godswood's year planner, via master-project).
