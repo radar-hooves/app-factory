@@ -2540,7 +2540,7 @@ def test_a_scoped_leg_never_applies_the_whole_suite_coverage_floor_the_full_run_
     shim.parent.mkdir()
     shim.write_text(
         '#!/bin/sh\nwhile [ "$1" != python ]; do shift; done\nshift\n'
-        '[ "$2" = "import xdist" ] && exit 1\n'
+        '[ "$2" = "import xdist" ] && exit 1\n[ "$2" = "import pytest_cov" ] && exit 0\n'
         f'exec "{sys.executable}" "$@"\n'
     )
     shim.chmod(0o755)
@@ -2548,15 +2548,24 @@ def test_a_scoped_leg_never_applies_the_whole_suite_coverage_floor_the_full_run_
     write(
         rooted,
         {
-            "backend/mod.py": "def never_run():\n    return 1\n",
-            "backend/tests/test_mod.py": "import mod\n\n\ndef test_mod():\n    assert mod\n",
+            # Stands in for pytest-cov, whose floor fails any run that reaches under 100%.
+            "backend/conftest.py": (
+                "def pytest_addoption(parser):\n"
+                "    parser.addoption('--cov-fail-under', type=float, default=0)\n\n\n"
+                "def pytest_sessionfinish(session, exitstatus):\n"
+                "    floor = session.config.getoption('--cov-fail-under')\n"
+                "    if floor and exitstatus == 0:\n"
+                "        print(f'Required test coverage of {floor:g}% not reached')\n"
+                "        session.exitstatus = 1\n"
+            ),
+            "backend/tests/test_mod.py": "def test_mod():\n    pass\n",
         },
     )
-    addopts = f"--cov={top}/backend --cov-fail-under=100"
+    addopts = "-p no:cov --cov-fail-under=100"
 
     def leg(select: str) -> subprocess.CompletedProcess[str]:
         env = {**ENV, "PATH": f"{shim.parent}{os.pathsep}{ENV['PATH']}", "PYTEST_ADDOPTS": addopts}
-        env |= {"CHANGE_TESTS": select, "PYTHONPATH": f"{top}/backend"}
+        env["CHANGE_TESTS"] = select
         script = f'. "{HERE}/lib.sh"; suite "$1" "$1/backend" app'
         return subprocess.run(["bash", "-c", script, "-", top], cwd=top, env=env, capture_output=True, text=True)
 
