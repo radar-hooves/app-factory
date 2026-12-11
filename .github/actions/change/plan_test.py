@@ -2532,3 +2532,35 @@ def test_a_root_mcp_server_ships_its_wheel_and_builds_its_root_image(server):
 def test_a_root_mcp_server_builds_its_image_on_a_first_run(server):
     repo, head = server
     assert plan(repo, head)["artefacts"][0]["build"]
+
+
+def test_a_scoped_leg_never_applies_the_whole_suite_coverage_floor_the_full_run_does(rooted, tmp_path):
+    """A floor in the repo's addopts judges the whole suite: main's run, not a leg that ran a few files."""
+    shim = tmp_path / "bin" / "uv"
+    shim.parent.mkdir()
+    shim.write_text(
+        '#!/bin/sh\nwhile [ "$1" != python ]; do shift; done\nshift\n'
+        '[ "$2" = "import xdist" ] && exit 1\n'
+        f'exec "{sys.executable}" "$@"\n'
+    )
+    shim.chmod(0o755)
+    top = os.path.realpath(rooted)
+    write(
+        rooted,
+        {
+            "backend/mod.py": "def never_run():\n    return 1\n",
+            "backend/tests/test_mod.py": "import mod\n\n\ndef test_mod():\n    assert mod\n",
+        },
+    )
+    addopts = f"--cov={top}/backend --cov-fail-under=100"
+
+    def leg(select: str) -> subprocess.CompletedProcess[str]:
+        env = {**ENV, "PATH": f"{shim.parent}{os.pathsep}{ENV['PATH']}", "PYTEST_ADDOPTS": addopts}
+        env |= {"CHANGE_TESTS": select, "PYTHONPATH": f"{top}/backend"}
+        script = f'. "{HERE}/lib.sh"; suite "$1" "$1/backend" app'
+        return subprocess.run(["bash", "-c", script, "-", top], cwd=top, env=env, capture_output=True, text=True)
+
+    r = leg("tests/test_mod.py")
+    assert r.returncode == 0 and "1 passed" in r.stdout, r.stdout + r.stderr
+    r = leg("")
+    assert r.returncode != 0 and "Required test coverage of 100% not reached" in r.stdout, r.stdout + r.stderr

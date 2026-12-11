@@ -97,6 +97,10 @@ tests() {  # <root> <cwd> <path>... [NAME=value...]
     if [[ $a =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then env+=("$a"); else paths+=("$a"); fi
   done
   (cd "$1" && uv run --no-sync python -c 'import xdist' 2>/dev/null) && args+=(-n "${CHANGE_WORKERS:-2}")
+  # A scoped run judges the tests it ran: the repo's whole-suite coverage floor is main's run's.
+  if [ -n "${scoped_run:-}" ] && (cd "$1" && uv run --no-sync python -c 'import pytest_cov' 2>/dev/null); then
+    args+=(--cov-fail-under=0)
+  fi
   # pytest's slowest 30 tests go to the run's summary page; its own output and status stand.
   local out rc=0 t=$SECONDS label=$3
   [ "${#paths[@]}" -eq 1 ] || label="${#paths[@]} test files"
@@ -167,7 +171,7 @@ suite() {  # <root> <dir> <name>
   [ "${#found[@]}" -gt 0 ] || { note "$3: no tests/, nothing to run"; return 0; }
   [ -f "$2/server_config.json" ] &&
     mapfile -t smoke < <(jq -r '.build.smoke_env // {} | to_entries[] | "\(.key)=\(.value)"' "$2/server_config.json")
-  if [ -n "$scoped" ]; then tests "$1" "$1" "${found[@]}" "${smoke[@]}" || rc=1
+  if [ -n "$scoped" ]; then scoped_run=1 tests "$1" "$1" "${found[@]}" "${smoke[@]}" || rc=1
   else for t in "${found[@]}"; do tests "$1" "$1" "$t" "${smoke[@]}" || rc=1; done
   fi
   return "$rc"
