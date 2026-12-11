@@ -452,6 +452,23 @@
           "insteadOf": "a hand-built error message with a retry button"
         }
       ]
+    },
+    {
+      "key": "record-actions",
+      "title": "What a record can do: Edit, Add new, Delete",
+      "description": "One list of actions per record, shown as the right-click menu (long-press on touch, Shift+F10 on the keyboard) and as the row's ⋯ dropdown. Define the list once; destructive items confirm before they act.",
+      "components": [
+        {
+          "name": "ContextActions",
+          "props": "actions, children?, child?, disabled?",
+          "insteadOf": "a hand-rolled oncontextmenu handler and positioned div, or a second action list for the right-click menu"
+        },
+        {
+          "name": "ActionsDropdown",
+          "props": "actions, label?, align?",
+          "insteadOf": "a row's ⋯ DropdownMenu with its own copy of the actions"
+        }
+      ]
     }
   ],
   "primitives": {
@@ -466,6 +483,7 @@
       "checkbox",
       "command",
       "data-table",
+      "context-menu",
       "dialog",
       "dropdown-menu",
       "input",
