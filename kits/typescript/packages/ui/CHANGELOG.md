@@ -2,6 +2,19 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.6] - 2026-12-12
+
+Need: right-clicking something that has actions (a row, a cell, a calendar entry, an empty day) should open the app's own Edit / Add new / Delete menu; the operator ruled it a factory feature for every app on 12/12/2026 (consumer: godswood's year planner, via master-project).
+
+### Added
+
+- **`ContextActions` and `ActionsDropdown`** (`@poodle64/ui/action-menu`). One `MenuAction[]` drives both the right-click menu and the row's ⋯ dropdown. Opens on right-click, touch long-press, and the ContextMenu key or Shift+F10 on the focused element. Sub-menus, separators, disabled items, and a `destructive` item that confirms in an `AlertDialog` before it acts. A link, an editable field or selected text keeps the browser's menu.
+- **`context-menu`** (`@poodle64/ui/context-menu`), the bits-ui `ContextMenu` primitive in the kit's tokens, light and dark, beside `dropdown-menu`.
+
+### Consumer must change
+
+Nothing: take `^2026.12.6`. An app with its own right-click handler or a second action list for the menu replaces both with one `MenuAction[]`.
+
 ## [2026.12.5] - 2026-12-09
 
 Need: on a phone a sighted reader saw no page name on a bar with a context control, because 2026.12.4 hid the trail (consumer: portcullis, via master-project).
