@@ -43,4 +43,4 @@ def test_an_empty_app_password_vends_under_this_app_s_own_credential_once_enable
     monkeypatch.setattr(vend_module, "vend", fake_vend)
     settings = FilesSettings(nextcloud_url="https://cloud.example.test", nextcloud_app_password="")
     assert settings.nextcloud_app_password.get_secret_value() == "from-the-broker"
-    assert calls == [("{{ project_name }}-nextcloud", "app_password")]
+    assert calls == [("nextcloud-dav-{{ project_name }}", "app_password")]

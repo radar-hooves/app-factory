@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: the `files` slice vends a credential name the broker accepts (consumer: radar-hooves/godswood#1005, whose enrolment portcullis refused as `godswood-nextcloud`). The broker credential is now `nextcloud-dav-{{ project_name }}`, matching the estate's per-consumer DAV entries. Consumer must change: an app that switched the slice on enrols `nextcloud-dav-<project_name>` instead of `<project_name>-nextcloud`; the slice is off by default, so no other app is touched.
+
 Need: a pull request's targeted backend check judges only the tests it ran (consumer: poodle64/portcullis, whose `--cov-fail-under=84` in pytest addopts failed PRs #390 and #391 at 39% and 47%). The change action's scoped pytest run now passes `--cov-fail-under=0` when pytest-cov is installed; main's whole-suite run keeps the app's floor. No consumer change.
 
 Need: a stamped app's backend test suite never files a real GitHub issue, on any host (consumer: poodle64/caspo). `tests/support/live_server.py` spawns its `uvicorn` with the app's `GITHUB_REPO` blanked (a caller's `env` still wins), where it inherited the stamp's repo and, on a host that can vend `github-feedback`, filed 20 issues per run of `test_db_session_commit_ordering.py`. A test boots the server with a token present and reads `/system/health` say filing is disabled. Production filing is unchanged. Consumer must change: take the factory release with `copier update` and regenerate `.template-parity.json`.

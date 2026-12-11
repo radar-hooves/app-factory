@@ -3,7 +3,7 @@
 A fresh stamp answers no `NEXTCLOUD_URL`, which turns the whole slice off:
 `files/storage.py`'s `get_storage()` refuses, and no vend is attempted, so
 every existing app re-stamps unchanged. An app that wants Nextcloud sets the
-URL and enrols `{{ project_name }}-nextcloud` at the broker (an app-password
+URL and enrols `nextcloud-dav-{{ project_name }}` at the broker (an app-password
 credential, `app_password` field) before its next boot; `config/vend.py`
 then vends it exactly as `database.py` vends the database password.
 
@@ -44,7 +44,7 @@ class FilesSettings(BaseSettings):
     # while the slice is off. An app-password, not the account's login
     # password: Nextcloud issues one per consumer, and it alone is revocable
     # without disturbing the human login it was minted from.
-    nextcloud_app_password: Annotated[SecretStr, Vended("{{ project_name }}-nextcloud", "app_password")] = SecretStr("")
+    nextcloud_app_password: Annotated[SecretStr, Vended("nextcloud-dav-{{ project_name }}", "app_password")] = SecretStr("")
     # This app's own subtree of the Nextcloud instance; every path `files/storage.py`
     # takes is resolved under it, never above it.
     nextcloud_root: str = "{{ project_name }}"
