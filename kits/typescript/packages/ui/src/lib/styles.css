@@ -249,7 +249,8 @@
 	   package already ships for the SearchResults match highlight. */
 	--color-accent: var(--accent, color-mix(in oklch, var(--ds-color-primary) 12%, transparent));
 	--color-accent-foreground: var(--accent-foreground, var(--ds-color-foreground));
-	--color-input: var(--input, var(--ds-color-border));
+	--color-input: var(--input, var(--ds-color-border-strong));
+	--color-field: var(--field, var(--ds-color-border));
 
 	/* The accent as TEXT. An accent chosen as a fill can fail 4.5:1 as text
 	   (caspo's is 2.48:1 on its light ground), so every text use of it reads

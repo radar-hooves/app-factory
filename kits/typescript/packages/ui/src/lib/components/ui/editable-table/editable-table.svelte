@@ -45,7 +45,7 @@
 	const NEW = '\u0000new';
 	const idOf = (row: T) => String(rowKey(row));
 	const editorClass =
-		'dark:bg-input/30 border-input bg-background focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:border-destructive h-7 w-full min-w-0 rounded-md border px-2 text-sm outline-none focus-visible:ring-2';
+		'dark:bg-field/30 border-input bg-background focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:border-destructive h-7 w-full min-w-0 rounded-md border px-2 text-sm outline-none focus-visible:ring-2';
 
 	let active = $state<{ r: number; id: string } | null>(null);
 	let draft = $state<Record<string, any>>({});

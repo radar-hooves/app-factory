@@ -39,7 +39,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { contrastRatio } from '../lib/contrast-math.js';
+import { contrastRatio, parseOklch } from '../lib/contrast-math.js';
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const css = readFileSync(join(repoRoot, 'dist', 'tokens.css'), 'utf8');
@@ -95,3 +95,43 @@ for (const [mode, block] of Object.entries(BLOCKS)) {
 		);
 	});
 }
+
+/**
+ * A form field's placeholder is muted-foreground text on the field's own fill.
+ * Light fields are transparent over their surface; dark fields carry
+ * `bg-field/30`, a 30% tint of `border` composited onto the surface, which is
+ * lighter than the surface itself and so is what the 4.5:1 (WCAG 1.4.3) is
+ * measured against.
+ */
+const srgb = (value) => {
+	const [L, C, H] = parseOklch(value);
+	const h = (H * Math.PI) / 180;
+	const a = C * Math.cos(h);
+	const b = C * Math.sin(h);
+	const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+	const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+	const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+	return [
+		4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+		-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+		-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s
+	].map((x) => Math.min(1, Math.max(0, x)));
+};
+const encode = (x) => (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055);
+const decode = (x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
+const luminance = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+
+test('the dark placeholder clears 4.5:1 on a field tinted 30% over every surface', () => {
+	const block = BLOCKS.dark;
+	const placeholder = luminance(srgb(colourValue(block, 'muted-foreground')));
+	const tint = srgb(colourValue(block, 'border'));
+	const failing = [];
+	for (const surface of ['background', 'surface-1', 'surface-2', 'surface-3']) {
+		const under = srgb(colourValue(block, surface));
+		const fill = tint.map((t, i) => decode(encode(t) * 0.3 + encode(under[i]) * 0.7));
+		const lums = [placeholder, luminance(fill)];
+		const ratio = (Math.max(...lums) + 0.05) / (Math.min(...lums) + 0.05);
+		if (ratio < 4.5) failing.push(`${surface}: ${ratio.toFixed(2)}:1`);
+	}
+	assert.deepEqual(failing, [], `dark placeholder fails 4.5:1 on: ${failing.join(', ')}`);
+});

@@ -1033,7 +1033,10 @@ window.__probe = { composite, stack, contrast, inkRatio, fillRatio };
 		['bg-popover', 'backgroundColor'],
 		['bg-muted', 'backgroundColor'],
 		['bg-secondary', 'backgroundColor'],
+		// border-input follows --ds-color-border-strong, bg-field --ds-color-border;
+		// the scoped subtree sets both, so each must land on the override.
 		['border-input', 'borderTopColor'],
+		['bg-field', 'backgroundColor'],
 		['text-muted-foreground', 'color']
 	];
 	const SLOTS = [...SURFACE_SLOTS, ['bg-accent', 'backgroundColor']];

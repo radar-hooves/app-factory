@@ -2,6 +2,14 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.2] - 2026-12-12
+
+Need: a form field must meet WCAG contrast on the kit's own page (consumer: godswood, whose Inventory design lane measured every screen). Every stamped app takes it by version bump.
+
+### Changed
+
+- **Dark `muted-foreground`** `oklch(0.712 …)` → `oklch(0.760 …)`: the placeholder on a dark field (a 30% tint of `border` over its surface) was 4.09:1 on a popover and is now 4.87:1. A new test measures the composited fill on every dark surface.
+
 ## [2026.12.1] - 2026-12-03
 
 Need: the bundled faces read as generated ("I hate the font", the Principal, 03/12/2026: what would Apple do). Consumer: eight; every stamped app takes it by version bump.
