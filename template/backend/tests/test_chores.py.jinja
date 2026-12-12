@@ -491,9 +491,10 @@ def test_an_invalid_declaration_refuses_startup(
 
     with pytest.raises(RuntimeError, match=message):
         create_app()
+{%- if 'chores' not in omitted_slices %}
 
 
-{% if 'chores' not in omitted_slices %}# ── REST ─────────────────────────────────────────────────────────────────────
+# ── REST ─────────────────────────────────────────────────────────────────────
 
 
 async def test_the_list_shows_each_chores_facts_and_last_run(client: AsyncClient, declare: Declare) -> None:
