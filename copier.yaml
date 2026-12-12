@@ -122,6 +122,9 @@ _skip_if_exists:
   - config/actors.yaml
   # Extension points: the factory keeps the file whole and calls into the app's own.
   - backend/src/{{ package_name }}/app_hooks.py
+  # The package root: empty as stamped; an app whose package is also a published
+  # library carries that library's public API here.
+  - backend/src/{{ package_name }}/__init__.py
   - backend/tests/app_fixtures.py
   - frontend/tests/e2e/app-web-server.ts
   - frontend/tests/e2e/additional-web-servers.ts
