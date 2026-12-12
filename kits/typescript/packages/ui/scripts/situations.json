@@ -393,6 +393,11 @@
           "insteadOf": "a hand-built label + description + control row inside a settings Panel (use Panel pad={false})"
         },
         {
+          "name": "PaletteEditor",
+          "props": "extra?, endpoint?, title?, subtitle?, onunauthorized?, fetch?",
+          "insteadOf": "editing the app's colours by hand in app.css and redeploying, or a per-app colour page"
+        },
+        {
           "name": "About",
           "props": "name, version, description?, brand?, links?, diagnostics?, writeClipboard?",
           "insteadOf": "a per-app About page or dialogue with duplicated version, links and diagnostic copying"

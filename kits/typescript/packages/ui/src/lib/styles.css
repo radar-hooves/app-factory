@@ -1844,3 +1844,9 @@
 		}
 	}
 }
+
+/* The palette editor reads the shipped colours with the operator's lifted and put back in one task; transitions off, so nothing is seen to move. */
+.ds-no-transition,
+.ds-no-transition * {
+	transition: none !important;
+}
