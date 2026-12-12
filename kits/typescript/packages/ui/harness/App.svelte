@@ -1098,7 +1098,7 @@
 	     subtree carrying a scoped .dark class — proving the ONE documented
 	     lever (--ds-color-*) reaches every shadcn colour utility this
 	     package ships, in a scope smaller than the page, on both halves of
-	     the surface (bg-background/text-muted-foreground/border-input are
+	     the surface (bg-background/text-muted-foreground/border-input/bg-field are
 	     @poodle64/design-tokens' own keys; bg-card/bg-popover/bg-muted/
 	     bg-accent/bg-secondary are @poodle64/ui's). -->
 	{#snippet probes(probe: string)}
@@ -1110,6 +1110,7 @@
 			<div data-slot="bg-accent" class="bg-accent p-2">accent</div>
 			<div data-slot="bg-secondary" class="bg-secondary p-2">secondary</div>
 			<div data-slot="border-input" class="border-input border-4 p-2">input</div>
+			<div data-slot="bg-field" class="bg-field p-2">field</div>
 			<div data-slot="text-muted-foreground" class="text-muted-foreground p-2">muted-foreground</div>
 		</div>
 	{/snippet}
@@ -1117,7 +1118,7 @@
 		<div data-probe="root">{@render probes('root')}</div>
 		<div
 			data-probe="scoped-ds-color"
-			style="--ds-color-background: oklch(0.55 0.2 30); --ds-color-surface-1: oklch(0.55 0.2 30); --ds-color-surface-2: oklch(0.55 0.2 30); --ds-color-surface-3: oklch(0.55 0.2 30); --ds-color-border: oklch(0.55 0.2 30); --ds-color-muted-foreground: oklch(0.55 0.2 30); --ds-color-primary: oklch(0.55 0.2 30);"
+			style="--ds-color-background: oklch(0.55 0.2 30); --ds-color-surface-1: oklch(0.55 0.2 30); --ds-color-surface-2: oklch(0.55 0.2 30); --ds-color-surface-3: oklch(0.55 0.2 30); --ds-color-border: oklch(0.55 0.2 30); --ds-color-border-strong: oklch(0.55 0.2 30); --ds-color-muted-foreground: oklch(0.55 0.2 30); --ds-color-primary: oklch(0.55 0.2 30);"
 		>
 			{@render probes('scoped-ds-color')}
 		</div>
