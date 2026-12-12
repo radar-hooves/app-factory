@@ -6,9 +6,13 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
-Need: every rendered Python file passes the app's pinned `ruff format --check` and `ruff check` (consumers: core-memory, eight, earworm; radar-hooves/master-project#533).
+Need: no override nothing needs (consumer: master-project, radar-hooves/master-project#533). acorn 8.19.2 is past pnpm's one-day age hold, so an unlocked install no longer reaches 8.19.1, and no app locks it; the `acorn` override leaves `frontend/pnpm-workspace.yaml`.
 
-- `tests/conftest.py` and `alembic/env.py` no longer depend on the project name's length or sort position (`files.py` is fixed the same way in #230). The self-test renders every shape at a 2- and a 20-character name and runs the format and lint checks under the ruff the rendered pre-commit config pins.
+Consumer must change: nothing but `copier update`, then regenerate `.template-parity.json`.
+
+Need: every rendered Python file passes the app's pinned `ruff format --check` and `ruff check` (consumers: core-memory, eight, earworm, casefile; radar-hooves/master-project#533).
+
+- `config/sections/files.py`, `tests/conftest.py` and `alembic/env.py` no longer depend on the project name's length or sort position. The self-test renders every shape at a 2- and a 20-character name and runs the format and lint checks under the ruff the rendered pre-commit config pins.
 
 Consumer must change: nothing but `copier update`. Names past about 20 characters still render long import lines that ruff wraps.
 
