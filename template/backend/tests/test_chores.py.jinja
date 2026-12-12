@@ -305,6 +305,48 @@ async def test_shutdown_interrupts_the_runs_this_process_holds_and_frees_their_l
     runner._release_connection(foreign, "probe")
 
 
+def test_an_interrupted_scheduled_run_gives_its_period_back(chore_tables: None) -> None:
+    chore = _chore()
+    assert runner._begin(chore, SCHEDULE, None) is not None
+    assert not runner._is_due(chore)
+
+    runner._interrupt_all()
+
+    assert runner._is_due(chore)
+    assert runner._begin(chore, SCHEDULE, None) is not None
+    runner._unlock("probe")
+
+
+def test_an_interrupted_hand_run_leaves_the_schedule_alone(chore_tables: None) -> None:
+    chore = _chore()
+    assert runner._begin(chore, SCHEDULE, None) is not None
+    runner._finish(chore, _load()[0].id, SUCCEEDED, None)
+    runner._unlock("probe")
+    assert runner._begin(chore, HAND, "someone") is not None
+
+    runner._interrupt_all()
+
+    assert not runner._is_due(chore)
+
+
+async def test_a_stopping_supervisor_claims_nothing_more(declare: Declare, monkeypatch: pytest.MonkeyPatch) -> None:
+    declare(_chore("first"), _chore("second"))
+    stopping = asyncio.Event()
+    considered: list[str] = []
+
+    async def _consider(chore: Chore) -> None:
+        considered.append(chore.name)
+        if chore.name == "first":
+            stopping.set()
+
+    monkeypatch.setattr(runner, "_consider", _consider)
+    monkeypatch.setattr(runner, "_FACTORY_CHORES", ())
+
+    await asyncio.wait_for(runner.supervise(stopping), timeout=5)
+
+    assert considered == ["first"]
+
+
 async def test_shutdown_interrupts_a_run_cancelled_while_it_records_before_its_cleanup_frees_the_lock(
     declare: Declare, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -450,6 +492,8 @@ def test_an_invalid_declaration_refuses_startup(
 
 async def test_the_list_shows_each_chores_facts_and_last_run(client: AsyncClient, declare: Declare) -> None:
     declare(_chore())
+    _fail(_chore())
+    _make_due()
     assert runner._begin(_chore(), SCHEDULE, None) is not None
     runner._unlock("probe")
 

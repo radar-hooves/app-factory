@@ -5,9 +5,8 @@ Running one is `runner.run_by_hand`, which needs the process's event loop.
 
 from typing import Literal
 
-from sqlalchemy import select
-from sqlalchemy.dialects.postgresql import distinct_on
-from sqlalchemy.orm import Session
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, aliased
 
 from {{ package_name }}.api.chores import runner
 from {{ package_name }}.api.chores.models import ChoreRun, ChoreState
@@ -20,12 +19,14 @@ ESCALATION: Literal["escalate-once", "silent"] = "{{ 'silent' if 'alerts' in omi
 def list_chores(session: Session) -> list[ChoreRead]:
     """Every declared chore with its facts, its next due time and its latest run."""
     next_due = dict(session.execute(select(ChoreState.name, ChoreState.next_due)).all())
-    latest = {
-        run.chore: run
-        for run in session.scalars(
-            select(ChoreRun).ext(distinct_on(ChoreRun.chore)).order_by(ChoreRun.chore, ChoreRun.started_at.desc())
-        )
-    }
+    ranked = select(
+        ChoreRun,
+        func.row_number()
+        .over(partition_by=ChoreRun.chore, order_by=(ChoreRun.started_at.desc(), ChoreRun.id.desc()))
+        .label("rank"),
+    ).subquery()
+    newest = aliased(ChoreRun, ranked)
+    latest = {run.chore: run for run in session.scalars(select(newest).where(ranked.c.rank == 1))}
     return [
         ChoreRead(
             name=chore.name,

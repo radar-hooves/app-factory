@@ -351,6 +351,8 @@ async def supervise(stopping: asyncio.Event) -> None:
         while not stopping.is_set():
             try:
                 for chore in chores:
+                    if stopping.is_set():
+                        break
                     await _consider(chore)
             except Exception:
                 logger.exception("Checking the chores failed; retrying in %.0fs", tick)
@@ -371,10 +373,16 @@ def _interrupt_all() -> None:
     try:
         if run_ids:
             with get_session_factory()() as session:
-                session.execute(
+                scheduled = session.execute(
                     update(ChoreRun)
                     .where(ChoreRun.id.in_(run_ids), ChoreRun.outcome == RUNNING)
                     .values(ended_at=func.now(), outcome=INTERRUPTED, note=SHUT_DOWN)
+                    .returning(ChoreRun.chore, ChoreRun.trigger)
+                ).all()
+                session.execute(
+                    update(ChoreState)
+                    .where(ChoreState.name.in_([chore for chore, trigger in scheduled if trigger == SCHEDULE]))
+                    .values(next_due=func.least(ChoreState.next_due, func.now()))
                 )
                 session.commit()
     except Exception:
@@ -386,6 +394,8 @@ def _interrupt_all() -> None:
 
 async def shutdown() -> None:
     """Stop this process's runs: mark every run it holds `interrupted`, release its locks, then cancel the async ones.
+
+    A scheduled run's period is given back, so another process runs it again rather than waiting a period.
 
     Settled first, so a cancelled run's own cleanup finds nothing to unlock and
     its record attempt changes nothing; a sync chore's thread cannot be stopped

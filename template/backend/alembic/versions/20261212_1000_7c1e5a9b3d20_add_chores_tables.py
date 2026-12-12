@@ -9,6 +9,8 @@ declared chore is next due, on the database's clock, which is what lets it run o
 across every process; `chore_runs` records every run, `running` before it starts.
 
 Neither is workspace-scoped (`db/registry.py`): a chore is the app's, not a workspace's.
+
+An app taking this by `copier update` must repoint ``down_revision`` at its own current head.
 """
 
 from collections.abc import Sequence
