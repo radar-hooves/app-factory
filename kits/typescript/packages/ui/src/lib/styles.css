@@ -1423,29 +1423,6 @@
 		width: clamp(20rem, 30cqi, 44rem);
 	}
 
-	/* A panel page whose aside is a column reads as a pair: the content takes its
-	   own width (never under the panel measure, or what the aside leaves) and the
-	   pair centres in the frame, so spare width goes to the outer margins, not to
-	   a band between list and pane. */
-	.ds-page[data-page='panel'][data-aside='column']:not([data-fill]) {
-		justify-content: center;
-	}
-
-	.ds-page[data-page='panel'][data-aside='column']:not([data-fill]) > .ds-page-main {
-		flex: 0 1 auto;
-		min-width: min(
-			calc(100% - clamp(20rem, 30%, 44rem)),
-			calc(var(--ds-page-panel) + 2 * var(--ds-page-gutter))
-		);
-	}
-
-	/* A supporting pane's section heading sits one type step under the content's,
-	   so the pane reads as secondary to the list it supports. */
-	.ds-page-aside section > header h2 {
-		font-size: var(--text-body);
-		line-height: var(--text-body--line-height, 1.375rem);
-	}
-
 	/* The pane: flush against the rail, as wide as the rail and folded as
 	   narrow as it, its body scrolling above a pinned foot. The same body and
 	   foot fill the sheet below 64rem of window. */
