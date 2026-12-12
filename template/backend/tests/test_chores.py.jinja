@@ -218,6 +218,7 @@ async def test_a_failing_run_records_the_exception(declare: Declare) -> None:
     await runner.run_by_hand("probe", "someone")
 
     [run] = await _settled()
+    await asyncio.gather(*runner._tasks)  # the row settles before the task unlocks
     assert (run.outcome, run.note) == (FAILED, "ValueError: no way")
     assert "probe" not in runner._held
 
