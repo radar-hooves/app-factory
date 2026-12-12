@@ -310,8 +310,8 @@
 									</Select.Content>
 								</Select.Root>
 								<p class="text-muted-foreground text-xs">
-									An owner may invite and remove members and rename the {noun}; that is all the
-									role decides.
+									An owner may invite and remove members and rename the {noun}; that is all the role
+									decides.
 								</p>
 							</div>
 							<Button

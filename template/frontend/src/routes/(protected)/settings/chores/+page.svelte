@@ -217,7 +217,7 @@
 			{:else}
 				<ul class="divide-border divide-y">
 					{#each runs as run (run.id)}
-						<li class="space-y-1 py-2 first:pt-0 text-sm" data-testid="chore-run-row">
+						<li class="space-y-1 py-2 text-sm first:pt-0" data-testid="chore-run-row">
 							<div class="flex items-center justify-between gap-2">
 								<span>{formatDateTime(run.started_at)}</span>
 								<StatusBadge
