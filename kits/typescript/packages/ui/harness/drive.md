@@ -860,9 +860,10 @@ at the same window width.
 | Phone 390: no sideways scroll on the document or on `[data-slot=app-shell-content]`, for each type | the region is its own scroller, so the document-level number is blind (see `#5`) | 0px on both, all five combinations |
 | Large screens: nothing changes up to 2560px; 3840px grows the root to 24px and the column with it | rem resolution | root 16px to 24px; column 704px to 1056px |
 
-The same surfaces serve the `settings` claims (a `panel` page whose pane is
-`SettingsShell`'s section list: 248px, flush, the content scrolling inside itself
-and `<main>` not, the bar naming "Settings › Users", a sheet on a phone) and the
+The same surfaces serve the `settings` claims (`SettingsShell`'s sections are
+the rail's own list under one row back to the app, the page carries no pane, the
+content scrolling inside itself and `<main>` not, the bar naming
+"Settings › Users", the sections in the drawer on a phone) and the
 `records` and `record` ones below.
 
 ## The content texture (`?surface=texture&texture=<grid|none>`)

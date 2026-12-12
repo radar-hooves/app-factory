@@ -380,7 +380,7 @@
     {
       "key": "settings-destination",
       "title": "The settings destination",
-      "description": "The one settings surface: a grouped section list as a panel page's pane beside the section you are reading (the route declares pageType 'panel'). Sections are grouped by whose setting it is — the person's, then the workspace's. The sections themselves are Panels.",
+      "description": "The one settings surface: a grouped section list that is the app rail's own list while the page is open, under one row back to the app, and the section you are reading as the page. The page's own pane and aside stay free. Sections are grouped by whose setting it is — the person's, then the workspace's. The sections themselves are Panels.",
       "components": [
         {
           "name": "SettingsShell",

@@ -372,11 +372,11 @@ page's ink, so inverting the rail does not drag it along.
 
 ### The settings destination
 
-Settings takes one shape in every app. `SettingsShell` is that shape: a `panel`
-page whose pane is a grouped section list, flush against the rail, beside the
-section you are reading. The route declares `pageType: 'panel'`; the shell draws
-the pane and the content beside it, each scrolling on its own, and names
-"Settings › Account" in the bar.
+Settings takes one shape in every app. `SettingsShell` is that shape: a grouped
+section list that is the app rail's own list while the page is open, under one
+row "Back to {brand}", with the section you are reading as the page. The page
+registers no pane, so its own `PagePane` and `PageAside` stay free. The bar
+names "Settings › Account".
 
 ```svelte
 <script lang="ts">
@@ -403,7 +403,6 @@ the pane and the content beside it, each scrolling on its own, and names
 	];
 </script>
 
-<!-- routes/(protected)/settings/+layout.ts returns { pageType: 'panel' }. -->
 <SettingsShell {sections} currentPath={page.url.pathname}>
 	{@render children()}
 </SettingsShell>
@@ -413,8 +412,8 @@ the pane and the content beside it, each scrolling on its own, and names
 | ------------- | ------------------------------------------------------------------------------ |
 | `sections`    | Groups of `NavItem`, bare items, or a mix: the rail's own vocabulary.         |
 | `currentPath` | Which row is the page. Prefix-matched on the segment boundary, as the rail is. |
-| `listLabel`   | The list's accessible name, and the bar action's that opens it as a sheet. Defaults to `Settings sections`. |
-| `title`       | What the bar and the sheet call the destination. Defaults to `Settings`.       |
+| `listLabel`   | The list's accessible name. Defaults to `Settings sections`. |
+| `title`       | What the bar calls the destination. Defaults to `Settings`.       |
 | `selected`, `onSelect` | A single-route app (no `/settings/*` routes): instead of `currentPath`, pass sections as `{ id, label, icon? }`, the current `id` and a callback. Rows become buttons; the app owns the state. |
 
 A setting inside a section is a `SettingsRow`: `label`, optional `description`, the control as children (a Switch, a Select, a Button), and `controlId` to tie the label to the control, and `icon` for a mark before the name (a service's glyph, a kind of setting); a state beside the control is a `StatusBadge`, which carries the kit's tone. Use it in `<Panel pad={false}>`; the row sits on the panel's own edge with a rule under it. From 86rem of frame, in a `panel` page, a section of rows takes the frame's width and the rows flow across it in as many 30rem columns as fit, so a short list fills a wide screen instead of standing in a 52rem column.

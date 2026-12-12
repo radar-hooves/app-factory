@@ -17,6 +17,7 @@
 	 * `types.ts` on `children` for why the nested rail won over
 	 * modules-on-the-top-bar, and why the depth cap is one.
 	 */
+	import type { Snippet } from 'svelte';
 	import ChevronRight from '#lib/icons/caret-right.svelte';
 	import {
 		hasActiveNavChild,
@@ -39,6 +40,7 @@
 		selected,
 		onSelect,
 		firstLink = $bindable(null),
+		lead,
 		class: className
 	}: {
 		nav?: NavSource;
@@ -69,6 +71,8 @@
 		 * thing that just opened rather than behind it.
 		 */
 		firstLink?: HTMLElement | null;
+		/** One row ahead of the groups, for a link that is not one of them (the way back out). */
+		lead?: Snippet;
 		class?: string;
 	} = $props();
 
@@ -271,6 +275,7 @@
 	data-collapsed={iconOnly ? 'true' : undefined}
 	data-peek={collapsed && peek ? 'true' : undefined}
 >
+	{#if lead}<div class="flex flex-col gap-1">{@render lead()}</div>{/if}
 	{#each groups as group, i (group.heading ?? group.items[0]?.href ?? i)}
 		<div class="flex flex-col gap-1">
 			{#if group.heading && !collapsed}

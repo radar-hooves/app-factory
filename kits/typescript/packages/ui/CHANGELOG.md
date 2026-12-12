@@ -2,6 +2,19 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.11] - 2026-12-13
+
+Need: a settings page must be able to carry its own supporting pane without the layout judge counting three navigation panes (consumer: every stamped app, via master-project; radar-hooves/app-factory#231, settings pages judged for an empty band). The app rail and SettingsShell's PagePane were two navigation columns.
+
+### Changed
+
+- **`SettingsShell` inside an `AppShell` puts its sections in the rail**, in place of the app's `nav`, under one row "Back to {brandTitle}" (a link to `homeHref`, "Back" with no `brandTitle`). It registers no `PagePane` and renders only its children, so the page's own `PagePane` and `PageAside` are free. The bar reads "Settings › {section}" as before. Routed (`currentPath`) and state-driven (`selected`, `onSelect`) modes both work. Outside a shell it draws the same `panel` frame as before.
+- **`PageSlots` gains `rail`** (`PageRailRegistration`): what the rail shows instead of `nav` while set, withdrawn when its page unmounts. `AppNav` gains a `lead` snippet, one row ahead of its groups.
+
+### Consumer must change
+
+Take `^2026.12.11`. The sections sheet and its bar action (`ds-page-pane-open`) are gone from settings pages: the phone drawer carries the sections. An app that read `.ds-page-pane` on its settings page drops it.
+
 ## [2026.12.10] - 2026-12-12
 
 Need: the factory's Colours page must pass an app's layout gate (consumers: caspo, earworm, core-memory; radar-hooves/master-project#533). The judge faulted the page's repeated heading, a byline of 93 to 105 characters, faint "Shipped" labels and a label squeezed to one word at 411 px.

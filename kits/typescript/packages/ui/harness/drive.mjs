@@ -3584,80 +3584,71 @@ for (const scheme of ['light', 'dark']) {
 }
 
 // ---------------------------------------------------------------------------
-// The settings destination (#39): a `panel` page whose pane is the section
-// list (SettingsShell registers it as a PagePane; AppNav is its body).
+// The settings destination (#39): its sections are the app rail's own list
+// (SettingsShell registers a rail; AppNav is the rail's body), under one row
+// back to the app, and the page registers no pane of its own.
 //
 // Every claim here is a layout fact, which is exactly why it is not in
-// src/test/: whether the pane is really the rail's width and flush against it,
-// whether the pane and the content scroll INDEPENDENTLY (`overflow-y: auto` does
-// nothing unless a height bounds the box, and jsdom reports every scrollHeight
-// as 0 either way), whether the content sits one gutter from the pane, and
-// whether the same page gives the list up to a sheet on a phone instead of
-// crushing the content into a sliver.
+// src/test/: whether the page's content scrolls INDEPENDENTLY of the rail
+// (`overflow-y: auto` does nothing unless a height bounds the box, and jsdom
+// reports every scrollHeight as 0 either way), whether the content sits one
+// gutter from the rail, and whether the same sections reach a phone through
+// the drawer.
 // ---------------------------------------------------------------------------
 {
 	const { context, page, errors } = await open('surface=settings', { width: 1440, height: 900 });
-	await page.waitForSelector('[data-testid="ds-page-pane"]');
+	await page.waitForSelector('.ds-shell-rail .ds-nav-item');
 	await page.addStyleTag({ content: SETTLE });
 
 	const desktop = await page.evaluate(() => {
 		const rect = (el) => el.getBoundingClientRect();
 		const main = document.querySelector('[data-slot="app-shell-content"]');
-		const pane = document.querySelector('[data-testid="ds-page-pane"]');
-		const body = pane.querySelector('.ds-page-pane-body');
+		const rail = document.querySelector('.ds-shell-rail');
+		const list = rail.querySelector('nav[aria-label="Settings sections"]');
 		const content = main.querySelector('.ds-page-main');
-		const active = pane.querySelector('a[aria-current="page"]');
+		const active = list.querySelector('a[aria-current="page"]');
+		const links = [...list.querySelectorAll('a')];
 		return {
-			paneWidth: rect(pane).width,
-			paneLeft: rect(pane).left,
-			railRight: rect(document.querySelector('.ds-shell-rail')).right,
-			bodyOverflowY: getComputedStyle(body).overflowY,
+			railNavs: [...rail.querySelectorAll('nav')].map((n) => n.getAttribute('aria-label')),
+			back: links[0] ? { label: links[0].textContent.trim(), href: links[0].getAttribute('href') } : null,
+			paneInPage: document.querySelector('[data-testid="ds-page-pane"]') !== null,
 			contentOverflowY: getComputedStyle(content).overflowY,
 			contentScrolls: content.scrollHeight > content.clientHeight,
 			mainScrolls: main.scrollHeight > main.clientHeight,
-			// Side by side, not stacked: the content's top is the pane's top.
-			stacked: rect(content).top > rect(pane).top + 1,
-			// The rule is on the inline-end edge, where a left-to-right reader
-			// expects it, and it is a real resolved width rather than a class that
-			// compiled to nothing.
-			paneBorderInlineEnd: getComputedStyle(pane).borderInlineEndWidth,
-			paneBorderBottom: getComputedStyle(pane).borderBottomWidth,
+			// The content starts where the rail ends: one column beside it.
+			contentLeft: rect(content).left,
+			railRight: rect(rail).right,
 			activeIndicatorWidth: active
 				? getComputedStyle(active.querySelector('.ds-nav-indicator')).width
 				: null,
 			// The one row that says which section you are in.
-			activeCount: pane.querySelectorAll('a[aria-current="page"]').length,
+			activeCount: list.querySelectorAll('a[aria-current="page"]').length,
 			// The personal group is present in the data and EMPTY; it must not
 			// render an eyebrow with nothing under it.
-			headings: [...pane.querySelectorAll('.ds-nav-heading')].map((h) => h.textContent.trim()),
+			headings: [...list.querySelectorAll('.ds-nav-heading')].map((h) => h.textContent.trim()),
 			location: ((el) => (el ? [...el.querySelectorAll('li')].map((li) => li.innerText.trim()).join(' › ') : null))(document.querySelector('[data-testid="ds-shell-title"]'))
 		};
 	});
 
 	check(
-		'settings: the section list is the rail\'s width (248px) and flush against it at 1440',
-		Math.round(desktop.paneWidth) === 248 && Math.abs(desktop.paneLeft - desktop.railRight) < 0.5,
-		`pane ${desktop.paneWidth.toFixed(1)}px at ${desktop.paneLeft.toFixed(1)}px, rail right ${desktop.railRight.toFixed(1)}px`
+		'settings: the rail carries the sections list and no second navigation in its place',
+		desktop.railNavs.join('|') === 'Settings sections',
+		desktop.railNavs.join(' | ')
 	);
 	check(
-		'settings: the two columns are side by side, not stacked',
-		!desktop.stacked,
-		desktop.stacked ? 'the content starts below the list' : 'same top edge'
+		'settings: the first row is the one way back to the app',
+		desktop.back?.label === 'Back to Harness' && desktop.back.href === '/',
+		JSON.stringify(desktop.back)
 	);
-	// The pair that matters: BOTH are their own scroller, so a long settings
-	// page cannot push the section list out of reach, and <main> itself never moves.
+	check(
+		'settings: the page carries no pane of its own, the content sits beside the rail',
+		!desktop.paneInPage && desktop.contentLeft >= desktop.railRight - 0.5,
+		`pane in page ${desktop.paneInPage}, content left ${desktop.contentLeft.toFixed(1)}px, rail right ${desktop.railRight.toFixed(1)}px`
+	);
 	check(
 		'settings: the content scrolls inside itself, the page does not',
-		desktop.bodyOverflowY === 'auto' &&
-			desktop.contentOverflowY === 'auto' &&
-			desktop.contentScrolls &&
-			!desktop.mainScrolls,
-		`list ${desktop.bodyOverflowY}, content ${desktop.contentOverflowY}, content scrollable ${desktop.contentScrolls}, main scrollable ${desktop.mainScrolls}`
-	);
-	check(
-		'settings: the list carries an inline-end rule and no bottom rule',
-		parseFloat(desktop.paneBorderInlineEnd) > 0 && parseFloat(desktop.paneBorderBottom) === 0,
-		`inline-end ${desktop.paneBorderInlineEnd}, bottom ${desktop.paneBorderBottom}`
+		desktop.contentOverflowY === 'auto' && desktop.contentScrolls && !desktop.mainScrolls,
+		`content ${desktop.contentOverflowY}, content scrollable ${desktop.contentScrolls}, main scrollable ${desktop.mainScrolls}`
 	);
 	// Colour alone never carries the active state (WCAG 1.4.1). The edge bar is
 	// the rail's own element, so this also proves the list is AppNav rather than
@@ -3673,7 +3664,7 @@ for (const scheme of ['light', 'dark']) {
 		desktop.headings.join(' | ') || '(none)'
 	);
 	check(
-		'settings: the bar names where you are, "Settings › Users", since the rail has no row',
+		'settings: the bar names where you are, "Settings › Users"',
 		desktop.location === 'Settings › Users',
 		`bar: ${JSON.stringify(desktop.location)}`
 	);
@@ -3701,11 +3692,11 @@ for (const width of [1440, 800, 375]) {
 	);
 }
 
-// The phone. The list leaves the page for a sheet opened from the bar: a 248px
-// column here would leave the content a sliver.
+// The phone. The sections are the drawer's list, behind the bar's menu: the
+// page keeps the whole width and no second control opens them.
 for (const width of [375, 320]) {
 	const { context, page, errors } = await open('surface=settings', { width, height: 780 });
-	await page.waitForSelector('[data-testid="ds-page-pane-open"]');
+	await page.waitForSelector('[data-testid="ds-shell-menu"]');
 	await page.addStyleTag({ content: SETTLE });
 
 	const phone = await page.evaluate(() => {
@@ -3713,6 +3704,7 @@ for (const width of [375, 320]) {
 		const content = main.querySelector('.ds-page-main');
 		return {
 			paneInPage: document.querySelector('[data-testid="ds-page-pane"]') !== null,
+			paneOpen: document.querySelector('[data-testid="ds-page-pane-open"]') !== null,
 			contentWidth: content.getBoundingClientRect().width,
 			contentScrolls: content.scrollHeight > content.clientHeight,
 			mainScrolls: main.scrollHeight > main.clientHeight,
@@ -3721,9 +3713,9 @@ for (const width of [375, 320]) {
 		};
 	});
 	check(
-		`settings @ ${width}px: no list in the page, the content takes the whole width`,
-		!phone.paneInPage && Math.round(phone.contentWidth) === width,
-		`pane in page ${phone.paneInPage}, content ${phone.contentWidth.toFixed(1)}px of ${width}px`
+		`settings @ ${width}px: no pane and no sheet action, the content takes the whole width`,
+		!phone.paneInPage && !phone.paneOpen && Math.round(phone.contentWidth) === width,
+		`pane in page ${phone.paneInPage}, pane action ${phone.paneOpen}, content ${phone.contentWidth.toFixed(1)}px of ${width}px`
 	);
 	check(
 		`settings @ ${width}px: one scroller, the content — the page itself does not scroll`,
@@ -3736,21 +3728,21 @@ for (const width of [375, 320]) {
 		`document ${phone.documentWidth}px in ${width}px, main +${phone.mainOverflow}px`
 	);
 
-	await page.click('[data-testid="ds-page-pane-open"]');
-	await page.waitForSelector('[role="dialog"] .ds-nav-item');
-	const sheet = await page.evaluate(() => {
-		const dialog = document.querySelector('[role="dialog"]');
-		return [...dialog.querySelectorAll('.ds-nav-item')].map((row) => {
+	await page.click('[data-testid="ds-shell-menu"]');
+	await page.waitForSelector('[data-testid="ds-shell-drawer"] .ds-nav-item');
+	const drawer = await page.evaluate(() => {
+		const dialog = document.querySelector('[data-testid="ds-shell-drawer"]');
+		return [...dialog.querySelectorAll('nav[aria-label="Settings sections"] .ds-nav-item')].map((row) => {
 			const rect = row.getBoundingClientRect();
 			return { label: row.textContent.trim(), width: rect.width, left: rect.left, right: rect.right };
 		});
 	});
-	// Every section reachable: each row is in the sheet, has a real box, and is
-	// inside the viewport horizontally.
+	// Every section reachable: the way back and each section are in the drawer,
+	// have a real box, and are inside the viewport horizontally.
 	check(
-		`settings @ ${width}px: the bar opens a sheet with every section as a real box inside the viewport`,
-		sheet.length === 5 && sheet.every((r) => r.width > 0 && r.left >= -0.5 && r.right <= width + 0.5),
-		sheet.map((r) => `${r.label} ${r.width.toFixed(0)}px@${r.left.toFixed(0)}`).join(', ')
+		`settings @ ${width}px: the drawer lists the way back and every section as a real box inside the viewport`,
+		drawer.length === 6 && drawer.every((r) => r.width > 0 && r.left >= -0.5 && r.right <= width + 0.5),
+		drawer.map((r) => `${r.label} ${r.width.toFixed(0)}px@${r.left.toFixed(0)}`).join(', ')
 	);
 	check(`settings @ ${width}px: no page error`, errors.length === 0, JSON.stringify(errors));
 	await context.close();
@@ -3830,13 +3822,13 @@ for (const density of ['comfortable', 'compact']) {
 		width: 1440,
 		height: 900
 	});
-	await page.waitForSelector('[data-testid="ds-page-pane"]');
+	await page.waitForSelector('.ds-shell-rail .ds-nav-item');
 	await page.addStyleTag({ content: SETTLE });
 
 	const measured = await page.evaluate(() => ({
-		railRow: document.querySelector('.ds-shell-rail .ds-nav-item').getBoundingClientRect().height,
+		railRow: document.querySelector('.ds-shell-rail nav .ds-nav-item').getBoundingClientRect().height,
 		settingsRow: document
-			.querySelector('[data-testid="ds-page-pane"] .ds-nav-item')
+			.querySelector('.ds-shell-rail nav[aria-label="Settings sections"] [aria-current="page"]')
 			.getBoundingClientRect().height,
 		paneButton: document
 			.querySelector('.ds-page-main [data-slot="panel-footer"] button')
@@ -3844,7 +3836,7 @@ for (const density of ['comfortable', 'compact']) {
 	}));
 
 	check(
-		`settings @ density=${density}: a section row is the rail's row, to the pixel`,
+		`settings @ density=${density}: a section row is the way-back row's height, to the pixel`,
 		Math.abs(measured.settingsRow - measured.railRow) < 0.5,
 		`settings ${measured.settingsRow.toFixed(1)}px vs rail ${measured.railRow.toFixed(1)}px`
 	);

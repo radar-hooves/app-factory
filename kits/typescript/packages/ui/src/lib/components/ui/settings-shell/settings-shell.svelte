@@ -16,38 +16,26 @@
 
 <script lang="ts">
 	/**
-	 * The settings destination: its sections are a `panel` page's pane
-	 * (`PagePane`), flush against the rail, and the section you are reading is
-	 * the page beside it. The route declares `pageType: 'panel'`; this sets no
-	 * width, padding or scroller of its own. Below 64rem of window the sections
-	 * open as a sheet from the bar.
+	 * The settings destination. Inside an AppShell its sections are the rail's
+	 * own list (`PageRailRegistration`), under one row back to the app, and the
+	 * page renders only the section being read, so the page's own pane and
+	 * aside stay free. The bar names "Settings › Account". Outside a shell (a
+	 * desktop window) it draws a `panel` frame with the list in its pane.
 	 *
-	 * The list renders through AppNav rather than a row renderer of its own:
-	 * AppNav already owns the group eyebrow, the active row's leading edge and
-	 * tint, `aria-current="page"`, the segment-safe prefix match and truncation,
-	 * so a row is the same row everywhere in the household.
-	 *
-	 * Grouping is by WHOSE setting it is — the person's, then the workspace's —
-	 * because that is the only split a reader can predict. A group whose `items`
-	 * is empty renders nothing (`toGroups` drops it). One label per row, nothing
-	 * beneath it: the page introduces its own sections (Panel's `description`).
-	 *
-	 * The bar names where the reader is, "Settings › Account": the rail has no
-	 * row for Settings (it opens from the account menu), so the pane says it.
+	 * The list is AppNav's: the group eyebrow, the active row's edge and tint,
+	 * `aria-current`, the segment-safe prefix match. Group by WHOSE setting it
+	 * is, the person's then the workspace's; a group with no `items` renders
+	 * nothing. One label per row; the page introduces its own sections.
 	 */
 	import type { Snippet } from 'svelte';
-	import X from '#lib/icons/x.svelte';
-	import SettingsIcon from '#lib/icons/gear.svelte';
 	import AppNav from '../app-shell/app-nav.svelte';
-	import PagePane from '../app-shell/page-pane.svelte';
-	import { getPageSlots } from '../app-shell/page.js';
-	import { activeNavTitle, toItems, TITLE_SEPARATOR, type NavSource } from '../app-shell/types.js';
-	import Button from '../button/button.svelte';
+	import { getPageSlots, type PageRailRegistration } from '../app-shell/page.js';
+	import type { NavSource } from '../app-shell/types.js';
 
 	type Shared = {
 		/** The list's accessible name. */
 		listLabel?: string;
-		/** What the destination is called, in the bar and over the sheet. */
+		/** What the destination is called, in the bar. */
 		title?: string;
 		children: Snippet;
 	};
@@ -100,51 +88,34 @@
 			: (sections as NavSource)
 	);
 
-	const here = $derived(
-		onSelect
-			? toItems(nav).find((item) => item.href === selected)?.label
-			: activeNavTitle(nav, currentPath)
-	);
-	const location = $derived(here ? `${title}${TITLE_SEPARATOR}${here}` : title);
+	const slots = getPageSlots();
 
-	// Without a shell (a desktop window, an element) nothing hosts the pane, so
-	// the same panel frame is drawn here.
-	const hosted = getPageSlots() !== undefined;
+	$effect(() => {
+		if (!slots) return;
+		const registration: PageRailRegistration = {
+			title,
+			label: listLabel,
+			sections: nav,
+			currentPath,
+			selected,
+			onSelect
+		};
+		slots.rail = registration;
+		return () => {
+			if (slots.rail === registration) slots.rail = null;
+		};
+	});
 </script>
 
-{#snippet list(close: () => void)}
-	<AppNav
-		{nav}
-		{currentPath}
-		{selected}
-		onSelect={onSelect
-			? (id: string) => {
-					onSelect(id);
-					close();
-				}
-			: undefined}
-		label={listLabel}
-	/>
-{/snippet}
-
-{#if !hosted}
+{#if !slots}
 	<div class="ds-page" data-page="panel">
-		<div class="ds-page-pane"><div class="ds-page-pane-body">{@render list(() => {})}</div></div>
+		<div class="ds-page-pane">
+			<div class="ds-page-pane-body">
+				<AppNav {nav} {currentPath} {selected} {onSelect} label={listLabel} />
+			</div>
+		</div>
 		<div class="ds-page-main">{@render children()}</div>
 	</div>
 {:else}
-	<PagePane label={listLabel} icon={SettingsIcon} {location}>
-		{#snippet body(state)}
-			{#if state.mode === 'sheet'}
-				<div class="border-border flex items-center justify-between gap-2 border-b py-2 ps-4 pe-2">
-					<h2 class="text-sm font-medium">{title}</h2>
-					<Button variant="ghost" size="icon" aria-label="Close {title}" onclick={state.close}>
-						<X />
-					</Button>
-				</div>
-			{/if}
-			{@render list(state.close)}
-		{/snippet}
-	</PagePane>
 	{@render children()}
 {/if}
