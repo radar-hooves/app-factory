@@ -6,6 +6,13 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: the template's own code type-checks on the floors it declares, and an app with no `github_repo` answer gets a valid `renovate.json` (consumer: pebblestone, radar-hooves/master-project#533, DiegoSeagull/pebblestone#929 on v2026.12.23).
+
+- `api/chores/service.py` reads `ChoreState` through `.tuples().all()`, so it type-checks on SQLAlchemy 2.0.50 (the declared floor) and 2.1 alike. The floor stays: raising it to 2.1 would have broken an app's own checks (pebblestone: 75), where this change costs no app anything. `tests/template/test_chores_sqlalchemy_floor.py` renders the chores files and runs mypy at the declared floor.
+- `renovate.json` extends the app's `.github/renovate-app` preset only when `github_repo` is answered; an empty answer no longer renders the invalid `local>//.github/renovate-app`. `tests/template/test_renovate_preset.py` covers both answers.
+
+Consumer must change: `copier update`, then regenerate `.template-parity.json`. An app carrying a mypy override for the chores service drops it.
+
 Need: the stamped chores and colours pages pass an app's UI-drift gate, and lose the layout faults a judge can fix in them (consumers: earworm, caspo, core-memory; radar-hooves/master-project#533, the v2026.12.22 sweep). earworm's drift gate failed on the five `sm:` viewport variants in `settings/chores/+page.svelte`; caspo's layout gate judged `/settings/chores` and `/settings/colours` "fix" in three samples of three.
 
 - `settings/chores/+page.svelte`: no viewport variant (the fresh render banks 5, all in `workspaces/`, and the page adds none). Its columns and the note column gate on the page's own width (`@container`, `@xl:`); the last-run note keeps a reading measure and no longer strands "seconds."; "Run now" keeps its label on a phone.

@@ -18,7 +18,7 @@ ESCALATION: Literal["escalate-once", "silent"] = "{{ 'silent' if 'alerts' in omi
 
 def list_chores(session: Session) -> list[ChoreRead]:
     """Every declared chore with its facts, its next due time and its latest run."""
-    next_due = dict(session.execute(select(ChoreState.name, ChoreState.next_due)).all())
+    next_due = dict(session.execute(select(ChoreState.name, ChoreState.next_due)).tuples().all())
     ranked = select(
         ChoreRun,
         func.row_number()
