@@ -1,0 +1,53 @@
+"""HTTP routes for chores: the operator's side, which the admin page calls.
+
+Gated by the reserved `admin` entitlement: the ROUTER carries the read gate and
+the run route adds the write gate, per entitlements.py. A chore's own schedule
+is the runner's (`runner.supervise`); this router only reads and runs by hand.
+"""
+
+from fastapi import APIRouter, Query
+
+from {{ package_name }}.api.chores import runner, service
+from {{ package_name }}.api.chores.schemas import ChoreRead, ChoreRunRead
+from {{ package_name }}.deps import CurrentUser, SessionDep
+from {{ package_name }}.entitlements import module_dependency
+
+router = APIRouter(dependencies=[module_dependency("admin")])
+
+MAX_PAGE_SIZE = 100
+
+
+@router.get("/", response_model=list[ChoreRead], operation_id="listChores")
+def list_chores(session: SessionDep) -> list[ChoreRead]:
+    """Every declared chore with its facts, when it is next due and its last run."""
+    return service.list_chores(session)
+
+
+@router.get("/{name}/runs", response_model=list[ChoreRunRead], operation_id="listChoreRuns")
+def list_chore_runs(
+    name: str,
+    session: SessionDep,
+    limit: int = Query(default=20, ge=1, le=MAX_PAGE_SIZE, description="How many of the newest to return"),
+) -> list[ChoreRunRead]:
+    """The newest runs of one chore, newest first.
+
+    Raises:
+        NotFoundError: no chore of that name is declared.
+    """
+    return [ChoreRunRead.model_validate(run) for run in service.list_runs(session, name, limit=limit)]
+
+
+@router.post(
+    "/{name}/run",
+    response_model=ChoreRunRead,
+    dependencies=[module_dependency("admin", write=True)],
+    operation_id="runChore",
+)
+async def run_chore(name: str, user: CurrentUser) -> ChoreRunRead:
+    """Start one run of a chore now and return it, `running`. Its schedule is untouched.
+
+    Raises:
+        NotFoundError: no chore of that name is declared.
+        ConflictError: it is already running, in this process or another.
+    """
+    return ChoreRunRead.model_validate(await runner.run_by_hand(name, user.username))

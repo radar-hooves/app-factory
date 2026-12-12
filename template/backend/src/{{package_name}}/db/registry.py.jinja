@@ -24,6 +24,7 @@ from {{ package_name }}.api.agent.quota import AgentQuestionCount
 {% if 'alerts' not in omitted_slices -%}
 from {{ package_name }}.api.alerts.models import Alert
 {% endif -%}
+from {{ package_name }}.api.chores.models import ChoreRun, ChoreState
 from {{ package_name }}.api.example.models import ExampleItem  # noqa: F401
 {% if 'feedback' not in omitted_slices -%}
 from {{ package_name }}.api.feedback.models import FeedbackReport
@@ -83,6 +84,8 @@ WORKSPACE_EXEMPT: dict[type, str] = {
 {%- if 'alerts' not in omitted_slices %}
     Alert: "no per-workspace division: what a machine told this deployment's operator, raised naming no workspace and read under the reserved admin entitlement",
 {%- endif %}
+    ChoreState: "no per-workspace division: when each chore the app declares is next due, one row per chore for the whole deployment",
+    ChoreRun: "no per-workspace division: the record of a chore's run, which is the app's and names no workspace",
     SettingOverride: "app-level settings row: a runtime setting is deployment-wide, read and written under the reserved admin entitlement (app-factory docs/design/settings.md)",
     SettingChange: "app-level settings row: the append-only audit trail for SettingOverride, same scope",
 }

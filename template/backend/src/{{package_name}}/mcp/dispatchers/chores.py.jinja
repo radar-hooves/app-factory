@@ -1,0 +1,67 @@
+"""MCP tool over the chores slice: the self-management index's read, a chore's history, and a run by hand.
+
+`ActorGateMiddleware` (`mcp/auth.py`) has refused every unregistered caller before
+this tool runs. A person needs `admin:write`, which the REST run route requires.
+"""
+
+import asyncio
+from typing import Literal
+
+from fastmcp import FastMCP
+from fastmcp.exceptions import ToolError
+
+from {{ package_name }}.api.chores import runner, service
+from {{ package_name }}.api.chores.schemas import ChoreRunRead
+from {{ package_name }}.db.session import get_session_factory
+from {{ package_name }}.exceptions import BackendBaseException
+from {{ package_name }}.mcp.auth import requires, resolve_actor
+
+MAX_LIMIT = 100
+
+
+def _list() -> list[dict[str, object]]:
+    with get_session_factory()() as session:
+        return [chore.model_dump(mode="json") for chore in service.list_chores(session)]
+
+
+def _runs(name: str, limit: int) -> list[dict[str, object]]:
+    with get_session_factory()() as session:
+        runs = service.list_runs(session, name, limit=limit)
+        return [ChoreRunRead.model_validate(run).model_dump(mode="json") for run in runs]
+
+
+def register_chore_tools(mcp: FastMCP) -> None:
+    """Register the `chores` dispatcher on `mcp`."""
+
+    @mcp.tool(meta=requires("admin", write=True))
+    async def chores(
+        action: Literal["list", "runs", "run"],
+        name: str | None = None,
+        limit: int = 20,
+    ) -> list[dict[str, object]] | dict[str, object]:
+        """The functions this app runs once per period, and their history.
+
+        Actions:
+            list: every chore with its facts for the self-management index (name,
+                purpose, kind, acts, autonomy, period_seconds, mechanism,
+                escalation), when it is next due and its last run.
+            runs: the newest runs of one chore, newest first. Needs `name`.
+            run: start one run of a chore now and return it, `running`; its
+                schedule is untouched. Needs `name`. Refused while it is running.
+
+        Args:
+            action: "list", "runs" or "run".
+            name: the chore's name, as `list` shows it.
+            limit: how many runs `runs` returns, 1 to 100.
+        """
+        if action == "list":
+            return await asyncio.to_thread(_list)
+        if name is None:
+            raise ToolError(f"{action} needs a name")
+        try:
+            if action == "runs":
+                return await asyncio.to_thread(_runs, name, max(1, min(limit, MAX_LIMIT)))
+            run = await runner.run_by_hand(name, resolve_actor().id)
+        except BackendBaseException as exc:
+            raise ToolError(exc.message) from exc
+        return ChoreRunRead.model_validate(run).model_dump(mode="json")

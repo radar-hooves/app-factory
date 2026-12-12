@@ -24,6 +24,11 @@ none of them behaves exactly as it does today.
     method) with what guards it instead: the caller's own record, a signature
     over a webhook's body. `tests/test_route_walk.py` passes them and fails
     one that names no route.
+  - `CHORES: tuple[Chore, ...]` — functions this app runs once per period across
+    every process it runs, each a `Chore` (`api/chores/declaration.py`): a name,
+    a no-argument `run_once` returning a note, a period, and the self-management
+    index's facts. `api/chores/runner.py` runs them, records every run and
+    raises an alert through the alerts slice when one starts failing.
   - `mcp_auth(app)` — `main.py` gates /mcp with this instead of the factory's
     Authentik bearer check. For an app that is itself an authority for machine
     identity, in front of which a second gate closes the surface.

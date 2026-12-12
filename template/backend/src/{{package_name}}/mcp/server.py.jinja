@@ -36,6 +36,7 @@ from {{ package_name }}.mcp.auth import ActorGateMiddleware, person_may, require
 {%- if 'alerts' not in omitted_slices %}
 from {{ package_name }}.mcp.dispatchers.alerts import register_alert_tools
 {%- endif %}
+from {{ package_name }}.mcp.dispatchers.chores import register_chore_tools
 {%- if 'feedback' not in omitted_slices %}
 from {{ package_name }}.mcp.dispatchers.feedback import register_feedback_tools
 {%- endif %}
@@ -63,7 +64,7 @@ def create_mcp_server() -> FastMCP:
     # untouched (actors.yaml is its gate).
     mcp.add_middleware(AuthMiddleware(auth=person_may))
 
-    # The feedback and alerts slices' tools come from the factory, same as their
+    # The feedback, alerts and chores tools come from the factory, same as their
     # HTTP routers (api/main.py). Register this app's own domain dispatchers
     # beside them as it grows.
 {%- if 'feedback' not in omitted_slices %}
@@ -72,6 +73,7 @@ def create_mcp_server() -> FastMCP:
 {%- if 'alerts' not in omitted_slices %}
     register_alert_tools(mcp)
 {%- endif %}
+    register_chore_tools(mcp)
 
     @mcp.tool(meta=requires())
     def health_check() -> dict[str, str]:

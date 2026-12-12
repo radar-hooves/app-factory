@@ -25,10 +25,8 @@ interchangeable (rules-library/platform/canonical-app-shape.md):
     `app_hooks.mcp_auth` instead; everything else here is unchanged.
 """
 
-{% if 'agent' not in omitted_slices -%}
 import asyncio
 import contextlib
-{% endif -%}
 import logging
 {%- if not headless %}
 import os
@@ -58,13 +56,14 @@ from {{ package_name }}.api.agent import ask as agent_turns
 from {{ package_name }}.api.agent import chat as agent_chat
 from {{ package_name }}.api.agent import jobs as agent_jobs
 {%- endif %}
+from {{ package_name }}.api.chores import runner as chores
 from {{ package_name }}.api.main import api_router
 from {{ package_name }}.app_hooks import API_DESCRIPTION, OPENAPI_TAGS, lifespan_tasks, register
 from {{ package_name }}.config import Settings, get_settings
 {%- if not headless %}
 from {{ package_name }}.config.paths import frontend_build_dir
 {%- endif %}
-from {{ package_name }}.db.session import get_engine{% if 'agent' not in omitted_slices %}, get_session_factory{% endif %}
+from {{ package_name }}.db.session import get_engine
 {%- if not headless %}
 from {{ package_name }}.elements import register_elements
 {%- endif %}
@@ -222,31 +221,23 @@ class _SPAMount(Mount):
 @asynccontextmanager
 async def _db_lifespan(app: FastAPI, settings: Settings) -> AsyncGenerator[None]:
     """Refuse to start on a persona this app cannot open, warm the database engine,
-    supervise agent jobs for the life of the worker, end this worker's own
-    runs and turns on shutdown, then dispose the engine.
+    end this worker's own runs and turns on shutdown, then dispose the engine.
 
-    The supervisor settles a job whose process has died, in whichever worker
-    sweeps first (`jobs.supervise`, which also retries an unsettled lesson
-    report — `api/agent/lessons.py`); `jobs.shutdown` ends the runs THIS
-    worker holds, while the engine they settle through is still open. Both
-    are factory-owned (never an `app_hooks.lifespan_tasks` default) so every
-    app that carries the agent-jobs slice gets them via `copier update`
-    picking up this file, not only a fresh stamp — an app's own
-    `app_hooks.py` is sanctioned-per-app and copier never overwrites it, so a
-    default living there would reach nobody who already has one.
+    `jobs.shutdown` ends the agent runs THIS worker holds, while the engine
+    they settle through is still open. It is factory-owned (never an
+    `app_hooks.lifespan_tasks` default) so every app that carries the
+    agent-jobs slice gets it via `copier update` picking up this file, not
+    only a fresh stamp — an app's own `app_hooks.py` is sanctioned-per-app and
+    copier never overwrites it, so a default living there would reach nobody
+    who already has one. The sweeps that settle a job whose process died are
+    chores (`api/agent/chores.py`), run by `_chores_lifespan`.
     """
     agent_chat.load(settings.agent)
     engine = get_engine()
     app.state.engine = engine
-    stopping = asyncio.Event()
-    supervisor = asyncio.create_task(agent_jobs.supervise(get_session_factory(), settings.agent, stopping))
     try:
         yield
     finally:
-        stopping.set()
-        # A sweep stuck on an unreachable database is not waited on for long.
-        with contextlib.suppress(TimeoutError):
-            await asyncio.wait_for(supervisor, timeout=10)
         await agent_jobs.shutdown()
         await agent_turns.shutdown()
         engine.dispose()
@@ -263,6 +254,26 @@ async def _db_lifespan(app: FastAPI, settings: Settings) -> AsyncGenerator[None]
 {%- endif %}
 
 
+@asynccontextmanager
+async def _chores_lifespan() -> AsyncGenerator[None]:
+    """Run the declared chores for the life of the worker (`api/chores/runner.py`).
+
+    Entered after `app_hooks.lifespan_tasks`, so whatever an app opens there is
+    open for a chore, and left before it closes. A run in flight is waited for,
+    for at most ten seconds, so a database that is gone never holds the worker;
+    `chores.shutdown` then marks what this worker still holds `interrupted`.
+    """
+    stopping = asyncio.Event()
+    supervisor = asyncio.create_task(chores.supervise(stopping))
+    try:
+        yield
+    finally:
+        stopping.set()
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(supervisor, timeout=10)
+        await chores.shutdown()
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Create and configure the FastAPI application.
 
@@ -271,6 +282,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if settings is None:
         settings = get_settings()
     configure_logging(debug=settings.debug)
+    # A bad declaration refuses to start the app, here and not in the loop that would only log it.
+    chores.declared()
 
     # raw_mcp_app carries the FastMCP lifespan (the streamable-HTTP session
     # manager's task group lives there), so the lifespan must be chained from
@@ -345,13 +358,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         try:
-            # app_hooks.lifespan_tasks is composed INNERMOST: the engine is warm
-            # and /mcp is up before this app's own pollers start, and they are
-            # torn down before either goes away.
+            # app_hooks.lifespan_tasks comes after the engine and /mcp: both are up
+            # before this app's own pollers start, and they are torn down before
+            # either goes away. The chores run innermost of all, so a chore finds
+            # whatever lifespan_tasks opened.
             async with (
                 _db_lifespan(app, settings),
                 raw_mcp_app.lifespan(raw_mcp_app),
                 lifespan_tasks(app),
+                _chores_lifespan(),
             ):
                 yield
         finally:

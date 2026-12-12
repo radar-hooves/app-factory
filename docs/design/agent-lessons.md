@@ -21,7 +21,7 @@ jobs.start(lessons=Lessons(domain, situation, propose))
                      (core-memory unreachable: the job starts without lessons, warned)
 person accepts / corrects
   └─ report_outcome(db, job_id, accepted, attempts, corrections)   one INSERT, caller's transaction
-supervise() sweep, every 60s
+agent-lessons chore, every 60s
   └─ retry_unsettled ──► lesson report (run_ref = job id[#revision])         lease, retry, alert
 ```
 
@@ -92,7 +92,7 @@ pages can carry what must not enter a free-text channel other sessions read (god
 catch-all `general_document` reading).
 
 **`retry_unsettled(db_session_factory, settings, stopping)`** is the ONLY thing that
-reports to core-memory, run from `jobs.supervise()`'s 60 s sweep and checking
+reports to core-memory, run by the `agent-lessons` chore every 60 s and checking
 `stopping` between rows. Each tick it claims up to 5 unsettled rows
 (`AgentJobLessonReport.claimed_until`, a lease, `SELECT ... FOR UPDATE`) and sends one
 `lesson report` each, inside `asyncio.timeout(90)`. `settle_lesson_report` requires the

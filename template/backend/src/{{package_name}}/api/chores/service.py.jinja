@@ -1,0 +1,60 @@
+"""Reads over chores: what is declared, when each is next due, and how its runs went.
+
+Running one is `runner.run_by_hand`, which needs the process's event loop.
+"""
+
+from typing import Literal
+
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import distinct_on
+from sqlalchemy.orm import Session
+
+from {{ package_name }}.api.chores import runner
+from {{ package_name }}.api.chores.models import ChoreRun, ChoreState
+from {{ package_name }}.api.chores.schemas import ChoreRead, ChoreRunRead
+
+MECHANISM = "app scheduled job"
+ESCALATION: Literal["escalate-once", "silent"] = "{{ 'silent' if 'alerts' in omitted_slices else 'escalate-once' }}"
+
+
+def list_chores(session: Session) -> list[ChoreRead]:
+    """Every declared chore with its facts, its next due time and its latest run."""
+    next_due = dict(session.execute(select(ChoreState.name, ChoreState.next_due)).all())
+    latest = {
+        run.chore: run
+        for run in session.scalars(
+            select(ChoreRun).ext(distinct_on(ChoreRun.chore)).order_by(ChoreRun.chore, ChoreRun.started_at.desc())
+        )
+    }
+    return [
+        ChoreRead(
+            name=chore.name,
+            purpose=chore.purpose,
+            kind=chore.kind,
+            acts=chore.acts,
+            autonomy=chore.autonomy,
+            period_seconds=chore.period.total_seconds(),
+            mechanism=MECHANISM,
+            escalation=ESCALATION,
+            next_due=next_due.get(chore.name),
+            last_run=ChoreRunRead.model_validate(latest[chore.name]) if chore.name in latest else None,
+        )
+        for chore in runner.declared()
+    ]
+
+
+def list_runs(session: Session, name: str, *, limit: int) -> list[ChoreRun]:
+    """The newest runs of one chore.
+
+    Raises:
+        NotFoundError: no chore of that name is declared.
+    """
+    runner.find(name)
+    return list(
+        session.scalars(
+            select(ChoreRun)
+            .where(ChoreRun.chore == name)
+            .order_by(ChoreRun.started_at.desc(), ChoreRun.id.desc())
+            .limit(limit)
+        )
+    )
