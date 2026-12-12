@@ -13,7 +13,6 @@
 		"lint:css": "stylelint \"src/**/*.{css,svelte}\"",
 		"lint:drift": "node scripts/check-ui-drift.mjs",
 		"lint:design": "node scripts/check-design-craft.mjs",
-		"lint:design:live": "node scripts/check-design-craft.mjs --live",
 		"test": "vitest",
 		"test:run": "vitest run",
 		"tauri": "tauri"
@@ -25,10 +24,8 @@
 		"@tauri-apps/plugin-process": "^2.3.1",
 		"@tauri-apps/plugin-updater": "^2.14.1",
 		"bits-ui": "^2.18.1",
-		"clsx": "^2.1.1",
 		"mode-watcher": "^1.1.0",
-		"svelte-sonner": "^1.1.1",
-		"tailwind-merge": "^3.6.0"
+		"svelte-sonner": "^1.1.1"
 	},
 	"devDependencies": {
 		"@sveltejs/adapter-static": "4.0.1",
@@ -50,6 +47,11 @@
 		"typescript": "6.0.3",
 		"vite": "8.2.2",
 		"vitest": "^5.0.5"
+	},
+	"pnpm": {
+		"ignoredOptionalDependencies": [
+			"puppeteer"
+		]
 	},
 	"imports": {
 		"#lib/*": "./src/lib/*"

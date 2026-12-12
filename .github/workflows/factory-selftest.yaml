@@ -119,7 +119,7 @@ jobs:
     if: ${{ !github.event.pull_request.head.repo.fork && inputs.macos-signing-identity == '' }}
     # atlas, not the pool: the private index's LAN address resolves only there (huginn timed out, 24/10/2026).
     runs-on: ['self-hosted', 'household', 'atlas']
-    timeout-minutes: 50
+    timeout-minutes: 75  # green runs reach 48 min on a loaded atlas; the design checks add more
     env:
       # Deliberately NOT UV_FROZEN=1. That pin is for a real app's CI, which
       # syncs against a uv.lock a developer already committed; template/ ships
@@ -300,17 +300,19 @@ jobs:
         # the hooks that need nothing but the app's own install: the household
         # hooks (pii, history, rules-fence, handoff, template-parity, gitleaks,
         # actionlint) are left out of this loop, which runs only the others.
-        # design-craft and design-drift need a browser and bank a baseline on a
-        # first run, so the Elements step's Chromium is theirs.
+        # design-craft and design-drift run statically over the frontend's own
+        # install; drift banks its baseline on its first run, so that run comes
+        # before staging and the hook finds nothing to rewrite.
         working-directory: ${{ env.SCRATCH }}
         run: |
           set -euo pipefail
           # The Elements step stamps beside this app, and git refuses a nested repo with no commit.
           trap 'rm -rf .git' EXIT
+          node frontend/scripts/check-ui-drift.mjs
           git init -q
           git add .
           for hook in ruff gateway-only-models stylelint stylelint-svelte eslint \
-              design-arbitrary-values colour-surface layout-ownership; do
+              design-arbitrary-values colour-surface layout-ownership design-craft design-drift; do
             uvx pre-commit run "$hook" --all-files
           done
 
@@ -395,14 +397,14 @@ jobs:
 
       - name: Slices omitted — the frontend without agent, feedback and alerts
         # The shell, the protected layout and the e2e shell spec render without
-        # them; the same install, check and suite as the default render's.
+        # them, and so does @poodle64/librarian; the same install, check and suite
+        # as the default render's.
         working-directory: ${{ env.SCRATCH }}-lean/frontend
         run: |
           set -euo pipefail
           pnpm add \
             "@poodle64/design-tokens@file:$(ls "${RUNNER_TEMP}"/poodle64-design-tokens-*.tgz)" \
-            "@poodle64/ui@file:$(ls "${RUNNER_TEMP}"/poodle64-ui-*.tgz)" \
-            "@poodle64/librarian@file:$(ls "${RUNNER_TEMP}"/poodle64-librarian-*.tgz)"
+            "@poodle64/ui@file:$(ls "${RUNNER_TEMP}"/poodle64-ui-*.tgz)"
           pnpm add -D sveltekit-superforms formsnap zod
           pnpm exec svelte-kit sync
           pnpm exec prettier --check .

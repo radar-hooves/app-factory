@@ -14,13 +14,13 @@
    lint hit, just missing classes in the compiled CSS. */
 @source '../node_modules/@poodle64/ui/dist';
 
-/* @poodle64/librarian is deliberately NOT scanned. It carries its own CSS,
+{% if 'agent' not in omitted_slices %}/* @poodle64/librarian is deliberately NOT scanned. It carries its own CSS,
    written against the --ds-* tokens above and compiled by Vite with the
    components, so the agent console looks the same whether or not an app
    remembers a line here. Adding one compiles nothing and hides the day it
    stops being true. */
 
-/*
+{% endif %}/*
   The enter/exit animation keyframes and the `dark`, `data-open` and
   `data-closed` variants all arrive with @poodle64/ui/styles.css above, so a
   stamped app declares none of them. The variants are why that matters beyond

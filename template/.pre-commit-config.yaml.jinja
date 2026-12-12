@@ -130,38 +130,9 @@ repos:
         types: [python]
 
   # mypy runs here as well as in CI, so a type error cannot reach main via a
-  # green local commit. pass_filenames: false because mypy resolves across
-  # files, so it takes the whole tree exactly as CI does; `files` still gates
-  # WHETHER it runs.
-  #
-  # The cache lives in the clone's shared git directory, not the worktree, so a
-  # fresh worktree starts warm: mypy re-hashes a file whose path or mtime moved
-  # and reuses its entry when the content matches. Measured on a 1,174-module
-  # app at load 57 on 20 cores: 189 s with no cache, 11 s reusing another
-  # worktree's. mypy's own parallel workers share one cache the same way.
-  #
-  # Piped through mypy-baseline so the gate fails on errors this change
-  # INTRODUCES, not on debt the repo already carried. A gate that fails on the
-  # day it lands gets disabled — the same baselined-debt discipline the drift
-  # and craft gates already use. Pay debt down, then re-sync with
-  # `cd backend && uv run mypy src | uv run mypy-baseline sync`.
-  #
-  # The baseline is a RATCHET by default: mypy-baseline fails when an entry has
-  # been RESOLVED but left in the file, so it cannot stop shrinking and a fixed
-  # error cannot silently become permitted again. Do NOT add --allow-unsynced;
-  # that opts out of exactly that property. Measured safe — matching is on error
-  # content, not line numbers, so editing above a banked error does not trip it.
-  #
-  # Not a bare pipe: bash reports the LAST stage's status, so
-  # `mypy | mypy-baseline filter` hands back the FILTER's verdict, and the filter
-  # exits 0 on empty stdin — a mypy that crashed passed the gate, having never
-  # type-checked anything. `set -o pipefail` is not the fix either, because mypy
-  # exits 1 on every error it finds, including the banked ones the baseline exists
-  # to permit. mypy's own exit code is what separates the two: 0 and 1 are
-  # mypy-baseline's call, 2 and above (a usage error, an INTERNAL ERROR, or uv
-  # failing to launch mypy at all) are nobody's, so the hook exits with mypy's
-  # status and reprints its stdout. The crash banner itself is on stderr and
-  # reaches the terminal either way.
+  # green local commit. It takes the whole tree, as CI does; `files` gates only
+  # WHETHER it runs. The cache lives in the clone's shared git directory, so a
+  # fresh worktree starts warm (189 s cold, 11 s reusing another worktree's).
   #
   # Never name a specific app in a template file: the parity normaliser rewrites
   # an app's own name to a placeholder wherever it appears, so a comment naming
@@ -170,10 +141,10 @@ repos:
     hooks:
       - id: mypy
         name: 'python - Type-check with mypy'
-        entry: bash -c 'cache=$(git rev-parse --path-format=absolute --git-common-dir)/mypy_cache && cd backend || exit; rc=0; out=$(uv run mypy --cache-dir "$cache" src) || rc=$?; if [ "$rc" -ge 2 ]; then printf "%s\n" "$out"; exit "$rc"; fi; printf "%s\n" "$out" | uv run mypy-baseline filter'
+        entry: bash -c 'cache=$(git rev-parse --path-format=absolute --git-common-dir)/mypy_cache && cd backend && uv run mypy --cache-dir "$cache" src'
         language: system
         pass_filenames: false
-        files: ^backend/(src/.*\.py|pyproject\.toml|uv\.lock|mypy-baseline\.txt)$
+        files: ^backend/(src/.*\.py|pyproject\.toml|uv\.lock)$
 
   # A model is reached only through the household gateway, by alias, from the one
   # module copier's `model_module` answer names; the test's docstring lists what
@@ -270,9 +241,7 @@ repos:
   # Catches craft defects every other gate is blind to — a nested card, a
   # side-tab accent border, gradient-text on a heading, decorative slop. It
   # compiles, renders, type-checks and passes its tests; it is only wrong once
-  # a human looks at the rendered page (canonical-app-shape.md). The script
-  # also has a --live mode that drives a real browser against a running dev
-  # server; pre-commit deliberately runs static only.
+  # a human looks at the rendered page (canonical-app-shape.md).
   #
   # Gates on NEW hard findings only, against frontend/.design-craft-baseline.json
   # — a debt register, so it lands on a non-clean app and still fails forward.
