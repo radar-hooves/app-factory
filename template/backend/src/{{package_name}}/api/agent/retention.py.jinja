@@ -4,7 +4,7 @@ A conversation is the row, the agent's transcript, and the folders the agent
 wrote answering it (`agent_common.LocalAgent.forget`). All three go, the
 agent's first, so a failure leaves the row listed to be deleted again.
 
-The sweep is `retention.sweep`, run by `jobs.supervise` on every worker. The
+The sweep is `retention.sweep`, run by the `agent-retention` chore. The
 period is the operator's setting (`agent.conversation_retention_days`); at 0
 nothing ages out.
 """

@@ -1,0 +1,63 @@
+"""The agent slice's sweeps, declared as chores (`app-factory docs/design/chores.md`).
+
+Each is async because the sweep it calls is, and each opens its own session
+through the factory at run time.
+"""
+
+import datetime
+
+from {{ package_name }}.api.agent import jobs, lessons, retention
+from {{ package_name }}.api.chores.declaration import Chore, current_stopping
+from {{ package_name }}.config import get_settings
+from {{ package_name }}.db.session import get_session_factory
+
+_PERIOD = datetime.timedelta(seconds=60)
+
+
+async def _orphans() -> str:
+    settled = await jobs.reconcile_orphaned_jobs(get_session_factory())
+    return f"settled {settled} agent job(s) left running by a process that stopped"
+
+
+async def _lessons() -> str:
+    settings = get_settings().agent
+    if not settings.core_memory_url:
+        return "core_memory_url is unset: no lesson report is sent"
+    await lessons.retry_unsettled(get_session_factory(), settings, current_stopping())
+    return "retried the unsettled lesson reports"
+
+
+async def _retention() -> str:
+    deleted = await retention.sweep(get_session_factory(), get_settings().agent)
+    return f"deleted {deleted} conversation(s) idle past the retention period"
+
+
+CHORES: tuple[Chore, ...] = (
+    Chore(
+        name="agent-orphans",
+        run_once=_orphans,
+        period=_PERIOD,
+        purpose="Settle agent jobs whose process stopped, so none stays running forever.",
+        kind="operational",
+        acts=True,
+        autonomy="R2",
+    ),
+    Chore(
+        name="agent-lessons",
+        run_once=_lessons,
+        period=_PERIOD,
+        purpose="Deliver the lesson reports of settled agent jobs to core-memory.",
+        kind="operational",
+        acts=True,
+        autonomy="R2",
+    ),
+    Chore(
+        name="agent-retention",
+        run_once=_retention,
+        period=_PERIOD,
+        purpose="Delete agent conversations idle past the operator's retention setting.",
+        kind="operational",
+        acts=True,
+        autonomy="R2",
+    ),
+)

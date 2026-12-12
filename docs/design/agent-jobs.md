@@ -112,10 +112,11 @@ once and queue the second. Every write the running process makes is
 conditional on its own `run_id`, so a process that lost the job can change
 nothing.
 
-Every worker runs `jobs.supervise()` from its lifespan, as a background task:
-a sweep at boot and every 60 s settles a job whose heartbeat has gone stale
-as `failed` — never a live job another worker holds — and a failed sweep is
-logged and retried, so a worker boots with no database reachable. On
+The `agent-orphans` chore (`api/agent/chores.py`, `docs/design/chores.md`) runs
+every 60 s, on whichever worker claims the period, and settles a job whose
+heartbeat has gone stale as `failed` — never a live job another worker holds.
+A failed tick is logged and retried, so a worker boots with no database
+reachable. On
 shutdown a worker kills its own runs and settles them `failed`. An app that
 starts long jobs sets `GUNICORN_MAX_REQUESTS=0` (`gunicorn.conf.py`), or a
 worker recycle ends its runs every thousand requests.

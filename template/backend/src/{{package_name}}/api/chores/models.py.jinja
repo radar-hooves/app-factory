@@ -1,0 +1,54 @@
+"""ORM models for chores: when each is next due, and a record of every run.
+
+Import this in db/registry.py so Alembic includes the tables in autogenerate.
+"""
+
+import datetime
+import uuid
+
+from sqlalchemy import DateTime, Index, String, Text, text
+from sqlalchemy.orm import Mapped, mapped_column
+
+from {{ package_name }}.db.base import Base
+
+SCHEDULE = "schedule"
+HAND = "hand"
+
+RUNNING = "running"
+SUCCEEDED = "succeeded"
+FAILED = "failed"
+INTERRUPTED = "interrupted"
+
+
+class ChoreState(Base):
+    """When a declared chore is next due: one row per name, on the database's clock.
+
+    Not WorkspaceScoped: a chore is the app's, not a workspace's. The exemption
+    is recorded in `db/registry.py` (`app-factory docs/design/chores.md`).
+    """
+
+    __tablename__ = "chores"
+
+    name: Mapped[str] = mapped_column(String(100), primary_key=True)
+    next_due: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ChoreRun(Base):
+    """One run of a chore, written `running` before it starts and settled when it ends.
+
+    `interrupted` is a run its process stopped for a shutdown; it raises and
+    clears no alert. Not WorkspaceScoped, as `ChoreState` is not.
+    """
+
+    __tablename__ = "chore_runs"
+    __table_args__ = (Index("ix_chore_runs_chore_started_at", "chore", text("started_at DESC")),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
+    chore: Mapped[str] = mapped_column(String(100), nullable=False)
+    trigger: Mapped[str] = mapped_column(String(16), nullable=False)
+    # Who ran it by hand; null for a scheduled run.
+    actor: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    started_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    ended_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    outcome: Mapped[str] = mapped_column(String(16), nullable=False)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)

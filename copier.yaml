@@ -152,6 +152,8 @@ _exclude:
   - "{% if not factory_selftest %}backend/tests/test_agent_jobs_api.py{% endif %}"
   - "{% if not factory_selftest %}backend/tests/test_agent_settings.py{% endif %}"
   - "{% if not factory_selftest %}backend/tests/test_app_posture.py{% endif %}"
+  - "{% if not factory_selftest %}backend/tests/test_chores.py{% endif %}"
+  - "{% if not factory_selftest %}backend/tests/test_chores_gunicorn.py{% endif %}"
   - "{% if not factory_selftest %}backend/tests/test_database_settings.py{% endif %}"
   - "{% if not factory_selftest %}backend/tests/test_db_roles.py{% endif %}"
   - "{% if not factory_selftest %}backend/tests/test_db_guard.py{% endif %}"
@@ -380,6 +382,8 @@ _migrations:
       - backend/tests/test_agent_jobs_api.py
       - backend/tests/test_agent_settings.py
       - backend/tests/test_app_posture.py
+      - backend/tests/test_chores.py
+      - backend/tests/test_chores_gunicorn.py
       - backend/tests/test_database_settings.py
       - backend/tests/test_db_roles.py
       - backend/tests/test_db_guard.py

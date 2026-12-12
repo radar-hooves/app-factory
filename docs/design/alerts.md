@@ -40,7 +40,7 @@ Content-Type: application/json
    "body": "…", "link": "/review"}}}
 ```
 
-The answer arrives as one server-sent event. A refused argument comes back as `result.isError: true` inside an HTTP 200, so a producer checks that flag rather than the status code. `{"action": "clear", "key": …}` withdraws an alert once its condition has passed. The app's own scheduled jobs skip HTTP and call `api.alerts.service.raise_alert(session, AlertRaise(...))` / `clear_alert(session, key)` directly.
+The answer arrives as one server-sent event. A refused argument comes back as `result.isError: true` inside an HTTP 200, so a producer checks that flag rather than the status code. `{"action": "clear", "key": …}` withdraws an alert once its condition has passed. The app's own chores (`docs/design/chores.md`) skip HTTP and call `api.alerts.service.raise_alert(session, AlertRaise(...))` / `clear_alert(session, key)` directly.
 
 ## Tenancy
 

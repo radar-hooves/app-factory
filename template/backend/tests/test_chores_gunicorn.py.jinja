@@ -1,0 +1,158 @@
+"""A chore runs once per period across every gunicorn worker, never once per worker.
+
+Real gunicorn on the stamped `gunicorn.conf.py` with three workers, each running its
+own supervisor against this suite's Postgres, and one probe chore. The runs it left in
+`chore_runs` are what is read: how many, how far apart, and whether any overlapped.
+"""
+
+import itertools
+import os
+import signal
+import socket
+import subprocess
+import sys
+import textwrap
+import time
+from collections.abc import Generator
+from pathlib import Path
+
+import httpx
+import pytest
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from {{ package_name }}.db.session import get_engine
+
+from tests.support.api import API
+
+BACKEND = Path(__file__).resolve().parents[1]
+WORKERS = 3
+PERIOD_SECONDS = 2.0
+HOLD_SECONDS = 12.0
+
+APP = textwrap.dedent(
+    """
+    import os
+    import time
+    from datetime import timedelta
+
+    from {{ package_name }} import app_hooks
+    from {{ package_name }}.api.chores.declaration import Chore
+
+
+    def probe() -> str:
+        time.sleep(0.3)
+        return f"pid {os.getpid()}"
+
+
+    app_hooks.CHORES = (
+        Chore(
+            name="probe",
+            run_once=probe,
+            period=timedelta(seconds=2),
+            purpose="Probe.",
+            kind="operational",
+            acts=False,
+            autonomy="R0",
+        ),
+    )
+
+    from {{ package_name }}.main import create_app
+
+    app = create_app()
+    """
+)
+
+
+def _free_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return int(probe.getsockname()[1])
+
+
+def _start_budget() -> float:
+    return 60.0 * max(1.0, os.getloadavg()[0] / (os.cpu_count() or 1))
+
+
+def _workers(master: int) -> int:
+    counted = subprocess.run(["pgrep", "-c", "-P", str(master)], capture_output=True, text=True, check=False)
+    return int(counted.stdout.strip() or 0)
+
+
+def _wipe() -> None:
+    with get_engine().begin() as connection:
+        connection.execute(text("DELETE FROM chore_runs"))
+        connection.execute(text("DELETE FROM chores"))
+
+
+@pytest.fixture
+def chore_tables(session: Session) -> Generator[None]:
+    _wipe()
+    yield
+    _wipe()
+
+
+def test_one_run_per_period_whatever_the_worker_count(tmp_path: Path, chore_tables: None) -> None:
+    (tmp_path / "chores_probe_app.py").write_text(APP)
+    port = _free_port()
+    log = tmp_path / "out.log"
+    launched = time.monotonic()
+    with log.open("w") as sink:
+        process = subprocess.Popen(
+            [
+                sys.executable,
+                "-m",
+                "gunicorn",
+                "chores_probe_app:app",
+                "--config",
+                str(BACKEND / "gunicorn.conf.py"),
+                "--bind",
+                f"127.0.0.1:{port}",
+                "--no-control-socket",
+            ],
+            cwd=BACKEND,
+            stdout=sink,
+            stderr=subprocess.STDOUT,
+            env={
+                **os.environ,
+                "DEBUG": "false",
+                "FRONT_DOOR_HOST": "",
+                "WEB_CONCURRENCY": str(WORKERS),
+                "PYTHONPATH": os.pathsep.join([str(tmp_path), os.environ.get("PYTHONPATH", "")]),
+            },
+        )
+        try:
+            started = time.monotonic()
+            while True:
+                try:
+                    if httpx.get(f"http://127.0.0.1:{port}{API}/system/health", timeout=1).status_code == 200:
+                        break
+                except httpx.TransportError:
+                    pass
+                assert process.poll() is None, log.read_text()[-2000:]
+                assert time.monotonic() - started < _start_budget(), "the server did not answer"
+                time.sleep(0.2)
+
+            time.sleep(HOLD_SECONDS)
+            alive = _workers(process.pid)
+        finally:
+            process.send_signal(signal.SIGTERM)
+            process.wait(timeout=60)
+    elapsed = time.monotonic() - launched
+
+    with get_engine().connect() as connection:
+        runs = connection.execute(
+            text(
+                "SELECT trigger, started_at, ended_at, outcome, extract(epoch FROM started_at) AS started "
+                "FROM chore_runs WHERE chore = 'probe' ORDER BY started_at"
+            )
+        ).all()
+
+    assert alive >= 2, f"only {alive} worker(s) were alive"
+    assert {run.trigger for run in runs} == {"schedule"}
+    assert 2 <= len(runs) <= elapsed / PERIOD_SECONDS + 1, f"{len(runs)} runs in {elapsed:.0f}s"
+    for earlier, later in itertools.pairwise(runs):
+        assert later.started - earlier.started >= PERIOD_SECONDS - 0.05
+        assert earlier.ended_at is not None
+        assert earlier.ended_at <= later.started_at
+    assert all(run.outcome == "succeeded" for run in runs[:-1])
