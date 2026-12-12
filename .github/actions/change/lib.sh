@@ -36,6 +36,18 @@ index_password() {
   fi
 }
 
+# <root> <uv sync args...>: uv sync --frozen into the root's venv, which a runner keeps between runs. uv
+# only reinstalls a package whose version changed, so a file an earlier install left behind survives and
+# can shadow the locked wheel. The venv is therefore rebuilt (from uv's warm cache) whenever uv.lock
+# differs from the one it was last synced to, and kept as it is while the lock is unchanged.
+locked_sync() {
+  local root=$1 stamp="$1/.venv/.change-lock" want
+  want=$(sha256sum "$root/uv.lock" | cut -d' ' -f1)
+  [ "$(cat "$stamp" 2>/dev/null)" = "$want" ] || rm -rf "$root/.venv"
+  (cd "$root" && uv sync --frozen "${@:2}") || return
+  printf %s "$want" >"$stamp"
+}
+
 # <cmd> from <dir>, inside the repo's flake shell when its root holds a flake.nix: the shell
 # its own CI used, carrying the JDK, the SDKs and system libraries such as webkitgtk. Under
 # CHANGE_FLAKE_ROOTS (a group leg's scratch dir) the shell is realised once as a profile there,
@@ -181,7 +193,7 @@ suite() {  # <root> <dir> <name>
 # given none) type-checked four at a time.
 typecheck_all() {  # <root> [member-dir...]
   # Explicit: callers test this with ||, which turns off set -e in here.
-  (cd "$1" && uv sync --frozen --all-packages --all-extras) || return
+  locked_sync "$1" --all-packages --all-extras || return
   if [ $# -gt 1 ]; then printf '%s\n' "${@:2}"; else
     (cd "$1" && uv workspace metadata --preview-features workspace-metadata) | jq -r '.members[].path'
   fi | xargs -r -P 4 -n 1 "$here/typecheck.sh"

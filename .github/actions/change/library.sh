@@ -16,7 +16,7 @@ if [ "${#dirs[@]}" -gt 0 ]; then
   typecheck_all "$root" "${dirs[@]}" || rc=1
 else
   note "$name: no workspace dependents to type-check"
-  (cd "$root" && uv sync --frozen --all-packages --all-extras)
+  locked_sync "$root" --all-packages --all-extras
 fi
 top=$(git -C "$dir" rev-parse --show-toplevel) changed=("$name" "${@:2}")
 [ ! -d "$top/tests" ] || [ "${CHANGE_FAST:-}" = true ] || tests "$root" "$top" tests "CHANGED_MEMBERS=$(IFS=,; echo "${changed[*]}")" || rc=1

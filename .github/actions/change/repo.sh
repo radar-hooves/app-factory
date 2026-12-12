@@ -21,7 +21,7 @@ for want in "${@:2}"; do
         # thoth: its root pnpm member's tests/e2e and src-tauri/tests are no pytest suites.
         note "${found[*]} lie in the ${owner% *} member ${owner#* }, with no uv workspace at the root: not run here" && continue
       fi
-      (cd "$top" && uv sync --frozen --all-packages --all-extras)
+      locked_sync "$top" --all-packages --all-extras
       for t in "${found[@]}"; do tests "$top" "$top" "$t" || rc=1; done ;;
     typecheck)
       files=$(git -C "$top" ls-files 'uv.lock' '*/uv.lock')
