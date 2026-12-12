@@ -140,6 +140,7 @@
 			subtitle={`${chores.length}\u00a0declared`}
 			icon={ClockClockwise}
 			pad={false}
+			class="w-fit max-w-full"
 		>
 			<Table.Root class="w-auto" containerClass="hidden @2xl:block">
 				<Table.Header>
