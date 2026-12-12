@@ -301,12 +301,14 @@ jobs:
         # hooks (pii, history, rules-fence, handoff, template-parity, gitleaks,
         # actionlint) are left out of this loop, which runs only the others.
         # design-craft and design-drift run statically over the frontend's own
-        # install; each banks its baseline on a first run and passes.
+        # install; drift banks its baseline on its first run, so that run comes
+        # before staging and the hook finds nothing to rewrite.
         working-directory: ${{ env.SCRATCH }}
         run: |
           set -euo pipefail
           # The Elements step stamps beside this app, and git refuses a nested repo with no commit.
           trap 'rm -rf .git' EXIT
+          node frontend/scripts/check-ui-drift.mjs
           git init -q
           git add .
           for hook in ruff gateway-only-models stylelint stylelint-svelte eslint \

@@ -75,6 +75,12 @@ if (!existsSync(IMPECCABLE)) {
 }
 
 const args = process.argv.slice(2);
+const unknownArgs = args.filter((arg) => arg !== '--json' && arg !== '--baseline');
+if (unknownArgs.length) {
+	console.error(`unknown argument(s): ${unknownArgs.join(' ')}`);
+	console.error('usage: check-design-craft.mjs [--json] [--baseline]');
+	process.exit(2);
+}
 const asJson = args.includes('--json');
 const writeBaseline = args.includes('--baseline');
 
@@ -91,11 +97,12 @@ const writeBaseline = args.includes('--baseline');
 // else is "could not run", never silently reported as clean.
 // ---------------------------------------------------------------------------
 
-// A stylesheet the backend serves (app.html's `/api/palette/stylesheet.css`) has no
-// file for impeccable to read: it warns on stderr and scans on without it. That
-// warning is the only stderr line the gate accepts; any other unreadable
+// The palette sheet the backend serves (app.html's `/api/palette/stylesheet.css`)
+// has no file for impeccable to read: it warns on stderr and scans on without it.
+// That warning is the only stderr line the gate accepts; any other unreadable
 // stylesheet still fails the run.
-const BACKEND_STYLESHEET_WARNING = /^impeccable detect: could not read linked stylesheet \/api\//;
+const PALETTE_STYLESHEET_WARNING =
+	/^impeccable detect: could not read linked stylesheet \/api\/palette\/stylesheet\.css/;
 
 function runImpeccable(cliArgs) {
 	const result = spawnSync(IMPECCABLE, cliArgs, {
@@ -107,7 +114,7 @@ function runImpeccable(cliArgs) {
 	}
 	const stderr = (result.stderr || '')
 		.split('\n')
-		.filter((line) => !BACKEND_STYLESHEET_WARNING.test(line))
+		.filter((line) => !PALETTE_STYLESHEET_WARNING.test(line))
 		.join('\n')
 		.trim();
 	if (stderr) {
