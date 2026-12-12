@@ -1418,9 +1418,25 @@
 			calc(var(--ds-page-tool-block) + env(safe-area-inset-bottom));
 	}
 
-	/* A panel page's aside is the supporting pane of two: about 30% of a wide frame. */
-	.ds-page[data-page='panel'] > .ds-page-aside {
-		width: clamp(20rem, 30cqi, 44rem);
+	/* With too little to fill the width, the content keeps its measure and the
+	   pair centres, margin around it (layout rule §4). */
+	.ds-page[data-page='panel'][data-aside='column']:not([data-fill]) {
+		justify-content: center;
+	}
+
+	.ds-page[data-page='panel'][data-aside='column']:not([data-fill]) > .ds-page-main {
+		flex: 0 1 auto;
+		min-width: min(
+			calc(100% - var(--ds-page-aside-tool)),
+			calc(var(--ds-page-panel) + 2 * var(--ds-page-gutter))
+		);
+	}
+
+	/* A supporting pane's section heading sits one type step under the content's,
+	   so the pane reads as secondary to the list it supports. */
+	.ds-page-aside section > header h2 {
+		font-size: var(--text-body);
+		line-height: var(--text-body--line-height, 1.375rem);
 	}
 
 	/* The pane: flush against the rail, as wide as the rail and folded as
