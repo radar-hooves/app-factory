@@ -6,6 +6,12 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: the files slice's `Storage` exposes the Nextcloud client's CalDAV handle (consumer: godswood, radar-hooves/app-factory#232, radar-hooves/master-project#533).
+
+- `files/storage.py`: `Storage.dav` is the bound client's CalDAV handle, beside `webdav`, under the same vended identity. `tests/test_storage.py` covers it.
+
+Consumer must change: `copier update`, then regenerate `.template-parity.json`. godswood drops its `self.dav = client.dav` line and the `parity:` exception for `files/storage.py`.
+
 Need: the template's own code type-checks on the floors it declares, and an app with no `github_repo` answer gets a valid `renovate.json` (consumer: pebblestone, radar-hooves/master-project#533, DiegoSeagull/pebblestone#929 on v2026.12.23).
 
 - `api/chores/service.py` reads `ChoreState` through `.tuples().all()`, so it type-checks on SQLAlchemy 2.0.50 (the declared floor) and 2.1 alike. The floor stays: raising it to 2.1 would have broken an app's own checks (pebblestone: 75), where this change costs no app anything. `tests/template/test_chores_sqlalchemy_floor.py` renders the chores files and runs mypy at the declared floor.

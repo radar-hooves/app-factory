@@ -4,7 +4,8 @@ One WebDAV handle bound to the app's own vended Nextcloud service identity
 (`config/sections/files.py`), so no domain slice writes WebDAV code of its
 own. `put`/`get`/`list`/`move`/`delete` ride `NextcloudClient.webdav`, the
 household api-client's own facade (auth, OCS headers and all six protocol
-clients bound once); `share` is not on that facade, so it goes straight
+clients bound once; `dav` is its CalDAV handle, for an app that also reads
+and writes calendar events as the same identity); `share` is not on that facade, so it goes straight
 through the client's generated OCS Share API operation instead, over the
 same `api_client` the facade already built and headered.
 """
@@ -33,6 +34,7 @@ class Storage:
             settings.nextcloud_url, settings.nextcloud_username, settings.nextcloud_app_password.get_secret_value()
         )
         self.webdav = client.webdav
+        self.dav = client.dav
         self._shares = FilesSharingShareapiApi(client.api_client)
 
     def _rooted(self, path: str) -> str:

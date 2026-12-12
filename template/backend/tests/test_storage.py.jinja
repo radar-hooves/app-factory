@@ -36,6 +36,12 @@ def test_get_storage_refuses_while_the_slice_is_off() -> None:
         get_storage()
 
 
+def test_storage_exposes_the_clients_caldav_handle() -> None:
+    storage = Storage(_settings())
+    assert storage.dav is not None
+    assert storage.dav is not storage.webdav
+
+
 async def test_put_and_delete_root_every_path_under_nextcloud_root() -> None:
     seen: list[tuple[str, str]] = []
 
