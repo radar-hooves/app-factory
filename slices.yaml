@@ -79,6 +79,10 @@ alerts:
 chores:
   - backend/src/{package}/api/chores/router.py
   - backend/src/{package}/mcp/dispatchers/chores.py
+  - frontend/src/routes/(protected)/settings/chores/*
+  - frontend/src/lib/settings/sections.ts
+  - frontend/src/lib/settings/sections.test.ts
+  - frontend/tests/e2e/shell.spec.ts
 mcp_auth:
   - backend/src/{package}/mcp/http_auth.py
   - backend/src/{package}/mcp/auth.py

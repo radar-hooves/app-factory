@@ -248,6 +248,7 @@ _exclude:
   - "{% if 'feedback' in omitted_slices %}backend/tests/test_db_session_commit_ordering.py{% endif %}"
   - "{% if 'chores' in omitted_slices %}backend/src/{{ package_name }}/api/chores/router.py{% endif %}"
   - "{% if 'chores' in omitted_slices %}backend/src/{{ package_name }}/mcp/dispatchers/chores.py{% endif %}"
+  - "{% if 'chores' in omitted_slices %}frontend/src/routes/(protected)/settings/chores{% endif %}"
   - "{% if 'alerts' in omitted_slices %}backend/src/{{ package_name }}/api/alerts{% endif %}"
   - "{% if 'alerts' in omitted_slices %}backend/src/{{ package_name }}/mcp/dispatchers/alerts.py{% endif %}"
   - "{% if 'alerts' in omitted_slices %}backend/tests/test_alerts_api.py{% endif %}"

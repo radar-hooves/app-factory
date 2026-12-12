@@ -355,6 +355,8 @@ jobs:
             test ! -e "$SCRATCH-nousers/backend/src/factory_selftest/$gone"
           done
           test -e "$SCRATCH-nousers/backend/src/factory_selftest/api/chores/runner.py"
+          test ! -e "$SCRATCH-nousers/frontend/src/routes/(protected)/settings/chores"
+          if grep -rq "settings/chores" "$SCRATCH-nousers/frontend/src" "$SCRATCH-nousers/frontend/tests"; then echo "chores page still listed without the slice" >&2; exit 1; fi
           if grep -rq "chores.router\|dispatchers.chores" "$SCRATCH-nousers/backend/src"; then echo "chores surface imported without the slice" >&2; exit 1; fi
           (cd "$SCRATCH-nousers/backend" && python3 -m compileall -q src tests)
           test ! -e "$SCRATCH-headless/frontend"

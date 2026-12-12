@@ -57,15 +57,17 @@ const STAMPED_ROUTES = [
 	{ path: '/settings/members' },
 	{ path: '/settings/application' },
 	{ path: '/settings/colours' },
+{%- if 'chores' not in omitted_slices %}
 	{ path: '/settings/chores' },
+{%- endif %}
 	{ path: '/chat' }
 ];
 {%- else -%}
 const STAMPED_ROUTES = [
 	{ path: '/settings/members' },
 	{ path: '/settings/application' },
-	{ path: '/settings/colours' },
-	{ path: '/settings/chores' }
+	{ path: '/settings/colours' }{% if 'chores' not in omitted_slices %},
+	{ path: '/settings/chores' }{% endif %}
 ];
 {%- endif %}
 

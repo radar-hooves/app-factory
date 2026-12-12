@@ -51,10 +51,14 @@ describe('the settings destination', () => {
 		const hrefs = () => toItems(settingsSections()).map((item) => item.href);
 		expect(hrefs()).not.toContain('/settings/application');
 		expect(hrefs()).not.toContain('/settings/colours');
+{%- if 'chores' not in omitted_slices %}
 		expect(hrefs()).not.toContain('/settings/chores');
+{%- endif %}
 		held.entitlements = ['admin'];
 		expect(hrefs()).toContain('/settings/application');
 		expect(hrefs()).toContain('/settings/colours');
+{%- if 'chores' not in omitted_slices %}
 		expect(hrefs()).toContain('/settings/chores');
+{%- endif %}
 	});
 });
