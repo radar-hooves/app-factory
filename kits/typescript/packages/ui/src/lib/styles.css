@@ -1418,6 +1418,11 @@
 			calc(var(--ds-page-tool-block) + env(safe-area-inset-bottom));
 	}
 
+	/* A panel page's aside is the supporting pane of two: about 30% of a wide frame. */
+	.ds-page[data-page='panel'] > .ds-page-aside {
+		width: clamp(20rem, 30cqi, 44rem);
+	}
+
 	/* The pane: flush against the rail, as wide as the rail and folded as
 	   narrow as it, its body scrolling above a pinned foot. The same body and
 	   foot fill the sheet below 64rem of window. */

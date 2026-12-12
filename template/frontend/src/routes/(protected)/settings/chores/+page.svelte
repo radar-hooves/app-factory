@@ -57,10 +57,10 @@
 		for (const [size, name] of units) {
 			if (seconds >= size && seconds % size === 0) {
 				const n = seconds / size;
-				return n === 1 ? `Every ${name}` : `Every ${n} ${name}s`;
+				return n === 1 ? `Every ${name}` : `Every ${n}\u00a0${name}s`;
 			}
 		}
-		return `Every ${Math.round(seconds)} seconds`;
+		return `Every ${Math.round(seconds)}\u00a0seconds`;
 	}
 
 	const who = (run: Run) =>
@@ -135,13 +135,18 @@
 	/>
 {:else}
 	<div class="@container" data-testid="chores">
-		<Panel title="Chores" subtitle="{chores.length} declared" icon={ClockClockwise} pad={false}>
-			<Table.Root>
+		<Panel
+			title="Chores"
+			subtitle={`${chores.length}\u00a0declared`}
+			icon={ClockClockwise}
+			pad={false}
+		>
+			<Table.Root class="w-auto" containerClass="hidden @2xl:block">
 				<Table.Header>
 					<Table.Row>
 						<Table.Head>Chore</Table.Head>
-						<Table.Head class="hidden @xl:table-cell">Period</Table.Head>
-						<Table.Head class="hidden @2xl:table-cell">Next due</Table.Head>
+						<Table.Head>Period</Table.Head>
+						<Table.Head>Next due</Table.Head>
 						<Table.Head>Last run</Table.Head>
 						<Table.Head><span class="sr-only">Actions</span></Table.Head>
 					</Table.Row>
@@ -165,12 +170,14 @@
 								>
 									{chore.name}
 								</Button>
-								<div class="text-muted-foreground text-xs">{chore.purpose}</div>
+								<div class="text-muted-foreground max-w-prose text-xs text-pretty">
+									{chore.purpose}
+								</div>
 							</Table.Cell>
-							<Table.Cell class="hidden @xl:table-cell" data-testid="chore-period">
+							<Table.Cell data-testid="chore-period">
 								{every(chore.period_seconds)}
 							</Table.Cell>
-							<Table.Cell class="hidden @2xl:table-cell" data-testid="chore-next-due">
+							<Table.Cell data-testid="chore-next-due">
 								{formatDateTime(chore.next_due, { fallback: 'Not yet' })}
 							</Table.Cell>
 							<Table.Cell class="whitespace-normal" data-testid="chore-last-run">
@@ -182,7 +189,9 @@
 									/>
 									<div class="text-xs">{formatDateTime(last.started_at)}, {who(last)}</div>
 									{#if last.note}
-										<div class="text-muted-foreground text-xs">{last.note}</div>
+										<div class="text-muted-foreground max-w-prose text-xs text-pretty">
+											{last.note}
+										</div>
 									{/if}
 								{:else}
 									<span class="text-muted-foreground">Never run</span>
@@ -205,6 +214,60 @@
 					{/each}
 				</Table.Body>
 			</Table.Root>
+			<ul class="divide-border divide-y @2xl:hidden" data-testid="chore-list">
+				{#each chores as chore (chore.name)}
+					{@const last = chore.last_run}
+					<li
+						class="space-y-1 py-3 text-sm"
+						data-state={selected === chore.name ? 'selected' : undefined}
+						data-testid="chore-item"
+					>
+						<div class="flex items-center justify-between gap-2">
+							<Button
+								variant="link"
+								class="h-auto p-0 font-medium"
+								aria-pressed={selected === chore.name}
+								aria-current={selected === chore.name ? 'true' : undefined}
+								aria-label="Show recent runs of {chore.name}"
+								onclick={() => loadRuns(chore.name)}
+							>
+								{chore.name}
+							</Button>
+							{#if canRun}
+								<Button
+									size="sm"
+									disabled={running === chore.name}
+									onclick={() => runNow(chore)}
+									aria-label="Run {chore.name} now"
+								>
+									<Play />Run now
+								</Button>
+							{/if}
+						</div>
+						<div class="text-muted-foreground text-xs text-pretty">{chore.purpose}</div>
+						<div class="text-xs">
+							{every(chore.period_seconds)} · Next due {formatDateTime(chore.next_due, {
+								fallback: 'Not yet'
+							})}
+						</div>
+						{#if last}
+							<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+								<StatusBadge
+									status={OUTCOMES[last.outcome].status}
+									label={OUTCOMES[last.outcome].label}
+									pulse={last.outcome === 'running'}
+								/>
+								<span class="text-xs">{formatDateTime(last.started_at)}, {who(last)}</span>
+							</div>
+							{#if last.note}
+								<div class="text-muted-foreground text-xs text-pretty">{last.note}</div>
+							{/if}
+						{:else}
+							<div class="text-muted-foreground text-xs">Never run</div>
+						{/if}
+					</li>
+				{/each}
+			</ul>
 		</Panel>
 	</div>
 

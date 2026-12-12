@@ -62,7 +62,7 @@ describe('the chores page', () => {
 		render(Page);
 
 		expect(await screen.findByTestId('chore-select')).toHaveTextContent('sweep-orphans');
-		expect(screen.getByText('Remove files nothing refers to')).toBeTruthy();
+		expect(screen.getAllByText('Remove files nothing refers to')).toHaveLength(2);
 		expect(screen.getByTestId('chore-period').textContent).toBe('Every hour');
 		expect(screen.getByTestId('chore-next-due').textContent).toMatch(/12 Dec 2026/);
 		const last = screen.getByTestId('chore-last-run').textContent ?? '';
@@ -111,6 +111,7 @@ describe('the chores page', () => {
 
 		await screen.findByTestId('chore-select');
 		expect(screen.queryByTestId('chore-run')).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Run sweep-orphans now' })).toBeNull();
 	});
 
 	it('says so when no chore is declared', async () => {

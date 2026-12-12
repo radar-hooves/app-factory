@@ -205,18 +205,16 @@
 {:else if !ready}
 	<LoadingState message="Loading…" class="mt-16" />
 {:else}
-	<Panel title="Editing">
-		{#snippet action()}
-			<Button variant="outline" size="sm" onclick={resetAll}>Reset to shipped</Button>
-			<Button variant="outline" size="sm" onclick={discard} disabled={!dirty}>Discard changes</Button>
-			<Button size="sm" onclick={save} disabled={!dirty || saving || blocking.length > 0}>Save</Button>
-		{/snippet}
+	<Panel>
 		<SettingsRow label="Mode" description="Which palette the colours below edit.">
 			<Segmented
 				label="Mode being edited"
 				options={MODES}
 				bind:value={() => mode, (m) => setMode(m)}
 			/>
+			<Button variant="outline" size="sm" onclick={resetAll}>Reset to shipped</Button>
+			<Button variant="outline" size="sm" onclick={discard} disabled={!dirty}>Discard changes</Button>
+			<Button size="sm" onclick={save} disabled={!dirty || saving || blocking.length > 0}>Save</Button>
 		</SettingsRow>
 		{#if blocking.length}
 			<ul class="text-destructive mt-3 text-sm" aria-label="Colours that cannot be saved">
@@ -251,12 +249,9 @@
 						}}
 						class="border-input bg-background h-8 w-24 rounded-lg border px-2 font-mono text-xs"
 					/>
-					<Button
-						variant="ghost"
-						size="sm"
-						onclick={() => restore(colour.name)}
-						class={colour.name in draft[mode] ? '' : 'invisible'}>Shipped</Button
-					>
+					{#if colour.name in draft[mode]}
+						<Button variant="ghost" size="sm" onclick={() => restore(colour.name)}>Shipped</Button>
+					{/if}
 				</SettingsRow>
 			{/each}
 		</Panel>

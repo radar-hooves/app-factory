@@ -213,42 +213,46 @@
 		pad={false}
 		data-testid="workspace-members"
 	>
-		{#each members as member (member.user.id)}
-			<SettingsRow
-				label={displayName(member.user)}
-				description={member.user.display_name ? member.user.username : undefined}
-				data-testid="workspace-member-row"
-			>
-				<Badge variant={member.role === 'owner' ? 'secondary' : 'outline'}>
-					{member.role}
-				</Badge>
-				{#if member.status === 'pending'}
-					<Badge variant="secondary" data-testid="workspace-member-pending">invited</Badge>
-				{/if}
-				<!-- Your own row offers Leave (any role; the backend keeps the last
+		<ul>
+			{#each members as member (member.user.id)}
+				<li>
+					<SettingsRow
+						label={displayName(member.user)}
+						description={member.user.display_name ? member.user.username : undefined}
+						data-testid="workspace-member-row"
+					>
+						<Badge variant={member.role === 'owner' ? 'secondary' : 'outline'}>
+							{member.role}
+						</Badge>
+						{#if member.status === 'pending'}
+							<Badge variant="secondary" data-testid="workspace-member-pending">invited</Badge>
+						{/if}
+						<!-- Your own row offers Leave (any role; the backend keeps the last
 				     owner and your last workspace); another's offers Remove, to an
 				     owner, which on an invited row withdraws the invitation. -->
-				{#if member.user.id === auth.user?.id}
-					<Button
-						variant="ghost"
-						size="sm"
-						onclick={() => (leaving = true)}
-						data-testid="workspace-leave"
-					>
-						Leave
-					</Button>
-				{:else if isOwner}
-					<Button
-						variant="ghost"
-						size="sm"
-						onclick={() => (removing = member)}
-						data-testid="workspace-remove-member"
-					>
-						{member.status === 'pending' ? 'Withdraw' : 'Remove'}
-					</Button>
-				{/if}
-			</SettingsRow>
-		{/each}
+						{#if member.user.id === auth.user?.id}
+							<Button
+								variant="ghost"
+								size="sm"
+								onclick={() => (leaving = true)}
+								data-testid="workspace-leave"
+							>
+								Leave
+							</Button>
+						{:else if isOwner}
+							<Button
+								variant="ghost"
+								size="sm"
+								onclick={() => (removing = member)}
+								data-testid="workspace-remove-member"
+							>
+								{member.status === 'pending' ? 'Withdraw' : 'Remove'}
+							</Button>
+						{/if}
+					</SettingsRow>
+				</li>
+			{/each}
+		</ul>
 	</Panel>
 
 	<PageAside label="This {noun}" icon={Users}>
