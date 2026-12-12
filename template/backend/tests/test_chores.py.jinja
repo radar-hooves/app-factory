@@ -7,14 +7,20 @@ around each test; the rollback `session` fixture only binds the database.
 
 import asyncio
 import datetime
+{%- if 'chores' not in omitted_slices %}
 import json
+{%- endif %}
 import threading
 from collections.abc import Callable, Generator
 from typing import Any
 
+{%- if 'chores' not in omitted_slices %}
 import httpx
+{%- endif %}
 import pytest
+{%- if 'chores' not in omitted_slices %}
 from httpx import AsyncClient
+{%- endif %}
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
@@ -28,6 +34,7 @@ from {{ package_name }}.api.chores.models import FAILED, HAND, INTERRUPTED, RUNN
 from {{ package_name }}.db.session import get_engine, get_session_factory
 from {{ package_name }}.exceptions import ConflictError, NotFoundError
 from {{ package_name }}.main import create_app
+{%- if 'chores' not in omitted_slices %}
 
 from tests.support.api import API
 from tests.support.machine_token import AUDIENCE, machine_token
@@ -35,6 +42,7 @@ from tests.support.machine_token import AUDIENCE, machine_token
 ADMIN = {"x-authentik-uid": "the-admin", "x-authentik-username": "the-admin", "x-authentik-entitlements": "admin:write"}
 READ_ONLY_ADMIN = {**ADMIN, "x-authentik-entitlements": "admin"}
 USERINFO_URL = "https://idp.test/application/o/userinfo/"
+{%- endif %}
 ONE_DAY = datetime.timedelta(days=1)
 
 Declare = Callable[..., Chore]
@@ -488,6 +496,7 @@ def test_an_invalid_declaration_refuses_startup(
         create_app()
 
 
+{%- if 'chores' not in omitted_slices %}
 # ── REST ─────────────────────────────────────────────────────────────────────
 
 
@@ -628,3 +637,4 @@ async def test_a_hand_run_over_mcp_records_the_actor(monkeypatch: pytest.MonkeyP
         refused = await _call(http, {"action": "run", "name": "nope"})
         assert refused["isError"] is True
         assert "not found" in json.dumps(refused["content"])
+{%- endif %}

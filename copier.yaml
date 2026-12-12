@@ -246,6 +246,8 @@ _exclude:
   - "{% if 'feedback' in omitted_slices %}backend/src/{{ package_name }}/mcp/dispatchers/feedback.py{% endif %}"
   - "{% if 'feedback' in omitted_slices %}backend/tests/test_feedback_api.py{% endif %}"
   - "{% if 'feedback' in omitted_slices %}backend/tests/test_db_session_commit_ordering.py{% endif %}"
+  - "{% if 'chores' in omitted_slices %}backend/src/{{ package_name }}/api/chores/router.py{% endif %}"
+  - "{% if 'chores' in omitted_slices %}backend/src/{{ package_name }}/mcp/dispatchers/chores.py{% endif %}"
   - "{% if 'alerts' in omitted_slices %}backend/src/{{ package_name }}/api/alerts{% endif %}"
   - "{% if 'alerts' in omitted_slices %}backend/src/{{ package_name }}/mcp/dispatchers/alerts.py{% endif %}"
   - "{% if 'alerts' in omitted_slices %}backend/tests/test_alerts_api.py{% endif %}"
@@ -684,15 +686,16 @@ omitted_slices:
     - feedback
     - agent
     - alerts
+    - chores
     - mcp_auth
     - elements
     - settings
     - system
     - files
   validator: >-
-    {% for kept in ['alerts', 'files'] %}{% if kept in omitted_slices and 'agent' not in omitted_slices %}The agent slice raises alerts and writes files: omit agent with {{ kept }}, or keep {{ kept }}. {% endif %}{% endfor %}
+    {% if 'users' in omitted_slices and 'chores' not in omitted_slices %}The chores routes gate on the users slice's entitlements: omit chores with users, or keep users. {% endif %}{% for kept in ['alerts', 'files'] %}{% if kept in omitted_slices and 'agent' not in omitted_slices %}The agent slice raises alerts and writes files: omit agent with {{ kept }}, or keep {{ kept }}. {% endif %}{% endfor %}
   help: >-
-    The factory slices this app does not take. Default none: every app takes the whole factory, and a slice the factory adds later reaches it. Declaring one is the app's record that its absence is canonical, never an exception or a variant. agent, feedback, alerts and files, which nothing kept composes on, leave the render: their files are not stamped, main.py, api/main.py, config, the model registry, the MCP server, the image and the frontend shell render without them, and the parity manifest is that render. users, workspaces, admin, mcp_auth, elements, settings and system are what the rest composes on, so they stay in the render; `mcp_auth` is the Authentik bearer gate and its actor registry, omitted by an app that authenticates its own machine callers through `app_hooks.mcp_auth`; declaring one records that the app replaces it, and the gates count the files `slices.yaml` maps to it (at the app's own `_commit`) conforming, absent or differing. alerts and files go only with agent, which uses both. Taking a slice back or giving one up is `copier update --data` with the new list; a slice given up leaves its files standing (copier never deletes a file `_exclude` newly hides), and the app deletes them in the same commit.
+    The factory slices this app does not take. Default none: every app takes the whole factory, and a slice the factory adds later reaches it. Declaring one is the app's record that its absence is canonical, never an exception or a variant. agent, feedback, alerts, files and chores, which nothing kept composes on, leave the render (chores leaves only its operator surface, the HTTP routes and the `chores` MCP tool; the runner, its tables and the chores an app declares are every app's): their files are not stamped, main.py, api/main.py, config, the model registry, the MCP server, the image and the frontend shell render without them, and the parity manifest is that render. users, workspaces, admin, mcp_auth, elements, settings and system are what the rest composes on, so they stay in the render; `mcp_auth` is the Authentik bearer gate and its actor registry, omitted by an app that authenticates its own machine callers through `app_hooks.mcp_auth`; declaring one records that the app replaces it, and the gates count the files `slices.yaml` maps to it (at the app's own `_commit`) conforming, absent or differing. alerts and files go only with agent, which uses both; chores goes with users, whose entitlements its routes gate on, and by an app whose MCP tool count is at its cap. Taking a slice back or giving one up is `copier update --data` with the new list; a slice given up leaves its files standing (copier never deletes a file `_exclude` newly hides), and the app deletes them in the same commit.
 
 
 runner_labels:

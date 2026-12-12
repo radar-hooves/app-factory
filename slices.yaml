@@ -76,6 +76,9 @@ alerts:
   - backend/tests/test_alerts_api.py
   - backend/tests/support/machine_token.py
   - frontend/src/lib/alerts/*
+chores:
+  - backend/src/{package}/api/chores/router.py
+  - backend/src/{package}/mcp/dispatchers/chores.py
 mcp_auth:
   - backend/src/{package}/mcp/http_auth.py
   - backend/src/{package}/mcp/auth.py

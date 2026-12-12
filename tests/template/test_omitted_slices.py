@@ -40,7 +40,7 @@ def test_choices_are_exactly_the_slices_slices_yaml_maps() -> None:
     assert sorted(_question()["choices"]) == sorted(_slices())
 
 
-RENDERED_OUT = {"agent", "feedback", "alerts", "files"}
+RENDERED_OUT = {"agent", "feedback", "alerts", "chores", "files"}
 
 
 def _excluded() -> dict[str, list[str]]:
