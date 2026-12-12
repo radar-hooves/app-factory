@@ -6,6 +6,12 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: the layout gate passes in an app's CI checkout (consumer: caspo, radar-hooves/master-project#510). It read the household rule through `.claude/skills/design-core`, a symlink into master that dangles on a runner, so every change run since v2026.12.20 threw `layout gate: ... is missing`.
+
+- The template ships the rule as `frontend/tests/layout/layout-rule.txt`, design-core's `references/layout.md` byte for byte (a `.txt`, so the docs gate and prettier leave its relative links and bytes alone; `tests/layout-gate/rule.test.mjs` holds the copy equal to the skill). The gate reads that file, so the prompt hashes in `.layout-gate-record.json` are unchanged.
+
+Consumer must change: nothing but `copier update`; an app that vendored its own copy of the skill for this deletes it.
+
 Need: fewer packages in every app, so one factory change bumps the fleet and CVE upkeep shrinks (consumer: master-project, radar-hooves/master-project#533, the fleet diet). Measured on fresh renders' locks (uv 0.9.30 with the kits editable; pnpm 12.16.1, `packages:` entries), default / lean (`omitted_slices=[agent, alerts, feedback, files]`): backend 127 / 121 → 126 / 120, frontend 538 / 538 → 512 / 419.
 
 - `@poodle64/librarian` installs only with the agent slice, as agent-common does (lean −93).

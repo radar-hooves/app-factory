@@ -1,0 +1,66 @@
+# Screen layout
+
+How a screen spends its width. The canon agrees on four things: panes follow the available width, each pane carries a different job, panes collapse as the width narrows, and prose keeps a reading measure whatever the width. Each rule cites its source on the `design-canon` shelf; a question these rules do not settle goes to the shelf (`collection_chat action=ask collections=["design-canon"]`) before you invent an answer.
+
+Before drawing, write the layout in the design's notes: at each of his widths, how many panes and what each holds.
+
+## 1. Panes by width
+
+A pane is a region with a job of its own: navigation, a list, the selected item, supporting content (Material, "Layout overview", §Layout terms). Count panes by the width available, never by device (Apple HIG, Layout, §Size classes: "Determine layout based on size classes, not device type or orientation").
+
+| Width (1 dp ≈ 1 CSS px) | Class | Panes |
+| --- | --- | --- |
+| under 600 | compact | one; supporting content below the main or in a sheet |
+| 600–839 | medium | one, or main and supporting split equally |
+| 840–1199 | expanded | two: list and detail, or main and supporting at 70/30 |
+| 1200–1599 | large | up to three |
+| 1600 and over | extra-large | up to three, or four on a dashboard (§5) |
+
+The classes and the compact-to-expanded pane rules are Android's "Use window size classes" (the table) and "Canonical layouts" (§List-detail, §Supporting pane). Android adds large (large tablets) and extra-large (desktops) with no pane rule. Three is Apple's widest split view ("two vertical panes, like Mail, or three vertical panes, like Keynote": Apple HIG, Split views).
+
+The table gives a ceiling, never a target. Every pane needs a job of its own (§2). A pane added only to fill the count is an empty band.
+
+His widths (`layout_gate_viewports` in the operator's household values) are a phone (compact, one pane), a laptop and an ultrawide window (both extra-large: up to three panes, or four on a dashboard).
+
+Let content decide where a pane appears. A pane shows when the width holds every pane's minimum, for prose 45 characters (§4). A navigation or list pane is fixed at the width its content needs, and the main pane takes the rest (Refactoring UI, p. 86; Every Layout, "The Sidebar", §The solution). Size a part by a `max-width` and let it shrink only below that (Refactoring UI, p. 89, "Grids are overrated"). A 12- or 16-column grid aligns things inside a pane. It does not set the pane count (Practical UI, p. 204; Carbon, "2x Grid", §Breakpoints; Atlassian, "Grid", §Grid breakpoints).
+
+## 2. What goes in each pane
+
+- **Different information in each pane,** never one flow split across them. List and detail show two levels of one hierarchy: picking an item in one pane opens it in the next (Apple HIG, Split views; Android, "Canonical layouts", §List-detail). A supporting pane holds what only makes sense beside the main content, such as its live state, an outline or tools (Android, "Canonical layouts", §Supporting pane).
+- **Never pour one text or table across the width.** That means no newspaper columns (CSS `columns`) and no table stretched to fill. This is his verdict on both ([his eye](his-eye.md), Web apps), and it follows from the measure (§4). Anthropic's `frontend-design` lists "dense newspaper-like columns" among its tells. When something is best narrow but the screen is wide, put different content in the columns beside it, "instead of just making it wider" (Refactoring UI, p. 79, "Thinking in columns").
+- **From expanded width up, the main pane takes about two thirds.** Apple's default split gives the detail two thirds (Split views). Android's supporting layout gives the main pane 70% at expanded width and half at medium width (§Supporting pane, Implementation). GOV.UK uses two-thirds and one-third ("Layout", §Screen size).
+- **The most important pane goes first,** at the top and leading edge (Apple HIG, Layout, §Visual hierarchy; Few, "Dashboard Design for Real-Time Situation Awareness", p. 22). Never put chrome there (Few, "Common Pitfalls in Dashboard Design", p. 11).
+- **Mark the path.** Each pane that leads to the detail keeps its current selection highlighted (Apple HIG, Split views).
+- **Same functions at every width.** Width changes how much is visible, never what the app can do (Apple HIG, Layout, §Size classes).
+
+## 3. As the width narrows
+
+- **List and detail:** both show at expanded width. Below that, one shows at a time. Narrowing from two panes keeps the detail and hides the list, and Back returns to the list (Android, "Canonical layouts", §List-detail).
+- **Supporting content** moves below the main pane or into a bottom sheet at compact width. At medium width it takes half, and at expanded width 30% (same page, §Supporting pane, Implementation).
+- **Navigation:** a sidebar on a wide screen becomes a tab bar on a narrow one (Apple HIG, Layout, §Size classes).
+- **Panes stack in reading order,** most important first. Build them with intrinsic primitives that wrap by their own content minimum, never a guessed `@media` width (Every Layout, "The Sidebar": `contentMin`; "The Switcher", §The solution).
+- **The page never scrolls sideways at the narrowest width.** A table wider than the phone scrolls inside its own container, or folds into a list (§6).
+
+## 4. Reading measure
+
+- **Prose runs 45 to 75 characters a line,** a `max-width` of about 65ch, or 20–35em (Refactoring UI, pp. 114–115; GOV.UK, "Layout", §Screen size: "no more than 75 characters per line"). The outer limits are Butterick's 45–90 ("Line length") and Practical UI's 40–80 (p. 248).
+- **The prose stays at its measure even when its pane is wider** (Refactoring UI, p. 115).
+- **Measure is for prose only.** A table or a dense data row runs as wide as its columns need.
+- **A document stands alone; an app page does not.** A document (a paper, a letter) sits at its measure, and the space around it is margin, which is right ("Is that a problem?": Butterick, "Page margins"). On screen, a document gets a sidebar of chapters ([his eye](his-eye.md), Documents). An app page puts what the reader checks next beside its prose: the live state, the outline, the table. On his wide screen, his eye overrides Refactoring UI's "You don't have to fill the whole screen" (p. 76). Fill the width with panes, never by stretching or splitting the text.
+
+## 5. Dashboards
+
+A dashboard is "the most important information needed to achieve one or more objectives, consolidated and arranged on a single screen so the information can be monitored at a glance" (Few, "Common Pitfalls in Dashboard Design", §What is a dashboard; NN/g, "Dashboards", §Definition).
+
+- **One screen.** What he monitors fits his first screen with no scrolling. Few's pitfall #1 is exceeding a single screen, since "simultaneity of vision" is the point (Common Pitfalls, p. 4).
+- **Placed by importance.** The most important items go top left. What needs attention stands out, and what is compared sits side by side (Common Pitfalls, Pitfall 9, p. 11; Real-Time Situation Awareness, p. 22).
+- **Grouped by meaning, never fragmented** (Pitfall 9). Group by proximity first, and add a shared surface or border only where space alone does not hold the group (Laws of UX, Proximity and Common Region; NN/g, "Visual Hierarchy in UX", §3).
+- **On an ultrawide, each column is a different panel.** For example: the state and what needs attention; the main view where problems show; the detail or recent activity. Panels side by side carry similar amounts of content, and a half-empty panel is restructured, never stretched (Pitfall 9; equal tiles of uneven content is an AI tell in [critique](critique.md)).
+
+## 6. Check it
+
+- **Capture at each of his widths, plus 360 px:** `design-frontend`'s `scripts/capture.mjs --widths <layout_gate_viewports>,360` (add `--full-page` for a long page). It tiles every capture to at most 1072 px a side, never downscaled, and read every tile. A tiled first screen also writes `-screen.png`, the whole first screen, which goes to another lab's judge for composition.
+- **Measure what a machine can:**
+  - the pane count at each width, from `getComputedStyle(container).gridTemplateColumns`;
+  - no sideways scroll of the page at 360 px, from `scrollWidth` against `clientWidth` on the document and on the content region;
+  - the prose measure, as the paragraph's width over the width of `0` in its font, between 45 and 75.

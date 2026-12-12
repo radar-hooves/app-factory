@@ -179,7 +179,7 @@ jobs:
         run: node --test tests/arbitrary-values/ratchet.test.mjs
 
       - name: Layout gate — which routes a change names, and what its record refuses
-        run: node --test tests/layout-gate/routes.test.mjs tests/layout-gate/record.test.mjs
+        run: node --test tests/layout-gate/routes.test.mjs tests/layout-gate/record.test.mjs tests/layout-gate/rule.test.mjs
 
       - name: Layout ownership gate — what it refuses
         run: node --test tests/layout-ownership/ownership.test.mjs

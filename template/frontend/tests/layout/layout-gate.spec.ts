@@ -157,8 +157,6 @@ function imageGuide(): string {
 
 function prompt(pageType: string | null): string {
 	const images = imageGuide();
-	if (!existsSync(LAYOUT_RULE))
-		throw new Error(`layout gate: ${LAYOUT_RULE} is missing; the app needs the design-core skill`);
 	const rule = readFileSync(LAYOUT_RULE, 'utf8').trim();
 	return `You are a senior product designer, the last eye before a web app screen ships. The owner's bar is "clean, elegant, befitting our estate": the craft of a well-made product such as Linear, GitHub or Home Assistant, never a template or a page that looks machine-made.
 
@@ -276,8 +274,9 @@ const shown = (path: string) =>
 		return [...(screen ? [screen] : []), ...tiles];
 	});
 
-// The household's layout rule, read from the skill and never restated here.
-const LAYOUT_RULE = resolve('..', '.claude/skills/design-core/references/layout.md');
+// The household's layout rule, the factory's copy of design-core's references/layout.md
+// (tests/layout-gate/rule.test.mjs holds the two equal); `copier update` carries it.
+const LAYOUT_RULE = resolve('tests/layout/layout-rule.txt');
 
 function normalise(href: string, origin: string): string | null {
 	try {
