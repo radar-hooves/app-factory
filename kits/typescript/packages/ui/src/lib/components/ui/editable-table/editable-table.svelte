@@ -168,6 +168,13 @@
 		await focusEditor(c, seed !== undefined);
 	}
 
+	/** For a page's own Add button (`bind:this`): opens the foot row on its first editable column, focused and in view. A no-op without `onCreate`. */
+	export async function startAdd() {
+		if (!onCreate || firstEditable < 0) return;
+		await startEdit(draftR, firstEditable);
+		tableEl?.querySelector('[data-testid="row-draft"]')?.scrollIntoView?.({ block: 'nearest' });
+	}
+
 	/** Saves the open row, or drops it when nothing changed. A refused value keeps the row open with its error. */
 	function commit() {
 		const a = active;

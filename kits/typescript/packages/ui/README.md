@@ -119,6 +119,7 @@ rather than rebuilding it:
 | `detail-panel`                                  | The entity-detail surface: header with icon/eyebrow/title/`StatusBadge`/close, scrollable body, footer of actions.                                                                                                                                                                                                                                                      |
 | `about` | About content for a page or dialogue: `name`, `version`, optional `description`/`brand`/`links`, and explicitly selected non-sensitive `diagnostics`. Never pass settings or environment objects. `writeClipboard` accepts the host clipboard API directly; otherwise the browser API is used. Mount the shared Toaster once for copy success/failure. |
 | `settings-shell`                                | The settings destination: its grouped section list of `NavItem` rows is a `panel` page's pane (`PagePane`), the section you are reading the page beside it, and the bar names "Settings › Section". The route declares `pageType: 'panel'`. See [The settings destination](#the-settings-destination). |
+| `palette-editor`                                | The app's colour palette, edited in place for light and dark with each text-on-fill contrast shown live. See [Editing the palette](#editing-the-palette-in-the-app). |
 | `context-column`                                | The page's right-hand context, as its aside (`PageAside`). A list page's: a standing `StatList` plus an optional detail that flows in on select. A record page's (`title`, `children`): the one opened item, closable, scrolling inside itself, and its `documentPane` in the item's place. The page type places it; below the aside's width it opens from the bar as a sheet. See [A record's page](#a-records-page). |
 | `app-dialog`                                    | The dialogue frame: titled header, scrollable body, footer action bar, five sizes (`xs`…`xl`), and an `onOpenChange` for the dismissals the caller did not drive.                                                                                                                                                                                                       |
 | `dialog-section`                                | One section of a dialogue body; adjacent sections are divided automatically.                                                                                                                                                                                                                                                                                            |
@@ -1195,6 +1196,21 @@ An app writes a record's actions once, as a `MenuAction[]`. `ContextActions` ope
 - `destructive` is red and asks in an `AlertDialog` before `onSelect` runs; `destructive: { title, description, confirmLabel }` words the question. `disabled`, `separatorBefore`, `shortcut`, `icon` and `children` (a sub-menu) are the rest of the shape.
 - The raw `context-menu` primitive (`@poodle64/ui/context-menu`) is bits-ui's `ContextMenu` styled like `dropdown-menu`, for a menu that is not a list of actions.
 
+## Editing the palette in the app
+
+`PaletteEditor` (`@poodle64/ui/palette-editor`) lets the operator change the app's colours, light and dark, on the page he is looking at. It is the app's one palette, for everyone: a stylesheet app-slices serves (`GET /api/palette/stylesheet.css`), linked from `app.html` as `<link id="ds-palette">` before anything paints, so a saved palette never flashes the shipped one. The editor rewrites that stylesheet's two rules in place as a colour is picked; Save stores it (`PUT /api/palette/`, the admin gate, one change row per colour in the settings history); "Reset to shipped" then Save empties it.
+
+```svelte
+<PaletteEditor extra={appPalette} fetch={apiFetch} onunauthorized={...} />
+```
+
+- It lists the kit's colours (page, text, surfaces, lines, accent, each labelled by what it paints) and then the app's own. Status colours are fixed by the design tokens and not editable.
+- **An app's own colours:** `extra` is a `PaletteSpec`, `{ colours: [{ name: '--gw-holiday-fill', label: 'Holiday fill', group: 'Planner' }], pairs: [{ ink: '--gw-holiday-ink', on: '--gw-holiday-fill', label: 'Holiday text' }] }`. The name must be declared on `:root` (and `.dark`), never on an inner element: an inner declaration shadows the override. A pair is text on its fill; `min` defaults to 4.5, and `guard: false` shows a ratio without refusing a save (lines).
+- **The guard:** every pair's contrast is shown live. Save is refused, naming the pair, while a pair the operator edited is below its `min`; a pair he never touched never blocks.
+- A mode is edited while it is on screen: the Light/Dark switch is the page's own mode.
+- **Reading it back:** `GET /api/palette/` is the operator's colours as `{ light: {name: '#rrggbb'}, dark: {...} }`, and `GET /api/palette/stylesheet.css` the CSS; either is what a session copies into `app.css` to ship it as the default, after which "Reset to shipped" returns to it.
+- Values are `#rrggbb` (or `#rrggbbaa`); the server accepts nothing else, since every signed-in page loads the stylesheet.
+
 ## A table edited in place
 
 `EditableTable` (`@poodle64/ui/editable-table`) is the household standard for a table of its own records: when every field a person edits is a column, the table edits in place. A record with more than its columns show opens its own page instead; the kit needs nothing new for that.
@@ -1228,7 +1244,7 @@ An app writes a record's actions once, as a `MenuAction[]`. `ContextActions` ope
 - Right-click, touch long-press, Shift+F10 and the row's ⋯ open Edit, Duplicate (`onCreate` with the row's values) and Delete (asks first, `onDelete`) from one list. An omitted handler drops its action; omit `onCreate` and there is no add row. One menu serves the whole table, so the ⋯ opens it rather than mounting an `ActionsDropdown` per row.
 - `readonly: true` shows a column without editing it; `display(row)` replaces its text.
 
-**Moving a table off its own dialog:** (1) list the dialog's fields as `columns`; a field the dialog has that no column can show means the record gets its own page, not this table; (2) turn the dialog's save, create and delete calls into `onUpdate`, `onCreate`, `onDelete` taking `values`; (3) delete the `editingX` state, the dialog and the Add button; (4) keep the page's own refresh inside the handlers.
+**Moving a table off its own dialog:** (1) list the dialog's fields as `columns`; a field the dialog has that no column can show means the record gets its own page, not this table; (2) turn the dialog's save, create and delete calls into `onUpdate`, `onCreate`, `onDelete` taking `values`; (3) delete the `editingX` state, the dialog and the Add button; (4) keep the page's own refresh inside the handlers. A page's own Add button (a `ShellActions` button) calls `table.startAdd()` on the table bound with `bind:this`: it opens the foot row on its first editable column, focused and in view, and does nothing without `onCreate`.
 
 ## A graph of relations
 

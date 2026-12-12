@@ -2,6 +2,20 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.8] - 2026-12-12
+
+Need: the operator wants to edit his app's colours himself, light and dark, from the page ground to the grid lines, seeing each change on the page he is looking at with no deploy (consumer: godswood, via master-project).
+
+### Added
+
+- **`PaletteEditor`** (`@poodle64/ui/palette-editor`). Each colour is labelled by what it paints; a pick repaints the page through the one palette stylesheet (`<link id="ds-palette">`), and every text-on-fill pair's contrast shows live, with Save refused below 4.5:1 for a pair he edited. The app adds its own colours with `extra`. Stored by `app_slices.palette`, mounted at `/api/palette`.
+- **`EditableTable.startAdd()`**, reachable through `bind:this`, for a page's own Add button: opens the foot row for editing on its first editable column, focused and scrolled into view; a no-op without `onCreate` (consumer: godswood's Shops page).
+- `.ds-no-transition`, the rule the editor uses to read the shipped colours without anything being seen to move.
+
+### Consumer must change
+
+Take `^2026.12.8` and the factory release that carries `app_slices.palette`, `app.html`'s `ds-palette` link and the Colours settings page. An app's own colours move from page-local declarations to `:root` and `.dark` and are listed in `frontend/src/lib/settings/palette.ts`.
+
 ## [2026.12.7] - 2026-12-12
 
 Need: about twenty godswood tables of the household's own records each hand-built an edit dialog; the operator ruled on 12/12/2026 that such tables edit in place, as the standard for every app (consumer: godswood, via master-project; prior art: pebblestone's Tier A `DataTable`).

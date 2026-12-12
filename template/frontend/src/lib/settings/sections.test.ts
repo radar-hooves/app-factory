@@ -50,7 +50,9 @@ describe('the settings destination', () => {
 	it('lists the deployment only to an admin', () => {
 		const hrefs = () => toItems(settingsSections()).map((item) => item.href);
 		expect(hrefs()).not.toContain('/settings/application');
+		expect(hrefs()).not.toContain('/settings/colours');
 		held.entitlements = ['admin'];
 		expect(hrefs()).toContain('/settings/application');
+		expect(hrefs()).toContain('/settings/colours');
 	});
 });

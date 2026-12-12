@@ -13,6 +13,13 @@ const rightClick = (el: Element) =>
 	el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 4, clientY: 4 }));
 
 describe('EditableTable', () => {
+	it("startAdd, from a page's own Add button, opens the foot row with its first editor focused", async () => {
+		render(Fixture, { log: [] });
+		await fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
+		await waitFor(() => expect(editor('Name')).toHaveFocus());
+		expect(draftCell(0)).toContainElement(editor('Name'));
+	});
+
 	it('edits a cell by click, saves the whole row once on Enter', async () => {
 		const log: unknown[] = [];
 		render(Fixture, { log });

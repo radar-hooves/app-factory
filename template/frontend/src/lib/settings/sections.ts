@@ -1,3 +1,4 @@
+import Palette from '@poodle64/ui/icons/palette';
 import SlidersHorizontal from '@poodle64/ui/icons/sliders-horizontal';
 import Users from '@poodle64/ui/icons/users';
 import { toItems, type NavSource } from '@poodle64/ui/app-shell';
@@ -10,7 +11,7 @@ import { appSettingsSections } from './app';
  * then the workspace's own (its Members, under the name the frame declares:
  * the same frame as every other setting, never a page of its own), then the
  * factory's "This deployment", the operator-facing runtime settings
- * any declared Setting joins (app-factory docs/design/settings.md). That group is shown
+ * any declared Setting joins (app-factory docs/design/settings.md), and the app's Colours (the palette, `#lib/settings/palette.ts`). That group is shown
  * only to whoever holds the admin entitlement; a caller without it sees the
  * app's groups alone, rather than a 403 page, since the rail's own Settings row
  * is what sent them here.
@@ -27,7 +28,10 @@ export function settingsSections(): NavSource {
 		{
 			heading: 'This deployment',
 			items: auth.can('admin')
-				? [{ href: '/settings/application', label: 'Application', icon: SlidersHorizontal }]
+				? [
+						{ href: '/settings/application', label: 'Application', icon: SlidersHorizontal },
+						{ href: '/settings/colours', label: 'Colours', icon: Palette }
+					]
 				: []
 		}
 	];

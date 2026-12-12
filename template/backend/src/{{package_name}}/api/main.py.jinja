@@ -12,9 +12,11 @@ operator something, and how the operator changes a runtime setting are
 cross-cutting, and an app that builds its own is diverging on a solved
 problem.
 
-``settings`` is MOUNTED from the ``app-slices`` kit rather than stamped: the
-kit owns its routes, and this file hands them this app's session, caller and
-admin gate, the same dependencies the admin router uses.
+``settings`` and ``palette`` are MOUNTED from the ``app-slices`` kit rather than
+stamped: the kit owns their routes, and this file hands them this app's session,
+caller and admin gate, the same dependencies the admin router uses. ``palette``
+is the app's colours, edited on the Colours settings page and served as the
+stylesheet ``app.html`` links.
 
 ``agent`` is the factory's too: the personas a person may chat with, over the
 collections they may read (`app-factory docs/design/agent-console.md`), their
@@ -32,7 +34,7 @@ of it: identity resolution in ``api/users/dependencies.py``, module access in
 and app-issued API keys in particular lose to Authentik's own App Passwords.
 """
 
-from app_slices import settings
+from app_slices import palette, settings
 from fastapi import APIRouter
 
 from {{ package_name }} import api
@@ -74,6 +76,16 @@ api_router.include_router(
     ),
     prefix="/settings",
     tags=["settings"],
+)
+api_router.include_router(
+    palette.router(
+        session=get_session,
+        actor=get_current_user,
+        read=module_dependency("admin"),
+        write=module_dependency("admin", write=True),
+    ),
+    prefix="/palette",
+    tags=["palette"],
 )
 {%- if 'agent' not in omitted_slices %}
 api_router.include_router(agent_router, prefix="/agent", tags=["agent"])

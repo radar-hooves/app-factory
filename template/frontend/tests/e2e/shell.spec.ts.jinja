@@ -56,10 +56,15 @@ test('the top bar search control opens the command palette', async ({ page }) =>
 const STAMPED_ROUTES = [
 	{ path: '/settings/members' },
 	{ path: '/settings/application' },
+	{ path: '/settings/colours' },
 	{ path: '/chat' }
 ];
 {%- else -%}
-const STAMPED_ROUTES = [{ path: '/settings/members' }, { path: '/settings/application' }];
+const STAMPED_ROUTES = [
+	{ path: '/settings/members' },
+	{ path: '/settings/application' },
+	{ path: '/settings/colours' }
+];
 {%- endif %}
 
 async function expectPageInShell(page: Page) {

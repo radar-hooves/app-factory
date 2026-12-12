@@ -58,8 +58,8 @@ dependencies = [
     "agent-common>=2026.11.26",
 {%- endif %}
     # app-slices: the factory's shared web slices (kits/python/app-slices),
-    # mounted in api/main.py rather than stamped; runtime settings first.
-    "app-slices>=2026.11.20",
+    # mounted in api/main.py rather than stamped; runtime settings and the palette.
+    "app-slices>=2026.12.21",
 {%- if 'agent' not in omitted_slices %}
     # library: the household api-client of the library's caller door, which
     # agent-common's `Collections` reads through; transitive-only, so declared for

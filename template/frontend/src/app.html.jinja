@@ -32,6 +32,10 @@
 		     inline so the CSP allows no inline script). -->
 		<script src="/dark-seed.js"></script>
 {%- endif %}
+		<!-- The app's palette as its operator last saved it (app_slices.palette). A stylesheet, so
+		     the browser holds the first paint for it and a saved palette never flashes the shipped
+		     one, and so the CSP needs no inline script. The Colours page edits this sheet in place. -->
+		<link id="ds-palette" rel="stylesheet" href="/api/palette/stylesheet.css" />
 		<!-- Every element this page may place: this app's own, then each ELEMENT_ORIGINS app's (backend elements.py). -->
 		<script type="module" src="/elements/placed.js"></script>
 		%sveltekit.head%
