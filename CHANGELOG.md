@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: two behaviours core-memory's own suite pinned before it was stamped (consumer: core-memory, via master-project#510). A miss whose last path segment carries a dot (`/robots.txt`, `/favicon-16.png`, a stale `/elements.js`) is a 404, no longer the SPA shell with a 200, so a client asking for a missing asset fails loudly; a deep link without a dot in its last segment still gets the shell. `cors_origins_list` strips a trailing `/` from each origin, since a browser's Origin header never carries one. Consumer must change: take the factory release with `copier update` and regenerate `.template-parity.json`.
+
 Need: a form field meets WCAG contrast on the kit's own page (consumer: godswood). The stamped frontend takes `@poodle64/ui` `^2026.12.9` and `@poodle64/design-tokens` `^2026.12.2`: field border 1.56:1 → 3.12:1 light, 2.46:1 → 4.63:1 dark; dark placeholder worst case 4.09:1 → 4.87:1. An app writing `bg-input/N` itself writes `bg-field/N`.
 
 Need: the change pipeline's test step tests exactly what the lock installs (consumer: godswood, whose persistent runner venv kept a pocketsmith file the locked wheel lacks and failed on `api_common.sync_httpx_client` after api-common dropped it). The change action's uv syncs go through `locked_sync`: the venv is rebuilt, from uv's warm cache, whenever `uv.lock` differs from the one it was last synced to, and kept while the lock is unchanged. No consumer change.
