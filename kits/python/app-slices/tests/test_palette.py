@@ -1,10 +1,12 @@
 """The palette slice, driven through HTTP: what is stored, what is served, what is refused."""
 
 import pytest
+from app_slices import palette as palette_module
 from app_slices.palette import Palette, stylesheet
 from app_slices.settings.models import SettingChange
 from httpx import AsyncClient
 from sqlalchemy import select
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
 BG = "--ds-color-background"
@@ -78,3 +80,16 @@ async def test_nothing_but_a_name_and_a_hex_colour_is_accepted(client: AsyncClie
 def test_stylesheet_is_sorted_and_stable() -> None:
     palette = Palette(light={"--b": "#000000", "--a": "#ffffff"})
     assert stylesheet(palette) == ":root:not(.dark){--a:#ffffff!important;--b:#000000!important;}\n:root.dark{}\n"
+
+
+async def test_an_unreachable_store_serves_the_shipped_palette_not_a_500(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def down(_: Session) -> Palette:
+        raise OperationalError("select", {}, Exception("down"))
+
+    monkeypatch.setattr(palette_module, "read_palette", down)
+    response = await client.get("/api/palette/stylesheet.css")
+    assert response.status_code == 200
+    assert response.text == ":root:not(.dark){}\n:root.dark{}\n"
+    assert response.headers["cache-control"] == "no-store"

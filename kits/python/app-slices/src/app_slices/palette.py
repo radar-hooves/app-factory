@@ -13,6 +13,7 @@ declared settings. The stylesheet is the one place it is applied.
 """
 
 import hashlib
+import logging
 import re
 import uuid
 from collections.abc import Callable, Iterator
@@ -22,10 +23,13 @@ from fastapi import APIRouter, Depends, Header, Response, params
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app_slices.settings.models import SettingChange, SettingOverride
 from app_slices.settings.service import _lock
+
+logger = logging.getLogger(__name__)
 
 MODES = ("light", "dark")
 _PREFIX = "palette/"
@@ -148,7 +152,12 @@ def router(
         if_none_match: Annotated[str | None, Header()] = None,
     ) -> Response:
         """The palette as CSS, revalidated on every load so an edit reaches the next page without a deploy."""
-        css = stylesheet(read_palette(db))
+        try:
+            css = stylesheet(read_palette(db))
+        except SQLAlchemyError:
+            # A page's colours must not take the page down: with the store unreachable it paints as shipped.
+            logger.exception("Could not read the palette; serving the shipped one")
+            return Response(content=stylesheet(Palette()), media_type="text/css", headers={"Cache-Control": "no-store"})
         etag = f'"{hashlib.sha256(css.encode()).hexdigest()[:16]}"'
         headers = {"ETag": etag, "Cache-Control": "no-cache"}
         if if_none_match == etag:

@@ -9,6 +9,7 @@ Need: the operator wants to edit his app's colours himself, light and dark, from
 ### Added
 
 - **`PaletteEditor`** (`@poodle64/ui/palette-editor`). Each colour is labelled by what it paints; a pick repaints the page through the one palette stylesheet (`<link id="ds-palette">`), and every text-on-fill pair's contrast shows live, with Save refused below 4.5:1 for a pair he edited. The app adds its own colours with `extra`. Stored by `app_slices.palette`, mounted at `/api/palette`.
+- **`EditableTable.startAdd()`**, reachable through `bind:this`, for a page's own Add button: opens the foot row for editing on its first editable column, focused and scrolled into view; a no-op without `onCreate` (consumer: godswood's Shops page).
 - `.ds-no-transition`, the rule the editor uses to read the shipped colours without anything being seen to move.
 
 ### Consumer must change

@@ -1244,7 +1244,7 @@ An app writes a record's actions once, as a `MenuAction[]`. `ContextActions` ope
 - Right-click, touch long-press, Shift+F10 and the row's ⋯ open Edit, Duplicate (`onCreate` with the row's values) and Delete (asks first, `onDelete`) from one list. An omitted handler drops its action; omit `onCreate` and there is no add row. One menu serves the whole table, so the ⋯ opens it rather than mounting an `ActionsDropdown` per row.
 - `readonly: true` shows a column without editing it; `display(row)` replaces its text.
 
-**Moving a table off its own dialog:** (1) list the dialog's fields as `columns`; a field the dialog has that no column can show means the record gets its own page, not this table; (2) turn the dialog's save, create and delete calls into `onUpdate`, `onCreate`, `onDelete` taking `values`; (3) delete the `editingX` state, the dialog and the Add button; (4) keep the page's own refresh inside the handlers.
+**Moving a table off its own dialog:** (1) list the dialog's fields as `columns`; a field the dialog has that no column can show means the record gets its own page, not this table; (2) turn the dialog's save, create and delete calls into `onUpdate`, `onCreate`, `onDelete` taking `values`; (3) delete the `editingX` state, the dialog and the Add button; (4) keep the page's own refresh inside the handlers. A page's own Add button (a `ShellActions` button) calls `table.startAdd()` on the table bound with `bind:this`: it opens the foot row on its first editable column, focused and in view, and does nothing without `onCreate`.
 
 ## A graph of relations
 

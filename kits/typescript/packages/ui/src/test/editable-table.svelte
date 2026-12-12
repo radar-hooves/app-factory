@@ -9,12 +9,16 @@
 		{ id: 2, name: 'Bread', price: 4, due: null, kind: 'b', paid: true }
 	]);
 
+	let table: { startAdd: () => Promise<void> } | undefined = $state();
+
 	const refuse = () => {
 		if (fail) throw new Error('Name already exists');
 	};
 </script>
 
+<button onclick={() => table?.startAdd()}>Add item</button>
 <EditableTable
+	bind:this={table}
 	noun="item"
 	{rows}
 	rowKey={(r) => r.id}
