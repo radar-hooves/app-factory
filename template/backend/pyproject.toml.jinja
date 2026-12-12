@@ -72,13 +72,11 @@ dependencies = [
 dev = [
     "ruff>=0.15.16",
     "mypy>=2.1.0",
-    "mypy-baseline>=0.7.4",
     "pytest>=9.0.3",
     "pytest-asyncio>=1.4.0",
     # pytest-xdist: CI runs the suite across workers (change.yaml's -n 4);
     # conftest.py gives each worker its own database on one shared Postgres.
     "pytest-xdist>=3.8.0",
-    "httpx>=0.28.1",
     # filelock: conftest.py's cross-process lock, so one pytest run starts ONE
     # Postgres container and every xdist worker shares it.
     "filelock>=3.20.3",
@@ -97,7 +95,11 @@ packages = ["src/{{ package_name }}"]
 
 [tool.uv]
 default-groups = ["dev"]
-environments = ["sys_platform == 'darwin'", "sys_platform == 'linux'"]
+# CPython only: without it uv forks a PyPy split that psycopg-binary cannot satisfy.
+environments = [
+    "sys_platform == 'darwin' and platform_python_implementation == 'CPython'",
+    "sys_platform == 'linux' and platform_python_implementation == 'CPython'",
+]
 
 # Household private package index (devpi). explicit = true → ONLY the packages
 # pinned to it below resolve here; everything else stays on PyPI, so a private
@@ -148,21 +150,7 @@ known-local-folder = ["tests"]
 [tool.mypy]
 python_version = "3.15"
 strict = true
-# mypy-baseline matches on the rendered error line, so these must stay off:
-# `pretty` reflows it and `color_output` injects escape codes.
-pretty = false
-color_output = false
 show_error_codes = true
-
-[tool.mypy-baseline]
-# A freshly-stamped app has no debt, so this file is empty and the gate is a
-# plain "no type errors". An app carrying debt records it here and the gate
-# then fails only on errors the change itself introduced — shrink it as debt
-# is paid, never grow it — a resolved entry left in the file FAILS the gate by
-# default, which is what keeps it shrinking and stops a fixed error silently
-# becoming permitted again. Do not pass `--allow-unsynced`; it opts out of that.
-baseline_path = "mypy-baseline.txt"
-sort_baseline = true
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
