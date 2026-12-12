@@ -13,7 +13,6 @@
 		"lint:css": "stylelint \"src/**/*.{css,svelte}\"",
 		"lint:drift": "node scripts/check-ui-drift.mjs",
 		"lint:design": "node scripts/check-design-craft.mjs",
-		"lint:design:live": "node scripts/check-design-craft.mjs --live",
 		"test": "vitest",
 		"test:run": "vitest run",
 		"tauri": "tauri"
@@ -50,6 +49,11 @@
 		"typescript": "6.0.3",
 		"vite": "8.2.2",
 		"vitest": "^5.0.5"
+	},
+	"pnpm": {
+		"ignoredOptionalDependencies": [
+			"puppeteer"
+		]
 	},
 	"imports": {
 		"#lib/*": "./src/lib/*"

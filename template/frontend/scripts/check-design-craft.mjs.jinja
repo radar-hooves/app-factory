@@ -75,7 +75,6 @@ if (!existsSync(IMPECCABLE)) {
 }
 
 const args = process.argv.slice(2);
-const mode = 'static';
 const asJson = args.includes('--json');
 const writeBaseline = args.includes('--baseline');
 
@@ -92,6 +91,12 @@ const writeBaseline = args.includes('--baseline');
 // else is "could not run", never silently reported as clean.
 // ---------------------------------------------------------------------------
 
+// A stylesheet the backend serves (app.html's `/api/palette/stylesheet.css`) has no
+// file for impeccable to read: it warns on stderr and scans on without it. That
+// warning is the only stderr line the gate accepts; any other unreadable
+// stylesheet still fails the run.
+const BACKEND_STYLESHEET_WARNING = /^impeccable detect: could not read linked stylesheet \/api\//;
+
 function runImpeccable(cliArgs) {
 	const result = spawnSync(IMPECCABLE, cliArgs, {
 		encoding: 'utf8',
@@ -100,7 +105,11 @@ function runImpeccable(cliArgs) {
 	if (result.error) {
 		return { ok: false, message: `could not run impeccable: ${result.error.message}` };
 	}
-	const stderr = (result.stderr || '').trim();
+	const stderr = (result.stderr || '')
+		.split('\n')
+		.filter((line) => !BACKEND_STYLESHEET_WARNING.test(line))
+		.join('\n')
+		.trim();
 	if (stderr) {
 		return { ok: false, message: stderr };
 	}
@@ -161,8 +170,8 @@ const advisory = normalised.filter((f) => f.advisory);
 // actually changed, which is how a baseline gate loses trust and gets
 // `--no-verify`'d.
 //
-// A `live:` key in an older baseline belonged to a mode that no longer exists:
-// it is ignored when gating and dropped by `--baseline`.
+// Every key is `${rule}:${target}`; any other shape (a `live:` key from an
+// older baseline) is ignored when gating and dropped by `--baseline`.
 // ---------------------------------------------------------------------------
 
 // Granularity limit, known and accepted rather than an oversight: this key is
@@ -193,24 +202,24 @@ function readBaselineKeys() {
 	return new Set(parsed);
 }
 
-const modeKnown = new Set([...readBaselineKeys()].filter((k) => !k.startsWith('live:')));
+const known = new Set([...readBaselineKeys()].filter((k) => !k.startsWith('live:')));
 
 if (writeBaseline) {
 	const keys = [...new Set(findings.map(key))].sort();
 	writeFileSync(BASELINE, `${JSON.stringify(keys, null, 2)}\n`);
 	console.log(
-		`Baseline written (${mode} mode): ${keys.length} known ${mode} finding(s) in ${path.relative(FRONTEND_ROOT, BASELINE)}`
+		`Baseline written: ${keys.length} known finding(s) in ${path.relative(FRONTEND_ROOT, BASELINE)}`
 	);
 	process.exit(0);
 }
 
-const fresh = findings.filter((f) => !modeKnown.has(key(f)));
-const fixed = [...modeKnown].filter((k) => !findings.some((f) => key(f) === k));
+const fresh = findings.filter((f) => !known.has(key(f)));
+const fixed = [...known].filter((k) => !findings.some((f) => key(f) === k));
 
 if (asJson) {
 	console.log(
 		JSON.stringify(
-			{ mode, fresh, grandfathered: findings.length - fresh.length, fixed, advisory },
+			{ fresh, grandfathered: findings.length - fresh.length, fixed, advisory },
 			null,
 			2
 		)
@@ -220,14 +229,12 @@ if (asJson) {
 
 for (const f of fresh) console.error(`${f.target}\n  [${f.rule}] ${f.detail}`);
 if (fresh.length) {
-	console.error(`\n${fresh.length} NEW design-craft finding(s) (${mode} mode).`);
+	console.error(`\n${fresh.length} NEW design-craft finding(s).`);
 	console.error(
 		'Fix it, or if it is a false positive for this app, argue the case and add it to ADVISORY_RULES with a reason.'
 	);
 } else {
-	console.log(
-		`No new design-craft findings in ${mode} mode. (${modeKnown.size} known, grandfathered.)`
-	);
+	console.log(`No new design-craft findings. (${known.size} known, grandfathered.)`);
 }
 if (fixed.length) {
 	console.log(`\n${fixed.length} baseline finding(s) fixed — rerun with --baseline to bank it:`);

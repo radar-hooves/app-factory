@@ -300,8 +300,8 @@ jobs:
         # the hooks that need nothing but the app's own install: the household
         # hooks (pii, history, rules-fence, handoff, template-parity, gitleaks,
         # actionlint) are left out of this loop, which runs only the others.
-        # design-craft and design-drift need a browser and bank a baseline on a
-        # first run, so the Elements step's Chromium is theirs.
+        # design-craft and design-drift run statically over the frontend's own
+        # install; each banks its baseline on a first run and passes.
         working-directory: ${{ env.SCRATCH }}
         run: |
           set -euo pipefail
@@ -310,7 +310,7 @@ jobs:
           git init -q
           git add .
           for hook in ruff gateway-only-models stylelint stylelint-svelte eslint \
-              design-arbitrary-values colour-surface layout-ownership; do
+              design-arbitrary-values colour-surface layout-ownership design-craft design-drift; do
             uvx pre-commit run "$hook" --all-files
           done
 

@@ -6,6 +6,23 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: fewer packages in every app, so one factory change bumps the fleet and CVE upkeep shrinks (consumer: master-project, radar-hooves/master-project#533, the fleet diet). Measured on fresh renders' locks (uv 0.9.30 with the kits editable; pnpm 12.16.1, `packages:` entries), default / lean (`omitted_slices=[agent, alerts, feedback, files]`): backend 127 / 121 → 126 / 120, frontend 538 / 538 → 512 / 419.
+
+- `@poodle64/librarian` installs only with the agent slice, as agent-common does (lean −93).
+- impeccable's optional `puppeteer` is ignored (`ignoredOptionalDependencies`), a second browser driver beside Playwright (−26). The craft gate's live mode, which needed it and which no app or CI ran, is gone; the static gate is unchanged.
+- `mypy-baseline` goes: every app's baseline is empty, so the mypy hook is plain mypy and its exit code is the gate (−1).
+- `clsx`, `tailwind-merge` and the dev group's second `httpx` go: declared, never imported (0 packages; `@poodle64/ui` carries the first two).
+- A fresh stamp's `uv lock` failed on uv 0.13.7: cryptography, mypy and uvicorn mark a PyPy split, and psycopg-binary, which has no PyPy wheel, stays required there. `tool.uv.environments` names CPython.
+- The craft gate exited 2 on every app carrying `app.html`'s `/api/palette/stylesheet.css` link, a stylesheet only the backend serves; it now accepts that one warning. The factory self-test runs design-craft and design-drift over its scratch app.
+- Kept: slowapi (3 packages; the broker's routes and Redis-capable counters, `core/security-standards.md`), testcontainers (2, dev; `stacks/python-testing.md`), gunicorn (the chores' worker path).
+
+Consumer must change (both manifests are the app's own, so `copier update` leaves them):
+
+- `backend/pyproject.toml`: take the template's `[tool.uv] environments`, then `uv lock`; drop `mypy-baseline`, `[tool.mypy-baseline]`, `pretty`, `color_output` and a second `httpx` in the dev group; delete `backend/mypy-baseline.txt` if the update leaves it.
+- `frontend/package.json`: drop `clsx`, `tailwind-merge` and `lint:design:live`; an app omitting the agent slice (casefile, the library, portcullis) drops `@poodle64/librarian`, and the library and portcullis delete `app.css`'s `@source '../node_modules/@poodle64/librarian/dist'`. Then `pnpm install`.
+- Regenerate `.template-parity.json`. A `live:` key in `.design-craft-baseline.json` (caspo) is ignored and leaves at the next `--baseline`.
+- bragi (desktop): drop `lint:design:live`; add `"pnpm": {"ignoredOptionalDependencies": ["puppeteer"]}` as the skeleton now does.
+
 Need: the change pipeline's test step tests exactly what the lock installs (consumer: godswood, whose persistent runner venv kept a pocketsmith file the locked wheel lacks and failed on `api_common.sync_httpx_client` after api-common dropped it). The change action's uv syncs go through `locked_sync`: the venv is rebuilt, from uv's warm cache, whenever `uv.lock` differs from the one it was last synced to, and kept while the lock is unchanged. No consumer change.
 
 Need: the operator edits his app's colours himself, light and dark, from the page ground to the table grid lines, seeing each change live with no deploy (consumer: godswood, via master-project). Every app gains a Colours page under "This deployment" (admin), `app_slices.palette` mounted at `/api/palette`, and `app.html`'s `ds-palette` stylesheet link, which a saved palette is applied through before first paint. The palette lives in the settings slice's tables, so there is no migration. Consumer must change: take the factory release with `copier update`, `uv lock --upgrade-package app-slices` and `pnpm up @poodle64/ui`, regenerate `schema.d.ts` (`/api/palette/` is new) and `.template-parity.json`. An app's own colours (page-local CSS variables) are declared on `:root` and `.dark` and listed in `frontend/src/lib/settings/palette.ts`; the Colours page then edits them beside the kit's.
