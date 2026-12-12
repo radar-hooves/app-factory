@@ -207,8 +207,8 @@
 	</ErrorState>
 {:else}
 	<Panel
-		title={workspace.name}
-		subtitle="{acceptedCount} {acceptedCount === 1 ? 'member' : 'members'}"
+		title="Members"
+		subtitle="{workspace.name} · {acceptedCount} {acceptedCount === 1 ? 'member' : 'members'}"
 		icon={Users}
 		pad={false}
 		data-testid="workspace-members"

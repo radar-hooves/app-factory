@@ -1432,13 +1432,6 @@
 		);
 	}
 
-	/* A supporting pane's section heading sits one type step under the content's,
-	   so the pane reads as secondary to the list it supports. */
-	.ds-page-aside section > header h2 {
-		font-size: var(--text-body);
-		line-height: var(--text-body--line-height, 1.375rem);
-	}
-
 	/* The pane: flush against the rail, as wide as the rail and folded as
 	   narrow as it, its body scrolling above a pinned foot. The same body and
 	   foot fill the sheet below 64rem of window. */
@@ -1865,6 +1858,14 @@
 			animation: none !important;
 		}
 	}
+}
+
+/* A supporting pane's section heading sits one type step under the content's,
+   so the pane reads as secondary to the list it supports. Unlayered: Panel's
+   `text-heading` utility outranks anything in `@layer base`. */
+.ds-page-aside section > header h2 {
+	font-size: var(--text-body);
+	line-height: var(--text-body--line-height, 1.375rem);
 }
 
 /* The palette editor reads the shipped colours with the operator's lifted and put back in one task; transitions off, so nothing is seen to move. */
