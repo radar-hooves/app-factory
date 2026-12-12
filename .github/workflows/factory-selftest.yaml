@@ -245,6 +245,29 @@ jobs:
           uv run ruff format --check .
           uv run pytest -q -n 4
 
+      - name: Backend — the stamp is ruff-format-stable at short project names
+        # The render above has one name length. A line hand-wrapped in a .jinja
+        # file (which ruff.toml excludes) joins under the app's own formatter
+        # once a shorter name fits it, and parity then fails the file in every
+        # app that short. Names past ~20 characters are a different class
+        # (unwrapped long lines) and are not gated here.
+        run: |
+          set -euo pipefail
+          for name in ab core-memory; do
+            uvx copier copy --defaults --trust --vcs-ref=HEAD \
+              --data factory_selftest=true \
+              --data project_name="$name" \
+              --data description="Factory self-test scratch render — never deployed" \
+              --data backend_port=8398 --data frontend_port=5198 --data frontend_e2e_port=5228 \
+              --data postgres_host=127.0.0.1 --data postgres_port=5432 \
+              --data portcullis_url=http://127.0.0.1:1 \
+              --data private_index_name=godswood --data private_index_url=http://172.21.0.2:3141/poodle64/prod/+simple/ \
+              --data registry_host=registry.invalid --data registry_credential_file=/dev/null \
+              --data layout_gate_viewports=1920x1080,390x844 \
+              . "$SCRATCH-$name"
+            (cd "$SCRATCH-$name/backend" && uvx ruff format --check .)
+          done
+
       - name: Listener — answered on the front door's network only
         # The rendered gunicorn.conf.py on a container joined to the front door's network,
         # a telemetry one (a collector) and a third (app-factory#109).

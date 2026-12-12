@@ -6,6 +6,12 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: a stamp the app's own `ruff format` leaves alone (consumers: core-memory radar-hooves/core-memory#77, casefile; radar-hooves/master-project#510). `config/sections/files.py` hand-wrapped `nextcloud_app_password` on three lines, which ruff joins once a short project name fits 120 columns, so parity failed the file at the app's next commit.
+
+- The field is written in the exploded form with a trailing comma, stable at any name length. The self-test now renders `ab` and `core-memory` and runs `ruff format --check` on each.
+
+Consumer must change: nothing but `copier update`. Project names past about 20 characters still render unwrapped long lines in 16 files; not yet fixed.
+
 Need: the layout gate passes in an app's CI checkout (consumer: caspo, radar-hooves/master-project#510). It read the household rule through `.claude/skills/design-core`, a symlink into master that dangles on a runner, so every change run since v2026.12.20 threw `layout gate: ... is missing`.
 
 - The template ships the rule as `frontend/tests/layout/layout-rule.txt`, design-core's `references/layout.md` byte for byte (a `.txt`, so the docs gate and prettier leave its relative links and bytes alone; `tests/layout-gate/rule.test.mjs` holds the copy equal to the skill). The gate reads that file, so the prompt hashes in `.layout-gate-record.json` are unchanged.
