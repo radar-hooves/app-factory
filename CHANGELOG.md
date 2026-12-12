@@ -14,6 +14,7 @@ Need: fewer packages in every app, so one factory change bumps the fleet and CVE
 - `clsx`, `tailwind-merge` and the dev group's second `httpx` go: declared, never imported (0 packages; `@poodle64/ui` carries the first two). The desktop skeleton drops the first two as well.
 - A fresh stamp's `uv lock` failed on uv 0.13.7: cryptography, mypy and uvicorn mark a PyPy split, and psycopg-binary, which has no PyPy wheel, stays required there. `tool.uv.environments` names CPython.
 - The craft gate exited 2 on every app carrying `app.html`'s `/api/palette/stylesheet.css` link, a stylesheet only the backend serves; it now accepts that one warning. The factory self-test runs design-craft and design-drift over its scratch app.
+- `overrides` excludes acorn 8.19.1, which crashes svelte's TypeScript parser (`Cannot read properties of undefined (reading 'override')`) on svelte-sonner's Toaster and failed every component test of an unlocked install on 12/12/2026; 8.19.0 and 8.19.2 are fine.
 - Kept: slowapi (3 packages; the broker's routes and Redis-capable counters, `core/security-standards.md`), testcontainers (2, dev; `stacks/python-testing.md`), gunicorn (the chores' worker path).
 
 Consumer must change (both manifests are the app's own, so `copier update` leaves them):
@@ -22,6 +23,7 @@ Consumer must change (both manifests are the app's own, so `copier update` leave
 - `frontend/package.json`: drop `clsx`, `tailwind-merge` and `lint:design:live`; an app omitting the agent slice (casefile, the library, portcullis) drops `@poodle64/librarian`; the library deletes `app.css`'s `@source '../node_modules/@poodle64/librarian/dist'`, and portcullis its "deliberately NOT scanned" comment. Then `pnpm install`.
 - Regenerate `.template-parity.json`. A `live:` key in `.design-craft-baseline.json` (caspo) is ignored and leaves at the next `--baseline`.
 - bragi (desktop): drop `lint:design:live`; the shared craft script refuses any argument but `--json` and `--baseline`.
+- `frontend/pnpm-workspace.yaml`: `copier update` takes the new `acorn` override; regenerate `.template-parity.json`.
 
 Need: a form field meets WCAG contrast on the kit's own page (consumer: godswood). The stamped frontend takes `@poodle64/ui` `^2026.12.9` and `@poodle64/design-tokens` `^2026.12.2`: field border 1.56:1 → 3.12:1 light, 2.46:1 → 4.63:1 dark; dark placeholder worst case 4.09:1 → 4.87:1. An app writing `bg-input/N` itself writes `bg-field/N`.
 
