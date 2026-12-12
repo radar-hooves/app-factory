@@ -52,7 +52,8 @@ serve() { # <app dir> <package> <port> [VAR=value...]
 	(cd "$dir/backend" && env "${package^^}_VEND=off" DATABASE__POSTGRES_PORT=1 "$@" \
 		uv run --no-sync uvicorn --factory "$package.main:create_app" --host 127.0.0.1 --port "$port") &
 	pids+=($!)
-	timeout 60 sh -c "until curl -sf -o /dev/null http://127.0.0.1:$port/openapi.json; do sleep 1; done"
+	# A cold uv run, import and startup can pass 60 s on a loaded runner.
+	timeout 180 sh -c "until curl -sf -o /dev/null http://127.0.0.1:$port/openapi.json; do sleep 1; done"
 }
 
 # The build's own warnings fail the proof: a rule the kit emits that CSS cannot read.
