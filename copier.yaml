@@ -87,6 +87,9 @@ _skip_if_exists:
   # THE extension point for frontend/src/routes/(protected)/settings/+layout.svelte:
   # this app's own settings groups, listed before the factory's.
   - frontend/src/lib/settings/app.ts
+  # THE extension point for the Colours settings page: the app's own colours beside
+  # the kit's, each labelled by what it paints, and the text-on-fill pairs to guard.
+  - frontend/src/lib/settings/palette.ts
   # The one list of what an app owns: the parity gate reads this, never a second
   # list in a rule. Everything the template stamps and this list does not name is a
   # carbon copy. A trailing slash names a directory and everything under it.
