@@ -14,6 +14,12 @@ Need: the stamped chores and colours pages pass an app's UI-drift gate, and lose
 
 Consumer must change: `copier update`, take `@poodle64/ui ^2026.12.10`, regenerate `.template-parity.json`. Re-judge `/settings/chores` and `/settings/colours` by name and commit `.layout-gate-record.json`: `/settings/colours` is drawn by the kit, so its route key does not move on an update. The record keeps `fix` for both until the band above is settled. An app that passes `title` to `PaletteEditor` drops it.
 
+Need: an app that omits users, or whose MCP tool count is at its cap, takes the chores feature as a carbon copy (consumer: portcullis, radar-hooves/master-project#533). Its router imports the users slice's entitlements, the tool was its 21st, and `mcp/dispatchers/chores.py` collided with its own `dispatchers` module; it carried two `parity:` exceptions.
+
+- `chores` joins `omitted_slices`. Omitted, the HTTP routes (`api/chores/router.py`) and the `chores` MCP tool (`mcp/dispatchers/chores.py`) leave the render, and `api/main.py`, `mcp/server.py` and `tests/test_chores.py` render without them; the runner, tables, alerts and the chores an app declares are unchanged. `users` omitted requires `chores` omitted (the routes gate on its entitlements). The self-test renders `[users, chores]` and runs ruff on it.
+
+Consumer must change: portcullis adds `chores` to `omitted_slices` (`copier update --data`), deletes `api/chores/router.py` and `mcp/dispatchers/chores.py` if present, deletes its two `parity:` chores lines from `.canonical-exceptions`, and regenerates `.template-parity.json`. Any other app that omits `users` must also answer `chores`. The settings Chores page (the other chores lane's) is untouched and has no API in an app that omits `chores`; such an app omits `settings` too.
+
 Need: no override nothing needs (consumer: master-project, radar-hooves/master-project#533). acorn 8.19.2 is past pnpm's one-day age hold, so an unlocked install no longer reaches 8.19.1, and no app locks it; the `acorn` override leaves `frontend/pnpm-workspace.yaml`.
 
 Consumer must change: nothing but `copier update`, then regenerate `.template-parity.json`.

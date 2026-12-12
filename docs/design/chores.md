@@ -1,6 +1,6 @@
 # Chores
 
-A chore is a function an app declares with a period. It runs once per period across every process the app runs (all gunicorn workers, and an app's own worker process where one exists), never once per worker. Every run is recorded; a failing one raises an alert once; the operator or an agent can run one by hand. Code: `api/chores/`, `mcp/dispatchers/chores.py`.
+A chore is a function an app declares with a period. It runs once per period across every process the app runs (all gunicorn workers, and an app's own worker process where one exists), never once per worker. Every run is recorded; a failing one raises an alert once; the operator or an agent can run one by hand. Code: `api/chores/`, `mcp/dispatchers/chores.py`. An app that omits `users` (nothing to gate the routes on) or has no tool to spare omits `chores`: the routes and the tool leave the render, and the runner, tables and declared chores stay.
 
 The word is the one yggdrasil's trove runner uses (`Job(run_once, interval)`). "Jobs" already means agent jobs here.
 

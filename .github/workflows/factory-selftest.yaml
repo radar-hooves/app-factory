@@ -348,6 +348,15 @@ jobs:
           render "$SCRATCH-headless" --data headless=true
           render "$SCRATCH-headless-lean" --data headless=true --data "$lean"
           render "$SCRATCH-lean" --data "$lean"
+          # An app with no users slice (no entitlements to gate chores on) and a full MCP tool
+          # budget omits the chores surface: the runner stays, the routes and the tool leave.
+          render "$SCRATCH-nousers" --data 'omitted_slices=[users, chores]'
+          for gone in api/chores/router.py mcp/dispatchers/chores.py; do
+            test ! -e "$SCRATCH-nousers/backend/src/factory_selftest/$gone"
+          done
+          test -e "$SCRATCH-nousers/backend/src/factory_selftest/api/chores/runner.py"
+          if grep -rq "chores.router\|dispatchers.chores" "$SCRATCH-nousers/backend/src"; then echo "chores surface imported without the slice" >&2; exit 1; fi
+          (cd "$SCRATCH-nousers/backend" && python3 -m compileall -q src tests)
           test ! -e "$SCRATCH-headless/frontend"
           test ! -e "$SCRATCH-headless-lean/backend/src/factory_selftest/api/agent"
           if grep -q claude "$SCRATCH-headless-lean/Dockerfile"; then echo "Claude Code installed without the agent slice" >&2; exit 1; fi
@@ -402,7 +411,7 @@ jobs:
         # uv resolves, because that is the one an app's commit hook runs.
         run: |
           set -euo pipefail
-          for shape in "" "--data headless=true" "--data omitted_slices=[agent,alerts,feedback,files]"; do
+          for shape in "" "--data headless=true" "--data omitted_slices=[agent,alerts,feedback,files]" "--data omitted_slices=[users,chores]"; do
             for name in ab abcdefghijklmnopqrst; do
               dest="$SCRATCH-fmt-$name-$(echo "$shape" | tr -dc 'a-z')"
               # shellcheck disable=SC2086
