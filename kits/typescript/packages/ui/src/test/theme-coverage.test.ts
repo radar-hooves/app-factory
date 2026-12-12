@@ -233,7 +233,7 @@ describe('the shadcn semantic surface', () => {
 		['bg-popover', 'background-color', '--ds-color-surface-3'],
 		['bg-muted', 'background-color', '--ds-color-surface-1'],
 		['bg-secondary', 'background-color', '--ds-color-surface-1'],
-		['border-input', 'border-color', '--ds-color-border'],
+		['border-input', 'border-color', '--ds-color-border-strong'],
 		['text-card-foreground', 'color', '--ds-color-foreground'],
 		['text-accent-foreground', 'color', '--ds-color-foreground'],
 		['text-popover-foreground', 'color', '--ds-color-foreground'],
@@ -279,6 +279,15 @@ describe('the shadcn semantic surface', () => {
 		const accent = declaration(emitted, 'bg-accent', 'background-color');
 		const card = declaration(emitted, 'bg-card', 'background-color');
 		expect(flatten(accent!, properties)).not.toBe(flatten(card!, properties));
+	});
+
+	it('bg-field is the field fill, the hairline border, while border-input is the strong control edge', () => {
+		const emitted = compile(['bg-field', 'border-input']);
+		const properties = customProperties(emitted);
+		const fill = declaration(emitted, 'bg-field', 'background-color');
+		const edge = declaration(emitted, 'border-input', 'border-color');
+		expect(flatten(fill!, properties)).toBe(flatten('var(--ds-color-border)', properties));
+		expect(flatten(edge!, properties)).toBe(flatten('var(--ds-color-border-strong)', properties));
 	});
 
 	it('a per-app palette override still flows all the way through', () => {

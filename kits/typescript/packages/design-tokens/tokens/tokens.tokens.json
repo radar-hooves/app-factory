@@ -89,9 +89,9 @@
 				"$description": "border-strong dark"
 			},
 			"970": {
-				"$value": "oklch(0.712 0.015 250)",
+				"$value": "oklch(0.760 0.015 250)",
 				"$type": "color",
-				"$description": "muted foreground dark"
+				"$description": "muted foreground dark — 4.5:1 on a dark field tint over every surface (placeholder)"
 			},
 			"990": {
 				"$value": "oklch(0.930 0.010 240)",

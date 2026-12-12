@@ -2,6 +2,20 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.9] - 2026-12-12
+
+Need: a form field must meet WCAG 1.4.11 (3:1 for a control's boundary) and 1.4.3 (4.5:1 placeholder text) on the kit's own page (consumer: godswood, Inventory design lane, 12/12/2026). Every app takes it by version bump.
+
+### Changed
+
+- **`border-input` is `--ds-color-border-strong`** (it was `--ds-color-border`): the field border on the light page goes from 1.56:1 to 3.12:1, and on the dark page from 2.46:1 to 4.63:1. Input, Textarea, Select, InputGroup, EditableTable, Button (outline, dark) and the Switch's unchecked track take it.
+- **`bg-field`**, a new colour (`--field`, default `--ds-color-border`), is the dark field's tint, so the stronger border does not lighten the fill the placeholder sits on. The components' `bg-input/N` fills become `bg-field/N` and paint exactly as before.
+- Placeholder: with `@poodle64/design-tokens` 2026.12.2 the dark placeholder is 4.87:1 worst case (was 4.09:1); light is 5.03:1 on the page.
+
+### Consumer must change
+
+Take `^2026.12.9` with design-tokens `^2026.12.2`. An app that writes `bg-input/N` of its own for a field fill writes `bg-field/N` to keep the old tint.
+
 ## [2026.12.8] - 2026-12-12
 
 Need: the operator wants to edit his app's colours himself, light and dark, from the page ground to the grid lines, seeing each change on the page he is looking at with no deploy (consumer: godswood, via master-project).
