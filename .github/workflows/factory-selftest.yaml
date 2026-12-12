@@ -358,7 +358,7 @@ jobs:
           test ! -e "$SCRATCH-nousers/frontend/src/routes/(protected)/settings/chores"
           if grep -rq "settings/chores" "$SCRATCH-nousers/frontend/src" "$SCRATCH-nousers/frontend/tests"; then echo "chores page still listed without the slice" >&2; exit 1; fi
           if grep -rq "chores.router\|dispatchers.chores" "$SCRATCH-nousers/backend/src"; then echo "chores surface imported without the slice" >&2; exit 1; fi
-          (cd "$SCRATCH-nousers/backend" && python3 -m compileall -q src tests)
+          (cd "$SCRATCH-nousers/backend" && uv run --no-project --python '>=3.15' python -m compileall -q src tests)
           test ! -e "$SCRATCH-headless/frontend"
           test ! -e "$SCRATCH-headless-lean/backend/src/factory_selftest/api/agent"
           if grep -q claude "$SCRATCH-headless-lean/Dockerfile"; then echo "Claude Code installed without the agent slice" >&2; exit 1; fi
