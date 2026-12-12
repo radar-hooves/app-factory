@@ -116,7 +116,7 @@
 				</div>
 			{/if}
 			{#if byline}
-				<p class="text-muted-foreground mt-1.5 max-w-4xl text-sm">{byline}</p>
+				<p class="text-muted-foreground mt-1.5 max-w-prose text-sm">{byline}</p>
 			{/if}
 			{#if meta}
 				<!-- `min-w-0` for the reason the actions row carries it: this is a flex

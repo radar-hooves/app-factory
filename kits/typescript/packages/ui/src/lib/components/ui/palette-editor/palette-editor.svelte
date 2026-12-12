@@ -12,6 +12,7 @@
 	import { toast } from 'svelte-sonner';
 	import { Button } from '../button/index.js';
 	import { LoadingState } from '../loading-state/index.js';
+	import { PageAside } from '../app-shell/index.js';
 	import { PageHeader } from '../page-header/index.js';
 	import { Panel } from '../panel/index.js';
 	import { Segmented } from '../segmented/index.js';
@@ -31,7 +32,6 @@
 		extra,
 		/** The app's palette routes, defaulting to where the factory mounts them. */
 		endpoint = '/api/palette',
-		title = 'Colours',
 		subtitle = 'Change what the app paints, for light and dark. The page behind this one shows each change as you make it.',
 		/** What a 401 does: the app's own re-authentication. */
 		onunauthorized,
@@ -40,7 +40,6 @@
 	}: {
 		extra?: PaletteSpec;
 		endpoint?: string;
-		title?: string;
 		subtitle?: string;
 		onunauthorized?: () => void;
 		fetch?: typeof fetch;
@@ -196,7 +195,7 @@
 	});
 </script>
 
-<PageHeader {title} byline={subtitle} />
+<PageHeader byline={subtitle} />
 
 {#if failure}
 	<Panel title="Could not load the colours" tone="destructive">{failure}</Panel>
@@ -232,7 +231,7 @@
 			<ul class="grid gap-2">
 				{#each spec.colours.filter((c) => c.group === group) as colour (colour.name)}
 					{@const value = valueOf(mode, colour.name) ?? '#000000'}
-					<li class="flex items-center justify-between gap-3">
+					<li class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
 						<span class="text-sm">{colour.label}</span>
 						<span class="flex items-center gap-2">
 							<input
@@ -250,13 +249,13 @@
 									edit(colour.name, e.currentTarget.value.trim());
 									e.currentTarget.value = valueOf(mode, colour.name) ?? value;
 								}}
-								class="border-input bg-background h-8 w-28 rounded-lg border px-2 font-mono text-xs"
+								class="border-input bg-background h-8 w-24 rounded-lg border px-2 font-mono text-xs"
 							/>
 							<Button
 								variant="ghost"
 								size="sm"
 								onclick={() => restore(colour.name)}
-								disabled={!(colour.name in draft[mode])}>Shipped</Button
+								class={colour.name in draft[mode] ? '' : 'invisible'}>Shipped</Button
 							>
 						</span>
 					</li>
@@ -265,16 +264,18 @@
 		</Panel>
 	{/each}
 
-	<Panel title="Readability" subtitle="{mode === 'dark' ? 'Dark' : 'Light'} mode, live">
-		<ul class="grid gap-1 text-sm">
-			{#each checks.filter((c) => c.mode === mode) as c (c.label)}
-				<li class="flex justify-between gap-3" class:text-destructive={c.failing}>
-					<span>{c.label}</span>
-					<span class="font-mono">
-						{c.ratio.toFixed(1)}:1{c.failing ? `, needs ${c.min}:1` : ''}
-					</span>
-				</li>
-			{/each}
-		</ul>
-	</Panel>
+	<PageAside label="Readability">
+		<Panel title="Readability" subtitle="{mode === 'dark' ? 'Dark' : 'Light'} mode, live" foldable={false}>
+			<ul class="grid gap-1 text-sm">
+				{#each checks.filter((c) => c.mode === mode) as c (c.label)}
+					<li class="flex justify-between gap-3" class:text-destructive={c.failing}>
+						<span>{c.label}</span>
+						<span class="font-mono">
+							{c.ratio.toFixed(1)}:1{c.failing ? `, needs ${c.min}:1` : ''}
+						</span>
+					</li>
+				{/each}
+			</ul>
+		</Panel>
+	</PageAside>
 {/if}

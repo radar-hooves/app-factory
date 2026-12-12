@@ -394,7 +394,7 @@
         },
         {
           "name": "PaletteEditor",
-          "props": "extra?, endpoint?, title?, subtitle?, onunauthorized?, fetch?",
+          "props": "extra?, endpoint?, subtitle?, onunauthorized?, fetch?",
           "insteadOf": "editing the app's colours by hand in app.css and redeploying, or a per-app colour page"
         },
         {

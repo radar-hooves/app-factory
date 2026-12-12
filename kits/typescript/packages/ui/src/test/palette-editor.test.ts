@@ -90,7 +90,7 @@ describe('PaletteEditor', () => {
 		await fireEvent.click(
 			screen
 				.getAllByRole<HTMLButtonElement>('button', { name: 'Shipped' })
-				.find((b) => !b.disabled)!
+				.find((b) => !b.classList.contains('invisible'))!
 		);
 		expect(sheetRules()[0]).not.toContain('--gw-holiday-fill');
 	});
