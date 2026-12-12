@@ -157,7 +157,8 @@ class _SPAStaticFiles(StaticFiles):
     into a client route 404s and the app is reachable only from its root.
     Catching the 404 hands the path to the client router instead. A miss under
     the immutable-asset prefix stays a 404, so a broken build surfaces rather
-    than returning HTML to something expecting a script. The one exception is
+    than returning HTML to something expecting a script; so does a miss whose last
+    segment carries a dot, a file a client asked for by name. The one exception is
     an entry module the current shell does not name: only a shell cached from
     an earlier build asks for it, and it is answered with a module that reloads.
     """
@@ -182,7 +183,12 @@ class _SPAStaticFiles(StaticFiles):
                 return Response(
                     _STALE_SHELL_RELOAD, media_type="text/javascript", headers={"Cache-Control": "no-store"}
                 )
-            if exc.status_code == 404 and path not in _DOCUMENT_ROUTES and not path.startswith(_IMMUTABLE_ASSET_PREFIX):
+            if (
+                exc.status_code == 404
+                and path not in _DOCUMENT_ROUTES
+                and not path.startswith(_IMMUTABLE_ASSET_PREFIX)
+                and "." not in path.rsplit("/", 1)[-1]
+            ):
                 return await super().get_response("index.html", scope)
             raise
 

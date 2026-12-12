@@ -63,6 +63,12 @@ async def test_no_cors_middleware_without_a_configured_origin(app):
 
 async def test_cors_middleware_is_installed_once_an_origin_is_configured():
     assert _has_cors(_app_with(cors_origins="https://example.test"))
+
+
+def test_a_configured_origin_matches_the_browsers_origin_header_without_a_trailing_slash(app):
+    settings = app.state.settings if hasattr(app.state, "settings") else get_settings()
+    configured = settings.model_copy(update={"cors_origins": " https://a.test/ , https://b.test"})
+    assert configured.cors_origins_list == ["https://a.test", "https://b.test"]
 {%- if not headless %}
 
 
@@ -129,7 +135,7 @@ async def test_only_an_entry_module_the_current_shell_does_not_name_is_answered(
     """Any other miss stays a 404: a stale tab's missing chunk is for SvelteKit's recovery, a broken build must show.
 
     A missing node or chunk, a stylesheet and any other `_app/` file; the entry module the current shell itself
-    names; a file that exists keeps its own body and its cache for good; and a miss outside `_app/` is the shell.
+    names; a file that exists keeps its own body and its cache for good; and a miss outside `_app/` is the shell unless its last segment carries a dot.
     """
     async with _built(monkeypatch, tmp_path) as client:
         for path in (
@@ -146,7 +152,9 @@ async def test_only_an_entry_module_the_current_shell_does_not_name_is_answered(
             "export const live = 1;",
             "public, max-age=31536000, immutable",
         )
-        assert (await client.get("/gone.js")).text == SHELL
+        assert (await client.get("/gone.js")).status_code == 404
+        assert (await client.get("/robots.txt")).status_code == 404
+        assert (await client.get("/domains/x/queue")).text == SHELL
 
 
 async def test_an_api_path_the_spa_declines_is_the_routers(monkeypatch, tmp_path):
