@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: the runner-side layout judge cannot read the household layout rule, so a change with no committed `.layout-gate-record.json` (Renovate's factory updates) fails at once (consumer: core-memory, radar-hooves/core-memory#77, under master-project#510). The app's path to the rule is a symlink into master's skills-library, which a runner's per-run checkout lacks. The gate spec reads `LAYOUT_GATE_RULE` when set, and the check script sets it, when the app's own path does not resolve, to `LAYOUT_GATE_RULE_FILE` (default `/etc/litellm/layout-gate-rule.md`, beside the judge key). The rule is still read from the skill, never restated. Consumer must change: regenerate `.template-parity.json` (the gate spec and check script); the runner host carries a copy of the skill's `layout.md` at that path.
+
 Need: fewer packages in every app, so one factory change bumps the fleet and CVE upkeep shrinks (consumer: master-project, radar-hooves/master-project#533, the fleet diet). Measured on fresh renders' locks (uv 0.9.30 with the kits editable; pnpm 12.16.1, `packages:` entries), default / lean (`omitted_slices=[agent, alerts, feedback, files]`): backend 127 / 121 → 126 / 120, frontend 538 / 538 → 512 / 419.
 
 - `@poodle64/librarian` installs only with the agent slice, as agent-common does (lean −93).

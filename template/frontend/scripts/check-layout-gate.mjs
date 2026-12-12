@@ -22,6 +22,7 @@
 // GitHub's storage or the repo: the push after the merge reads the same judgement of the same
 // tree instead of asking again, and no job holds a credential that can push.
 // A change that redraws nothing is never asked.
+// Where the app's own path to the layout rule does not resolve (a runner's checkout), the judge reads RULE_FILE.
 // A verdict carried from a baseline commit (`baseline` in the record) is fetched when the clone lacks it.
 //   CHANGE_BASE  the commit the change is measured from (the pipeline's plan); by hand, the
 //                merge-base with origin/main.
@@ -37,6 +38,10 @@ export const SHELL_ROUTES = ['/', '/settings'];
 const ANSWERS = '../.copier-answers.yml';
 const STORE = process.env.LAYOUT_GATE_STORE ?? '/var/lib/github-runner-home/shared/layout-gate';
 const KEY_FILE = process.env.LAYOUT_GATE_KEY_FILE ?? '/etc/litellm/layout-gate';
+// A copy of the design-core skill's layout.md, beside the key: the app's own path to it is a
+// symlink into master's skills-library, which a runner's checkout lacks.
+const RULE_FILE = process.env.LAYOUT_GATE_RULE_FILE ?? '/etc/litellm/layout-gate-rule.md';
+const IN_TREE_RULE = '../.claude/skills/design-core/references/layout.md';
 const GATEWAY = process.env.LAYOUT_GATE_URL ?? 'http://172.38.0.8:4000';
 
 const ask = (routes) =>
@@ -199,7 +204,12 @@ function judgeHere(routes, repo, now) {
 	const key = readFileSync(KEY_FILE, 'utf8').trim();
 	spawnSync('pnpm', ['layout-gate', ...routes], {
 		stdio: 'inherit',
-		env: { ...process.env, LITELLM_URL: GATEWAY, LITELLM_VIRTUAL_KEY: key }
+		env: {
+			...process.env,
+			LITELLM_URL: GATEWAY,
+			LITELLM_VIRTUAL_KEY: key,
+			...(existsSync(IN_TREE_RULE) ? {} : { LAYOUT_GATE_RULE: RULE_FILE })
+		}
 	});
 	const record = existsSync(RECORD) ? JSON.parse(readFileSync(RECORD, 'utf8')) : null;
 	for (const p of routes) {

@@ -276,8 +276,11 @@ const shown = (path: string) =>
 		return [...(screen ? [screen] : []), ...tiles];
 	});
 
-// The household's layout rule, read from the skill and never restated here.
-const LAYOUT_RULE = resolve('..', '.claude/skills/design-core/references/layout.md');
+// The household's layout rule, read from the skill and never restated here. A runner's
+// checkout has no skills-library behind the app's symlink, so its judge names a copy of
+// the skill's file in LAYOUT_GATE_RULE.
+const LAYOUT_RULE =
+	process.env.LAYOUT_GATE_RULE ?? resolve('..', '.claude/skills/design-core/references/layout.md');
 
 function normalise(href: string, origin: string): string | null {
 	try {
