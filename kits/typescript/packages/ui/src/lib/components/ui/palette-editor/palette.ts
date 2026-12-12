@@ -141,7 +141,8 @@ export function applyPalette(sheet: CSSStyleSheet, palette: Palette): void {
 	for (const mode of ['light', 'dark'] as const) {
 		const style = rules[mode].style;
 		while (style.length) style.removeProperty(style.item(0));
-		for (const [name, value] of Object.entries(palette[mode])) style.setProperty(name, value, 'important');
+		for (const [name, value] of Object.entries(palette[mode]))
+			style.setProperty(name, value, 'important');
 	}
 }
 
@@ -160,7 +161,11 @@ function toSrgbHex(css: string): string {
  * with the operator's colours lifted, then put back, in one task and with
  * transitions off so nothing is seen to move.
  */
-export function readShipped(sheet: CSSStyleSheet, names: string[], current: Palette): Record<string, string> {
+export function readShipped(
+	sheet: CSSStyleSheet,
+	names: string[],
+	current: Palette
+): Record<string, string> {
 	const root = document.documentElement;
 	const probe = document.createElement('span');
 	probe.style.display = 'none';

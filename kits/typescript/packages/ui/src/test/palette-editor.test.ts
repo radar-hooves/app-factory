@@ -88,7 +88,9 @@ describe('PaletteEditor', () => {
 		expect(sheetRules()[1]).not.toContain('--gw-holiday-fill');
 
 		await fireEvent.click(
-			screen.getAllByRole<HTMLButtonElement>('button', { name: 'Shipped' }).find((b) => !b.disabled)!
+			screen
+				.getAllByRole<HTMLButtonElement>('button', { name: 'Shipped' })
+				.find((b) => !b.disabled)!
 		);
 		expect(sheetRules()[0]).not.toContain('--gw-holiday-fill');
 	});
@@ -113,22 +115,36 @@ describe('PaletteEditor', () => {
 			target: { value: '#fafafa' }
 		});
 		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-		await waitFor(() => expect(calls.at(-1)).toEqual(['/api/palette/', 'PUT', { light: { '--ds-color-background': '#fafafa' }, dark: {} }]));
+		await waitFor(() =>
+			expect(calls.at(-1)).toEqual([
+				'/api/palette/',
+				'PUT',
+				{ light: { '--ds-color-background': '#fafafa' }, dark: {} }
+			])
+		);
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Reset to shipped' }));
 		expect(sheetRules()[0]).not.toContain('--ds-color-background');
 		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-		await waitFor(() => expect(calls.at(-1)).toEqual(['/api/palette/', 'PUT', { light: {}, dark: {} }]));
+		await waitFor(() =>
+			expect(calls.at(-1)).toEqual(['/api/palette/', 'PUT', { light: {}, dark: {} }])
+		);
 	});
 
 	it('refuses to save body text the operator made unreadable, and names it', async () => {
 		serve();
 		render(PaletteEditor);
-		await fireEvent.change(await screen.findByLabelText('Body text, hex'), { target: { value: '#f0f0f0' } });
+		await fireEvent.change(await screen.findByLabelText('Body text, hex'), {
+			target: { value: '#f0f0f0' }
+		});
 		expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
-		expect(screen.getByLabelText('Colours that cannot be saved')).toHaveTextContent('Body text on the page background (light)');
+		expect(screen.getByLabelText('Colours that cannot be saved')).toHaveTextContent(
+			'Body text on the page background (light)'
+		);
 
-		await fireEvent.change(screen.getByLabelText('Body text, hex'), { target: { value: '#222222' } });
+		await fireEvent.change(screen.getByLabelText('Body text, hex'), {
+			target: { value: '#222222' }
+		});
 		expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
 	});
 
@@ -136,7 +152,9 @@ describe('PaletteEditor', () => {
 		serve();
 		SHIPPED['--ds-color-muted-foreground'] = '#cccccc';
 		render(PaletteEditor);
-		await fireEvent.change(await screen.findByLabelText('Page background, hex'), { target: { value: '#fefefe' } });
+		await fireEvent.change(await screen.findByLabelText('Page background, hex'), {
+			target: { value: '#fefefe' }
+		});
 		// the shipped quiet text already fails on the page background; only an edit of that pair is refused
 		expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
 		SHIPPED['--ds-color-muted-foreground'] = '#555555';
