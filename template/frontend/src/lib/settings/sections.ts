@@ -1,3 +1,4 @@
+import ClockClockwise from '@poodle64/ui/icons/clock-clockwise';
 import Palette from '@poodle64/ui/icons/palette';
 import SlidersHorizontal from '@poodle64/ui/icons/sliders-horizontal';
 import Users from '@poodle64/ui/icons/users';
@@ -30,7 +31,8 @@ export function settingsSections(): NavSource {
 			items: auth.can('admin')
 				? [
 						{ href: '/settings/application', label: 'Application', icon: SlidersHorizontal },
-						{ href: '/settings/colours', label: 'Colours', icon: Palette }
+						{ href: '/settings/colours', label: 'Colours', icon: Palette },
+						{ href: '/settings/chores', label: 'Chores', icon: ClockClockwise }
 					]
 				: []
 		}

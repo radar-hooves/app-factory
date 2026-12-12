@@ -1,0 +1,112 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import Page from './+page.svelte';
+
+const held = vi.hoisted(() => ({ entitlements: [] as string[] }));
+const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
+
+vi.mock('#lib/auth.svelte.js', () => ({
+	auth: {
+		can: (module: string, write = false) =>
+			write
+				? held.entitlements.includes(`${module}:write`)
+				: held.entitlements.includes(module) || held.entitlements.includes(`${module}:write`)
+	}
+}));
+
+vi.mock('#lib/api/index.js', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/api/index.js')>()),
+	api
+}));
+
+const CHORE = {
+	name: 'sweep-orphans',
+	purpose: 'Remove files nothing refers to',
+	kind: 'operational',
+	acts: true,
+	autonomy: 'R1',
+	period_seconds: 3600,
+	mechanism: 'app scheduled job',
+	escalation: 'escalate-once',
+	next_due: '2026-12-12T03:00:00Z',
+	last_run: {
+		id: '0198a8c2-0000-7000-8000-000000000001',
+		chore: 'sweep-orphans',
+		trigger: 'hand',
+		actor: 'paul',
+		started_at: '2026-12-12T02:00:00Z',
+		ended_at: '2026-12-12T02:00:05Z',
+		outcome: 'succeeded',
+		note: 'removed 3 files'
+	}
+};
+
+function listing(chores: unknown[]) {
+	api.GET.mockImplementation(async (path: string) =>
+		path === '/api/chores/'
+			? { data: chores, error: undefined }
+			: { data: [CHORE.last_run], error: undefined }
+	);
+}
+
+beforeEach(() => {
+	api.GET.mockReset();
+	api.POST.mockReset();
+	held.entitlements = ['admin:write'];
+});
+
+describe('the chores page', () => {
+	it('lists each chore with its period, next due and last run', async () => {
+		listing([CHORE]);
+		render(Page);
+
+		expect(await screen.findByText('sweep-orphans')).toBeTruthy();
+		expect(screen.getByText('Remove files nothing refers to')).toBeTruthy();
+		expect(screen.getByTestId('chore-period').textContent).toBe('Every hour');
+		expect(screen.getByTestId('chore-next-due').textContent).toMatch(/12 Dec 2026/);
+		const last = screen.getByTestId('chore-last-run').textContent ?? '';
+		expect(last).toContain('Succeeded');
+		expect(last).toContain('by hand, paul');
+		expect(last).toContain('removed 3 files');
+	});
+
+	it('shows the recent runs when opened', async () => {
+		listing([CHORE]);
+		render(Page);
+		await fireEvent.click(await screen.findByTestId('chore-runs-toggle'));
+
+		expect(await screen.findAllByTestId('chore-run-row')).toHaveLength(1);
+		expect(api.GET).toHaveBeenCalledWith('/api/chores/{name}/runs', {
+			params: { path: { name: 'sweep-orphans' }, query: { limit: 10 } }
+		});
+	});
+
+	it('offers Run now only to a caller who can write admin, and runs the chore', async () => {
+		listing([CHORE]);
+		api.POST.mockResolvedValue({ data: CHORE.last_run, error: undefined });
+		render(Page);
+		await fireEvent.click(await screen.findByTestId('chore-run'));
+
+		expect(api.POST).toHaveBeenCalledWith('/api/chores/{name}/run', {
+			params: { path: { name: 'sweep-orphans' } }
+		});
+		await waitFor(() => expect(api.GET).toHaveBeenCalledTimes(2));
+	});
+
+	it('hides Run now from a read-only admin', async () => {
+		held.entitlements = ['admin'];
+		listing([CHORE]);
+		render(Page);
+
+		await screen.findByText('sweep-orphans');
+		expect(screen.queryByTestId('chore-run')).toBeNull();
+	});
+
+	it('says so when no chore is declared', async () => {
+		listing([]);
+		render(Page);
+
+		expect(await screen.findByText('No chores declared')).toBeTruthy();
+	});
+});

@@ -439,6 +439,73 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/chores/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Chores
+         * @description Every declared chore with its facts, when it is next due and its last run.
+         */
+        get: operations["listChores"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/chores/{name}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Chore Runs
+         * @description The newest runs of one chore, newest first.
+         *
+         *     Raises:
+         *         NotFoundError: no chore of that name is declared.
+         */
+        get: operations["listChoreRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/chores/{name}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Chore
+         * @description Start one run of a chore now and return it, `running`. Its schedule is untouched.
+         *
+         *     Raises:
+         *         NotFoundError: no chore of that name is declared.
+         *         ConflictError: it is already running, in this process or another.
+         */
+        post: operations["runChore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/settings/": {
         parameters: {
             query?: never;
@@ -1159,6 +1226,77 @@ export interface components {
              * @default 1
              */
             pages: number;
+        };
+        /**
+         * ChoreRead
+         * @description A declared chore: its facts for the self-management index, when it is next due, and its last run.
+         *
+         *     `mechanism` and `escalation` are the same for every chore: `app scheduled job`,
+         *     and `escalate-once` (`silent` where the app takes no alerts slice).
+         */
+        ChoreRead: {
+            /** Name */
+            name: string;
+            /** Purpose */
+            purpose: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "operational" | "application";
+            /** Acts */
+            acts: boolean;
+            /**
+             * Autonomy
+             * @enum {string}
+             */
+            autonomy: "R0" | "R1" | "R2";
+            /** Period Seconds */
+            period_seconds: number;
+            /** Mechanism */
+            mechanism: string;
+            /**
+             * Escalation
+             * @enum {string}
+             */
+            escalation: "escalate-once" | "silent";
+            /** Next Due */
+            next_due: string | null;
+            last_run: components["schemas"]["ChoreRunRead"] | null;
+        };
+        /**
+         * ChoreRunRead
+         * @description One run of a chore.
+         */
+        ChoreRunRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Chore */
+            chore: string;
+            /**
+             * Trigger
+             * @enum {string}
+             */
+            trigger: "schedule" | "hand";
+            /** Actor */
+            actor: string | null;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Ended At */
+            ended_at: string | null;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "running" | "succeeded" | "failed" | "interrupted";
+            /** Note */
+            note: string | null;
         };
         /** CollectionRead */
         CollectionRead: {
@@ -2381,6 +2519,91 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listChores: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChoreRead"][];
+                };
+            };
+        };
+    };
+    listChoreRuns: {
+        parameters: {
+            query?: {
+                /** @description How many of the newest to return */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChoreRunRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    runChore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChoreRunRead"];
+                };
             };
             /** @description Validation Error */
             422: {
