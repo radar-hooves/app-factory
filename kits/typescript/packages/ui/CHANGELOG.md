@@ -9,6 +9,7 @@ Need: a settings page must be able to carry its own supporting pane without the 
 ### Changed
 
 - **`SettingsShell` inside an `AppShell` puts its sections in the rail**, in place of the app's `nav`, under one row "Back to {brandTitle}" (a link to `homeHref`, "Back" with no `brandTitle`). It registers no `PagePane` and renders only its children, so the page's own `PagePane` and `PageAside` are free. The bar reads "Settings › {section}" as before. Routed (`currentPath`) and state-driven (`selected`, `onSelect`) modes both work. Outside a shell it draws the same `panel` frame as before.
+- **`PaletteEditor` draws each colour as a `SettingsRow`** (so the page's rows flow into columns on a wide screen) and puts its Readability panel in a `PageAside`.
 - **`PageSlots` gains `rail`** (`PageRailRegistration`): what the rail shows instead of `nav` while set, withdrawn when its page unmounts. `AppNav` gains a `lead` snippet, one row ahead of its groups.
 
 ### Consumer must change

@@ -1,8 +1,9 @@
 <!--
-	Who shares the active workspace's data, and — for an owner — the acts that
-	change it: invite someone, retract a membership or an invitation, rename the
-	workspace. Any member may leave. Beside the list, the invitations waiting on
-	the caller, to accept or decline.
+	Who shares the active workspace's data: the members table in the page, and
+	in its aside what supports it. The workspace's name and the caller's role
+	(an owner renames it), for an owner the form that invites someone, and the
+	invitations waiting on the caller, to accept or decline. A row retracts a
+	membership or invitation (owner) or, on the caller's own, leaves.
 
 	This is the screen the tenancy design recorded as not existing. Without it
 	the only way to make the grant the whole primitive exists for was an API
@@ -19,12 +20,12 @@
 -->
 <script lang="ts">
 	import Pencil from '@poodle64/ui/icons/pencil-simple';
-	import UserPlus from '@poodle64/ui/icons/user-plus';
 	import Users from '@poodle64/ui/icons/users';
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import * as AlertDialog from '@poodle64/ui/alert-dialog';
 	import { AppDialog } from '@poodle64/ui/app-dialog';
+	import { PageAside } from '@poodle64/ui/app-shell';
 	import { Badge } from '@poodle64/ui/badge';
 	import { Button } from '@poodle64/ui/button';
 	import { EmptyState } from '@poodle64/ui/empty-state';
@@ -84,20 +85,10 @@
 	onMount(load);
 
 	// ── Invite ──────────────────────────────────────────────────────────────
-	let addOpen = $state(false);
 	let chosenUserId = $state('');
 	let chosenRole = $state('member');
 	let adding = $state(false);
 	const chosenPerson = $derived(candidates.find((p) => p.id === chosenUserId));
-
-	// Reset on OPEN, not on success: a cancelled dialog otherwise reopens with
-	// the last person and role still chosen, and "owner" left over from an
-	// abandoned attempt is a privilege nobody decided to grant.
-	function openAdd() {
-		chosenUserId = '';
-		chosenRole = 'member';
-		addOpen = true;
-	}
 
 	async function addMember(event: SubmitEvent) {
 		event.preventDefault();
@@ -115,7 +106,8 @@
 		toast.success('Invitation sent', {
 			description: `${chosenPerson ? displayName(chosenPerson) : 'They'} can see ${workspace.name} once they accept.`
 		});
-		addOpen = false;
+		chosenUserId = '';
+		chosenRole = 'member';
 		await load();
 	}
 
@@ -214,39 +206,6 @@
 		{/snippet}
 	</ErrorState>
 {:else}
-	{#if invitations.length > 0}
-		<Panel title="Invitations" subtitle="Nothing is shared with you until you accept." pad={false}>
-			<Table.Root>
-				<Table.Body>
-					{#each invitations as invitation (invitation.workspace.id)}
-						<Table.Row data-testid="workspace-invitation">
-							<Table.Cell>
-								<div class="font-medium">{invitation.workspace.name}</div>
-								<div class="text-muted-foreground text-xs">as {invitation.role}</div>
-							</Table.Cell>
-							<Table.Cell class="space-x-2 text-right">
-								<Button
-									variant="ghost"
-									size="sm"
-									onclick={() => answer(invitation, false)}
-									data-testid="workspace-invitation-decline"
-								>
-									Decline
-								</Button>
-								<Button
-									size="sm"
-									onclick={() => answer(invitation, true)}
-									data-testid="workspace-invitation-accept"
-								>
-									Accept
-								</Button>
-							</Table.Cell>
-						</Table.Row>
-					{/each}
-				</Table.Body>
-			</Table.Root>
-		</Panel>
-	{/if}
 	<Panel
 		title={workspace.name}
 		subtitle="{acceptedCount} {acceptedCount === 1 ? 'member' : 'members'}"
@@ -254,32 +213,6 @@
 		pad={false}
 		data-testid="workspace-members"
 	>
-		{#snippet action()}
-			{#if isOwner}
-				<!-- Icon-only below sm: at 360px the two labelled buttons overran the
-				     panel's title. The name stays in the accessible name and the
-				     tooltip, so nothing is lost but the pixels. -->
-				<Button
-					variant="ghost"
-					size="sm"
-					onclick={openRename}
-					aria-label="Rename"
-					title="Rename"
-					data-testid="workspace-rename"
-				>
-					<Pencil /><span class="hidden sm:inline">Rename</span>
-				</Button>
-				<Button
-					size="sm"
-					onclick={openAdd}
-					aria-label="Add member"
-					title="Add member"
-					data-testid="workspace-add-member"
-				>
-					<UserPlus /><span class="hidden sm:inline">Add member</span>
-				</Button>
-			{/if}
-		{/snippet}
 		<Table.Root>
 			<Table.Header>
 				<Table.Row>
@@ -334,59 +267,118 @@
 			</Table.Body>
 		</Table.Root>
 	</Panel>
-{/if}
 
-<AppDialog
-	bind:open={addOpen}
-	title="Invite a member"
-	subtitle="They see everything in {workspace?.name} once they accept."
-	size="sm"
->
-	<form id="add-member" class="space-y-4" onsubmit={addMember}>
-		<div class="space-y-2">
-			<Label for="add-member-person">Person</Label>
-			<Select.Root type="single" bind:value={chosenUserId}>
-				<Select.Trigger id="add-member-person" class="w-full" data-testid="workspace-add-person">
-					{chosenPerson ? displayName(chosenPerson) : 'Choose someone'}
-				</Select.Trigger>
-				<Select.Content>
-					{#each candidates as person (person.id)}
-						<Select.Item value={person.id} label={displayName(person)} />
-					{/each}
-				</Select.Content>
-			</Select.Root>
-			<p class="text-muted-foreground text-xs">
-				Only someone who has signed in to this app at least once can be invited.
-			</p>
+	<PageAside label="This {noun}" icon={Users}>
+		<div class="space-y-6">
+			<Panel title={workspace.name} subtitle="You are {auth.activeRole ?? 'a member'}">
+				{#snippet action()}
+					{#if isOwner}
+						<Button variant="ghost" size="sm" onclick={openRename} data-testid="workspace-rename">
+							<Pencil />Rename
+						</Button>
+					{/if}
+				{/snippet}
+				<p class="text-muted-foreground text-sm">
+					Everyone here sees everything in this {noun}.
+				</p>
+			</Panel>
+
+			{#if isOwner}
+				<Panel title="Add a member" subtitle="They see everything here once they accept.">
+					{#if candidates.length === 0}
+						<p class="text-muted-foreground text-sm">
+							No one else has signed in to this app yet, so there is no one to invite.
+						</p>
+					{:else}
+						<form class="space-y-4" onsubmit={addMember}>
+							<div class="space-y-2">
+								<Label for="add-member-person">Person</Label>
+								<Select.Root type="single" bind:value={chosenUserId}>
+									<Select.Trigger
+										id="add-member-person"
+										class="w-full"
+										data-testid="workspace-add-person"
+									>
+										{chosenPerson ? displayName(chosenPerson) : 'Choose someone'}
+									</Select.Trigger>
+									<Select.Content>
+										{#each candidates as person (person.id)}
+											<Select.Item value={person.id} label={displayName(person)} />
+										{/each}
+									</Select.Content>
+								</Select.Root>
+								<p class="text-muted-foreground text-xs">
+									Only someone who has signed in to this app at least once can be invited.
+								</p>
+							</div>
+							<div class="space-y-2">
+								<Label for="add-member-role">Role</Label>
+								<Select.Root type="single" bind:value={chosenRole}>
+									<Select.Trigger
+										id="add-member-role"
+										class="w-full"
+										data-testid="workspace-add-role"
+									>
+										{chosenRole}
+									</Select.Trigger>
+									<Select.Content>
+										<Select.Item value="member" label="member" />
+										<Select.Item value="owner" label="owner" />
+									</Select.Content>
+								</Select.Root>
+								<p class="text-muted-foreground text-xs">
+									An owner may invite and remove members and rename the {noun}; that is all the
+									role decides.
+								</p>
+							</div>
+							<Button
+								type="submit"
+								disabled={adding || !chosenUserId}
+								data-testid="workspace-add-member"
+							>
+								Invite
+							</Button>
+						</form>
+					{/if}
+				</Panel>
+			{/if}
+
+			<Panel title="Invitations" subtitle="Nothing is shared with you until you accept.">
+				{#if invitations.length === 0}
+					<p class="text-muted-foreground text-sm">None waiting on you.</p>
+				{:else}
+					<ul class="divide-border divide-y">
+						{#each invitations as invitation (invitation.workspace.id)}
+							<li class="space-y-2 py-2 first:pt-0" data-testid="workspace-invitation">
+								<div>
+									<div class="font-medium">{invitation.workspace.name}</div>
+									<div class="text-muted-foreground text-xs">as {invitation.role}</div>
+								</div>
+								<div class="flex gap-2">
+									<Button
+										variant="ghost"
+										size="sm"
+										onclick={() => answer(invitation, false)}
+										data-testid="workspace-invitation-decline"
+									>
+										Decline
+									</Button>
+									<Button
+										size="sm"
+										onclick={() => answer(invitation, true)}
+										data-testid="workspace-invitation-accept"
+									>
+										Accept
+									</Button>
+								</div>
+							</li>
+						{/each}
+					</ul>
+				{/if}
+			</Panel>
 		</div>
-		<div class="space-y-2">
-			<Label for="add-member-role">Role</Label>
-			<Select.Root type="single" bind:value={chosenRole}>
-				<Select.Trigger id="add-member-role" class="w-full" data-testid="workspace-add-role">
-					{chosenRole}
-				</Select.Trigger>
-				<Select.Content>
-					<Select.Item value="member" label="member" />
-					<Select.Item value="owner" label="owner" />
-				</Select.Content>
-			</Select.Root>
-			<p class="text-muted-foreground text-xs">
-				An owner may invite and remove members and rename the {noun}; that is all the role decides.
-			</p>
-		</div>
-	</form>
-	{#snippet footer()}
-		<Button variant="outline" onclick={() => (addOpen = false)}>Cancel</Button>
-		<Button
-			type="submit"
-			form="add-member"
-			disabled={adding || !chosenUserId}
-			data-testid="workspace-add-submit"
-		>
-			Invite
-		</Button>
-	{/snippet}
-</AppDialog>
+	</PageAside>
+{/if}
 
 <AppDialog bind:open={renameOpen} title="Rename {noun}" size="xs">
 	<form id="rename-workspace" class="space-y-2" onsubmit={rename}>
