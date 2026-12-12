@@ -119,9 +119,6 @@ def _clip(note: str | None) -> str | None:
     return note
 
 
-# ── The lock ─────────────────────────────────────────────────────────────────
-
-
 def _release_connection(connection: Connection, name: str) -> None:
     """Unlock and give the connection back, or drop the session when it cannot be unlocked.
 
@@ -163,9 +160,6 @@ def _unlock(name: str) -> None:
     held = _held.pop(name, None)
     if held is not None:
         _release_connection(held.connection, name)
-
-
-# ── Claiming and settling ────────────────────────────────────────────────────
 
 
 def _is_due(chore: Chore) -> bool:
@@ -286,9 +280,6 @@ def _finish(chore: Chore, run_id: uuid.UUID, outcome: str, note: str | None) -> 
         session.commit()
 
 
-# ── Running ──────────────────────────────────────────────────────────────────
-
-
 async def _call(chore: Chore) -> tuple[str, str | None]:
     try:
         if inspect.iscoroutinefunction(chore.run_once):
@@ -394,16 +385,16 @@ def _interrupt_all() -> None:
 
 
 async def shutdown() -> None:
-    """Stop this process's runs: cancel the async ones, mark every run it holds `interrupted`, release its locks.
+    """Stop this process's runs: mark every run it holds `interrupted`, release its locks, then cancel the async ones.
 
-    A sync chore's thread cannot be stopped and is abandoned: its record attempt
-    finds the run already settled and changes nothing. Call it while the engine
-    is still open.
+    Settled first, so a cancelled run's own cleanup finds nothing to unlock and
+    its record attempt changes nothing; a sync chore's thread cannot be stopped
+    and is abandoned the same way. Call it while the engine is still open.
     """
+    await asyncio.to_thread(_interrupt_all)
     loop = asyncio.get_running_loop()
     ours = {task for task in _tasks if task.get_loop() is loop and not task.done()}
     for task in ours:
         task.cancel()
     if ours:
         await asyncio.gather(*ours, return_exceptions=True)
-    await asyncio.to_thread(_interrupt_all)

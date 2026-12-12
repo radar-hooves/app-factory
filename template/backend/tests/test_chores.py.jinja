@@ -305,6 +305,40 @@ async def test_shutdown_interrupts_the_runs_this_process_holds_and_frees_their_l
     runner._release_connection(foreign, "probe")
 
 
+async def test_shutdown_interrupts_a_run_cancelled_while_it_records_before_its_cleanup_frees_the_lock(
+    declare: Declare, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def _quick() -> str:
+        return "did it"
+
+    recording = threading.Event()
+    proceed = threading.Event()
+    record = runner._finish
+
+    def _slow_finish(*args: Any) -> None:
+        recording.set()
+        proceed.wait(10)
+        record(*args)
+
+    monkeypatch.setattr(runner, "_finish", _slow_finish)
+    declare(_chore(run_once=_quick))
+    await runner.run_by_hand("probe", "someone")
+    assert await asyncio.to_thread(recording.wait, 10)
+
+    await runner.shutdown()
+
+    [run] = _load()
+    assert (run.outcome, run.note) == (INTERRUPTED, runner.SHUT_DOWN)
+    foreign = _foreign_lock("probe")
+    runner._release_connection(foreign, "probe")
+    assert runner._begin(_chore(), HAND, "someone") is not None
+    runner._unlock("probe")
+    proceed.set()
+{%- if 'alerts' not in omitted_slices %}
+    assert _alert() is None
+{%- endif %}
+
+
 {%- if 'alerts' not in omitted_slices %}
 
 
