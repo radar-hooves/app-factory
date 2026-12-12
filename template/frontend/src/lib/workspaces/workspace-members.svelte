@@ -1,5 +1,5 @@
 <!--
-	Who shares the active workspace's data: the members table in the page, and
+	Who shares the active workspace's data: the members list in the page, and
 	in its aside what supports it. The workspace's name and the caller's role
 	(an owner renames it), for an owner the form that invites someone, and the
 	invitations waiting on the caller, to accept or decline. A row retracts a
@@ -35,7 +35,7 @@
 	import { LoadingState } from '@poodle64/ui/loading-state';
 	import { Panel } from '@poodle64/ui/panel';
 	import * as Select from '@poodle64/ui/select';
-	import * as Table from '@poodle64/ui/table';
+	import { SettingsRow } from '@poodle64/ui/settings-row';
 	import { api, describeApiError, toastApiError } from '#lib/api/index.js';
 	import { auth } from '#lib/auth.svelte.js';
 
@@ -213,59 +213,42 @@
 		pad={false}
 		data-testid="workspace-members"
 	>
-		<Table.Root>
-			<Table.Header>
-				<Table.Row>
-					<Table.Head>Person</Table.Head>
-					<Table.Head>Role</Table.Head>
-					<Table.Head><span class="sr-only">Actions</span></Table.Head>
-				</Table.Row>
-			</Table.Header>
-			<Table.Body>
-				{#each members as member (member.user.id)}
-					<Table.Row data-testid="workspace-member-row">
-						<Table.Cell>
-							<div class="font-medium">{displayName(member.user)}</div>
-							{#if member.user.display_name}
-								<div class="text-muted-foreground text-xs">{member.user.username}</div>
-							{/if}
-						</Table.Cell>
-						<Table.Cell>
-							<Badge variant={member.role === 'owner' ? 'secondary' : 'outline'}>
-								{member.role}
-							</Badge>
-							{#if member.status === 'pending'}
-								<Badge variant="secondary" data-testid="workspace-member-pending">invited</Badge>
-							{/if}
-						</Table.Cell>
-						<Table.Cell class="text-right">
-							<!-- Your own row offers Leave (any role; the backend keeps the last
-							     owner and your last workspace); another's offers Remove, to an
-							     owner, which on an invited row withdraws the invitation. -->
-							{#if member.user.id === auth.user?.id}
-								<Button
-									variant="ghost"
-									size="sm"
-									onclick={() => (leaving = true)}
-									data-testid="workspace-leave"
-								>
-									Leave
-								</Button>
-							{:else if isOwner}
-								<Button
-									variant="ghost"
-									size="sm"
-									onclick={() => (removing = member)}
-									data-testid="workspace-remove-member"
-								>
-									{member.status === 'pending' ? 'Withdraw' : 'Remove'}
-								</Button>
-							{/if}
-						</Table.Cell>
-					</Table.Row>
-				{/each}
-			</Table.Body>
-		</Table.Root>
+		{#each members as member (member.user.id)}
+			<SettingsRow
+				label={displayName(member.user)}
+				description={member.user.display_name ? member.user.username : undefined}
+				data-testid="workspace-member-row"
+			>
+				<Badge variant={member.role === 'owner' ? 'secondary' : 'outline'}>
+					{member.role}
+				</Badge>
+				{#if member.status === 'pending'}
+					<Badge variant="secondary" data-testid="workspace-member-pending">invited</Badge>
+				{/if}
+				<!-- Your own row offers Leave (any role; the backend keeps the last
+				     owner and your last workspace); another's offers Remove, to an
+				     owner, which on an invited row withdraws the invitation. -->
+				{#if member.user.id === auth.user?.id}
+					<Button
+						variant="ghost"
+						size="sm"
+						onclick={() => (leaving = true)}
+						data-testid="workspace-leave"
+					>
+						Leave
+					</Button>
+				{:else if isOwner}
+					<Button
+						variant="ghost"
+						size="sm"
+						onclick={() => (removing = member)}
+						data-testid="workspace-remove-member"
+					>
+						{member.status === 'pending' ? 'Withdraw' : 'Remove'}
+					</Button>
+				{/if}
+			</SettingsRow>
+		{/each}
 	</Panel>
 
 	<PageAside label="This {noun}" icon={Users}>
