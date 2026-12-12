@@ -2,8 +2,11 @@
 # binary; pnpm 12 fails an install that leaves any build script undecided.
 allowBuilds:
   esbuild: true
-  # impeccable's puppeteer would download its own Chrome; the design gates drive the host's browser.
-  puppeteer: false
+
+# impeccable's only optional dependency is puppeteer, a second browser driver beside Playwright;
+# the design-craft gate runs impeccable statically and never needs it.
+ignoredOptionalDependencies:
+  - puppeteer
 
 # The household's own kits install on the day they are published: pnpm 12 otherwise holds a
 # version back for a day. The scope is published to public npm by its sole owner, through

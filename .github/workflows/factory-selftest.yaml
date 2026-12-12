@@ -395,14 +395,14 @@ jobs:
 
       - name: Slices omitted — the frontend without agent, feedback and alerts
         # The shell, the protected layout and the e2e shell spec render without
-        # them; the same install, check and suite as the default render's.
+        # them, and so does @poodle64/librarian; the same install, check and suite
+        # as the default render's.
         working-directory: ${{ env.SCRATCH }}-lean/frontend
         run: |
           set -euo pipefail
           pnpm add \
             "@poodle64/design-tokens@file:$(ls "${RUNNER_TEMP}"/poodle64-design-tokens-*.tgz)" \
-            "@poodle64/ui@file:$(ls "${RUNNER_TEMP}"/poodle64-ui-*.tgz)" \
-            "@poodle64/librarian@file:$(ls "${RUNNER_TEMP}"/poodle64-librarian-*.tgz)"
+            "@poodle64/ui@file:$(ls "${RUNNER_TEMP}"/poodle64-ui-*.tgz)"
           pnpm add -D sveltekit-superforms formsnap zod
           pnpm exec svelte-kit sync
           pnpm exec prettier --check .
