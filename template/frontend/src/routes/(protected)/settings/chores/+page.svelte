@@ -4,18 +4,15 @@
 	once per period across every process, so this page reads and asks; it never
 	schedules (app-factory docs/design/chores.md). The backend gates every call
 	on the admin entitlement; the Run now button only hides what would be refused.
-	List and detail: the chores in the main column, the selected chore's recent
-	runs in the page's aside (a sheet from the bar below 80rem).
 -->
 <script lang="ts">
+	import ArrowsClockwise from '@poodle64/ui/icons/arrows-clockwise';
 	import ClockClockwise from '@poodle64/ui/icons/clock-clockwise';
-	import ClockCounterClockwise from '@poodle64/ui/icons/clock-counter-clockwise';
 	import Play from '@poodle64/ui/icons/play';
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { Button } from '@poodle64/ui/button';
 	import { EmptyState } from '@poodle64/ui/empty-state';
-	import { PageAside } from '@poodle64/ui/app-shell';
 	import { ErrorState } from '@poodle64/ui/error-state';
 	import { LoadingState } from '@poodle64/ui/loading-state';
 	import { Panel } from '@poodle64/ui/panel';
@@ -35,8 +32,7 @@
 	let loading = $state(true);
 	let failure = $state<string | null>(null);
 	let running = $state<string | null>(null);
-	let selected = $state<string | null>(null);
-	let runs = $state<Run[] | 'loading'>('loading');
+	let open = $state<Record<string, Run[] | 'loading'>>({});
 
 	const canRun = $derived(auth.can('admin', true));
 
@@ -75,24 +71,29 @@
 		}
 		failure = null;
 		chores = data;
-		if (!data.some((c) => c.name === selected) && data[0]) await select(data[0].name);
 	}
 
 	onMount(load);
 
-	async function select(name: string) {
-		selected = name;
-		runs = 'loading';
+	async function loadRuns(name: string) {
 		const { data, error } = await api.GET('/api/chores/{name}/runs', {
 			params: { path: { name }, query: { limit: RECENT_RUNS } }
 		});
-		if (selected !== name) return;
 		if (error || !data) {
 			toastApiError(error, 'Could not load the runs');
-			runs = [];
+			delete open[name];
 			return;
 		}
-		runs = data;
+		open[name] = data;
+	}
+
+	async function toggleRuns(name: string) {
+		if (open[name]) {
+			delete open[name];
+			return;
+		}
+		open[name] = 'loading';
+		await loadRuns(name);
 	}
 
 	async function runNow(chore: Chore) {
@@ -111,7 +112,7 @@
 			toast.success(`${chore.name} started`);
 		}
 		await load();
-		if (selected === chore.name) await select(chore.name);
+		if (open[chore.name]) await loadRuns(chore.name);
 	}
 </script>
 
@@ -130,16 +131,10 @@
 		description="An app lists its recurring work in app_hooks.CHORES; each appears here."
 	/>
 {:else}
-	<div class="space-y-6" data-testid="chores">
+	<div class="@container space-y-6" data-testid="chores">
 		{#each chores as chore (chore.name)}
 			{@const last = chore.last_run}
-			<Panel
-				title={chore.name}
-				subtitle={chore.purpose}
-				icon={ClockClockwise}
-				foldable={false}
-				data-testid="chore"
-			>
+			<Panel title={chore.name} subtitle={chore.purpose} icon={ClockClockwise} data-testid="chore">
 				{#snippet action()}
 					{#if canRun}
 						<Button
@@ -153,7 +148,9 @@
 						</Button>
 					{/if}
 				{/snippet}
-				<dl class="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
+				<dl
+					class="grid grid-cols-1 gap-x-6 gap-y-3 text-sm @xl:grid-cols-[auto_auto_minmax(0,1fr)]"
+				>
 					<div>
 						<dt class="text-muted-foreground text-xs uppercase">Period</dt>
 						<dd data-testid="chore-period">{every(chore.period_seconds)}</dd>
@@ -164,7 +161,7 @@
 							{formatDateTime(chore.next_due, { fallback: 'Not yet' })}
 						</dd>
 					</div>
-					<div class="col-span-2">
+					<div>
 						<dt class="text-muted-foreground text-xs uppercase">Last run</dt>
 						<dd class="max-w-prose space-y-1 text-pretty" data-testid="chore-last-run">
 							{#if last}
@@ -183,60 +180,61 @@
 						</dd>
 					</div>
 				</dl>
-				<Button
-					variant={selected === chore.name ? 'secondary' : 'ghost'}
-					size="sm"
-					class="mt-4"
-					onclick={() => select(chore.name)}
-					aria-pressed={selected === chore.name}
-					data-testid="chore-runs-toggle"
-				>
-					<ClockCounterClockwise />Recent runs
-				</Button>
+				<div class="mt-4">
+					<Button
+						variant="ghost"
+						size="sm"
+						onclick={() => toggleRuns(chore.name)}
+						aria-expanded={!!open[chore.name]}
+						data-testid="chore-runs-toggle"
+					>
+						<ArrowsClockwise />{open[chore.name] ? 'Hide recent runs' : 'Recent runs'}
+					</Button>
+					{#if open[chore.name] === 'loading'}
+						<LoadingState message="Loading runs…" />
+					{:else if open[chore.name]}
+						{@const runs = open[chore.name] as Run[]}
+						{#if runs.length === 0}
+							<p class="text-muted-foreground mt-2 text-sm">No runs recorded.</p>
+						{:else}
+							<Table.Root class="mt-2">
+								<Table.Header>
+									<Table.Row>
+										<Table.Head>Started</Table.Head>
+										<Table.Head>Outcome</Table.Head>
+										<Table.Head class="hidden @xl:table-cell">Note</Table.Head>
+									</Table.Row>
+								</Table.Header>
+								<Table.Body>
+									{#each runs as run (run.id)}
+										<Table.Row data-testid="chore-run-row">
+											<Table.Cell>
+												<div>{formatDateTime(run.started_at)}</div>
+												<div class="text-muted-foreground text-xs">{who(run)}</div>
+												{#if run.note}
+													<div class="text-muted-foreground text-xs whitespace-normal @xl:hidden">
+														{run.note}
+													</div>
+												{/if}
+											</Table.Cell>
+											<Table.Cell>
+												<StatusBadge
+													status={OUTCOMES[run.outcome].status}
+													label={OUTCOMES[run.outcome].label}
+													pulse={run.outcome === 'running'}
+												/>
+											</Table.Cell>
+											<Table.Cell class="text-muted-foreground hidden @xl:table-cell">
+												{run.note ?? ''}
+											</Table.Cell>
+										</Table.Row>
+									{/each}
+								</Table.Body>
+							</Table.Root>
+						{/if}
+					{/if}
+				</div>
 			</Panel>
 		{/each}
 	</div>
-	<PageAside label="Recent runs">
-		<Panel
-			title="Recent runs"
-			subtitle={selected ?? undefined}
-			icon={ClockCounterClockwise}
-			foldable={false}
-		>
-			{#if runs === 'loading'}
-				<LoadingState message="Loading runs…" />
-			{:else if runs.length === 0}
-				<p class="text-muted-foreground text-sm">No runs recorded.</p>
-			{:else}
-				<Table.Root>
-					<Table.Header>
-						<Table.Row>
-							<Table.Head>Started</Table.Head>
-							<Table.Head>Outcome</Table.Head>
-						</Table.Row>
-					</Table.Header>
-					<Table.Body>
-						{#each runs as run (run.id)}
-							<Table.Row data-testid="chore-run-row">
-								<Table.Cell>
-									<div>{formatDateTime(run.started_at)}</div>
-									<div class="text-muted-foreground text-xs">{who(run)}</div>
-									{#if run.note}
-										<div class="text-muted-foreground text-xs whitespace-normal">{run.note}</div>
-									{/if}
-								</Table.Cell>
-								<Table.Cell class="align-top">
-									<StatusBadge
-										status={OUTCOMES[run.outcome].status}
-										label={OUTCOMES[run.outcome].label}
-										pulse={run.outcome === 'running'}
-									/>
-								</Table.Cell>
-							</Table.Row>
-						{/each}
-					</Table.Body>
-				</Table.Root>
-			{/if}
-		</Panel>
-	</PageAside>
 {/if}

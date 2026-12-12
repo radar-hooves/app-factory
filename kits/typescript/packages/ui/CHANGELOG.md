@@ -2,6 +2,20 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.10] - 2026-12-12
+
+Need: the factory's Colours page must pass an app's layout gate (consumers: caspo, earworm, core-memory; radar-hooves/master-project#533). The judge faulted the page's repeated heading, a byline of 93 to 105 characters, faint "Shipped" labels and a label squeezed to one word at 411 px.
+
+### Changed
+
+- **`PaletteEditor` draws no heading**: the bar names the page. The `title` prop is gone; `subtitle` stays.
+- **`PageHeader`'s byline stops at `46ch`** (was `max-w-4xl`, about 105 characters), the reading measure of `layout.md` §4.
+- **`PaletteEditor`**: a colour row wraps its controls under the label on a phone; the hex field is `w-24`; "Shipped" is hidden, not disabled, on a colour that has not been edited.
+
+### Consumer must change
+
+Take `^2026.12.10`. An app that passes `title` to `PaletteEditor` drops it. An app whose `PageHeader` byline needs more than 46ch sets its own `max-w` through `class`.
+
 ## [2026.12.9] - 2026-12-12
 
 Need: a form field must meet WCAG 1.4.11 (3:1 for a control's boundary) and 1.4.3 (4.5:1 placeholder text) on the kit's own page (consumer: godswood, Inventory design lane, 12/12/2026). Every app takes it by version bump.

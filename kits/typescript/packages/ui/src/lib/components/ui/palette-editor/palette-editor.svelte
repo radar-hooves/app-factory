@@ -12,7 +12,6 @@
 	import { toast } from 'svelte-sonner';
 	import { Button } from '../button/index.js';
 	import { LoadingState } from '../loading-state/index.js';
-	import { PageAside } from '../app-shell/index.js';
 	import { PageHeader } from '../page-header/index.js';
 	import { Panel } from '../panel/index.js';
 	import { Segmented } from '../segmented/index.js';
@@ -264,18 +263,16 @@
 		</Panel>
 	{/each}
 
-	<PageAside label="Readability">
-		<Panel title="Readability" subtitle="{mode === 'dark' ? 'Dark' : 'Light'} mode, live" foldable={false}>
-			<ul class="grid gap-1 text-sm">
-				{#each checks.filter((c) => c.mode === mode) as c (c.label)}
-					<li class="flex justify-between gap-3" class:text-destructive={c.failing}>
-						<span>{c.label}</span>
-						<span class="font-mono">
-							{c.ratio.toFixed(1)}:1{c.failing ? `, needs ${c.min}:1` : ''}
-						</span>
-					</li>
-				{/each}
-			</ul>
-		</Panel>
-	</PageAside>
+	<Panel title="Readability" subtitle="{mode === 'dark' ? 'Dark' : 'Light'} mode, live">
+		<ul class="grid gap-1 text-sm">
+			{#each checks.filter((c) => c.mode === mode) as c (c.label)}
+				<li class="flex justify-between gap-3" class:text-destructive={c.failing}>
+					<span>{c.label}</span>
+					<span class="font-mono">
+						{c.ratio.toFixed(1)}:1{c.failing ? `, needs ${c.min}:1` : ''}
+					</span>
+				</li>
+			{/each}
+		</ul>
+	</Panel>
 {/if}

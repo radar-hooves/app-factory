@@ -61,7 +61,7 @@ describe('the chores page', () => {
 		listing([CHORE]);
 		render(Page);
 
-		expect(await screen.findByRole('heading', { name: 'sweep-orphans' })).toBeTruthy();
+		expect(await screen.findByText('sweep-orphans')).toBeTruthy();
 		expect(screen.getByText('Remove files nothing refers to')).toBeTruthy();
 		expect(screen.getByTestId('chore-period').textContent).toBe('Every hour');
 		expect(screen.getByTestId('chore-next-due').textContent).toMatch(/12 Dec 2026/);
@@ -71,12 +71,11 @@ describe('the chores page', () => {
 		expect(last).toContain('removed 3 files');
 	});
 
-	it('shows the first chore\'s recent runs, and the one picked', async () => {
+	it('shows the recent runs when opened', async () => {
 		listing([CHORE]);
 		render(Page);
-
-		expect(await screen.findAllByTestId('chore-run-row')).toHaveLength(1);
 		await fireEvent.click(await screen.findByTestId('chore-runs-toggle'));
+
 		expect(await screen.findAllByTestId('chore-run-row')).toHaveLength(1);
 		expect(api.GET).toHaveBeenCalledWith('/api/chores/{name}/runs', {
 			params: { path: { name: 'sweep-orphans' }, query: { limit: 10 } }
@@ -92,7 +91,7 @@ describe('the chores page', () => {
 		expect(api.POST).toHaveBeenCalledWith('/api/chores/{name}/run', {
 			params: { path: { name: 'sweep-orphans' } }
 		});
-		await waitFor(() => expect(api.GET).toHaveBeenCalledTimes(4));
+		await waitFor(() => expect(api.GET).toHaveBeenCalledTimes(2));
 	});
 
 	it('hides Run now from a read-only admin', async () => {
@@ -100,7 +99,7 @@ describe('the chores page', () => {
 		listing([CHORE]);
 		render(Page);
 
-		await screen.findByRole('heading', { name: 'sweep-orphans' });
+		await screen.findByText('sweep-orphans');
 		expect(screen.queryByTestId('chore-run')).toBeNull();
 	});
 

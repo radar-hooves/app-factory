@@ -6,6 +6,14 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: the stamped chores and colours pages pass an app's UI-drift gate, and lose the layout faults a judge can fix in them (consumers: earworm, caspo, core-memory; radar-hooves/master-project#533, the v2026.12.22 sweep). earworm's drift gate failed on the five `sm:` viewport variants in `settings/chores/+page.svelte`; caspo's layout gate judged `/settings/chores` and `/settings/colours` "fix" in three samples of three.
+
+- `settings/chores/+page.svelte`: no viewport variant (the fresh render banks 5, all in `workspaces/`, and the page adds none). Its columns and the note column gate on the page's own width (`@container`, `@xl:`); the last-run note keeps a reading measure and no longer strands "seconds."; "Run now" keeps its label on a phone.
+- `@poodle64/ui` 2026.12.10 (Colours page): no repeated heading, a 46ch byline, "Shipped" hidden rather than disabled, rows that wrap under the label on a phone.
+- Not fixed, and it is not the pages' to fix: at 2550 and 1728 px the judge still faults both pages "major, width" for the empty band beside the 52rem panel measure, and asking for a supporting pane. Measured on the factory's scratch render (mock API, `portcullis exec` with the caspo-dev identity, gpt/sol, three samples): with a `PageAside` the same judge instead faults four panes (app rail, settings pane, content, aside); with the rows as `SettingsRow`s or the chores as a table it faults the width as "stretched". The shell's two rails are what the judge counts, so this is the shell's page frame against the layout rule, for the operator.
+
+Consumer must change: `copier update`, take `@poodle64/ui ^2026.12.10`, regenerate `.template-parity.json`. Re-judge `/settings/chores` and `/settings/colours` by name and commit `.layout-gate-record.json`: `/settings/colours` is drawn by the kit, so its route key does not move on an update. The record keeps `fix` for both until the band above is settled. An app that passes `title` to `PaletteEditor` drops it.
+
 Need: no override nothing needs (consumer: master-project, radar-hooves/master-project#533). acorn 8.19.2 is past pnpm's one-day age hold, so an unlocked install no longer reaches 8.19.1, and no app locks it; the `acorn` override leaves `frontend/pnpm-workspace.yaml`.
 
 Consumer must change: nothing but `copier update`, then regenerate `.template-parity.json`.
