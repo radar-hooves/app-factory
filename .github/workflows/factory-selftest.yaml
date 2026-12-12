@@ -395,6 +395,33 @@ jobs:
             uvx pre-commit run "$hook" --all-files
           done
 
+      - name: Every shape, at project-name extremes — ruff format and check under the app's pinned ruff
+        # The renders above carry one name length, and the app's formatter wraps by
+        # line length, so a name that is shorter or longer fails a file those never
+        # saw. The ruff is the one the rendered pre-commit config pins, not the one
+        # uv resolves, because that is the one an app's commit hook runs.
+        run: |
+          set -euo pipefail
+          for shape in "" "--data headless=true" "--data omitted_slices=[agent,alerts,feedback,files]"; do
+            for name in ab abcdefghijklmnopqrst; do
+              dest="$SCRATCH-fmt-$name-$(echo "$shape" | tr -dc 'a-z')"
+              # shellcheck disable=SC2086
+              uvx copier copy --defaults --trust --vcs-ref=HEAD \
+                --data factory_selftest=true \
+                --data project_name="$name" \
+                --data description="Factory self-test scratch render — never deployed" \
+                --data backend_port=8398 --data frontend_port=5198 --data frontend_e2e_port=5228 \
+                --data postgres_host=127.0.0.1 --data postgres_port=5432 \
+                --data portcullis_url=http://127.0.0.1:1 \
+                --data private_index_name=godswood --data private_index_url=http://172.21.0.2:3141/poodle64/prod/+simple/ \
+                --data registry_host=registry.invalid --data registry_credential_file=/dev/null \
+                --data layout_gate_viewports=1920x1080,390x844 \
+                $shape . "$dest"
+              rev=$(sed -n '/ruff-pre-commit/{n;s/.*rev: v//p;}' "$dest/.pre-commit-config.yaml")
+              (cd "$dest/backend" && uvx "ruff@$rev" format --check . && uvx "ruff@$rev" check .)
+            done
+          done
+
       - name: Slices omitted — the frontend without agent, feedback and alerts
         # The shell, the protected layout and the e2e shell spec render without
         # them, and so does @poodle64/librarian; the same install, check and suite

@@ -6,6 +6,12 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: every rendered Python file passes the app's pinned `ruff format --check` and `ruff check` (consumers: core-memory, eight, earworm; radar-hooves/master-project#533).
+
+- `tests/conftest.py` and `alembic/env.py` no longer depend on the project name's length or sort position (`files.py` is fixed the same way in #230). The self-test renders every shape at a 2- and a 20-character name and runs the format and lint checks under the ruff the rendered pre-commit config pins.
+
+Consumer must change: nothing but `copier update`. Names past about 20 characters still render long import lines that ruff wraps.
+
 Need: the layout gate passes in an app's CI checkout (consumer: caspo, radar-hooves/master-project#510). It read the household rule through `.claude/skills/design-core`, a symlink into master that dangles on a runner, so every change run since v2026.12.20 threw `layout gate: ... is missing`.
 
 - The template ships the rule as `frontend/tests/layout/layout-rule.txt`, design-core's `references/layout.md` byte for byte (a `.txt`, so the docs gate and prettier leave its relative links and bytes alone; `tests/layout-gate/rule.test.mjs` holds the copy equal to the skill). The gate reads that file, so the prompt hashes in `.layout-gate-record.json` are unchanged.
