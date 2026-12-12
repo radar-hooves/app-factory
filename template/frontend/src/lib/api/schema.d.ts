@@ -523,6 +523,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/palette/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Palette
+         * @description The stored colours: what the operator changed, nothing the app ships.
+         */
+        get: operations["getPalette"];
+        /**
+         * Put Palette
+         * @description Replace the stored colours. An empty palette returns the app to what it ships.
+         */
+        put: operations["putPalette"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agent/personas": {
         parameters: {
             query?: never;
@@ -1479,6 +1503,20 @@ export interface components {
          * @enum {string}
          */
         MembershipStatus: "pending" | "accepted";
+        /**
+         * Palette
+         * @description The operator's colours: custom property name to `#rrggbb` (or `#rrggbbaa`), per mode.
+         */
+        Palette: {
+            /** Light */
+            light?: {
+                [key: string]: string;
+            };
+            /** Dark */
+            dark?: {
+                [key: string]: string;
+            };
+        };
         /** PersonaRead */
         PersonaRead: {
             /** Id */
@@ -2462,6 +2500,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SettingHistoryList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getPalette: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Palette"];
+                };
+            };
+        };
+    };
+    putPalette: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Palette"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Palette"];
                 };
             };
             /** @description Validation Error */
