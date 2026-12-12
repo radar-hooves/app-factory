@@ -13,7 +13,7 @@ from collections.abc import AsyncIterator, Callable, Iterator
 from typing import Annotated
 
 import pytest
-from app_slices import settings
+from app_slices import palette, settings
 from app_slices.db import metadata
 from app_slices.settings import declare
 from app_slices.settings.models import SettingChange, SettingOverride
@@ -116,6 +116,10 @@ async def client(sessions: sessionmaker[Session]) -> AsyncIterator[AsyncClient]:
             write=_gate("write"),
         ),
         prefix="/api/settings",
+    )
+    app.include_router(
+        palette.router(session=get_session, actor=current_user, read=_gate("read", "write"), write=_gate("write")),
+        prefix="/api/palette",
     )
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as http:
         yield http
