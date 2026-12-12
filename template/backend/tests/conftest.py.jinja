@@ -92,7 +92,8 @@ _SHARED_SERVER_FILE = Path(tempfile.gettempdir()) / f"{{ package_name }}-test-po
 # a container per worker used to buy: no worker can see another's schema or
 # rows, and within a worker the `session` fixture's transaction rollback still
 # owns isolation between tests. Only the server is shared.
-TEST_DATABASE_NAME = "{{ package_name }}_test" if _WORKER_ID == "master" else f"{{ package_name }}_test_{_WORKER_ID}"
+_TEST_DATABASE_BASE = "{{ package_name }}_test"
+TEST_DATABASE_NAME = _TEST_DATABASE_BASE if _WORKER_ID == "master" else f"{_TEST_DATABASE_BASE}_{_WORKER_ID}"
 
 _EPHEMERAL_POSTGRES = None
 _LOCAL_POSTGRES: contextlib.ExitStack | None = None
