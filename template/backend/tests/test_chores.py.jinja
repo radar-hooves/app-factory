@@ -43,6 +43,7 @@ ADMIN = {"x-authentik-uid": "the-admin", "x-authentik-username": "the-admin", "x
 READ_ONLY_ADMIN = {**ADMIN, "x-authentik-entitlements": "admin"}
 USERINFO_URL = "https://idp.test/application/o/userinfo/"
 {%- endif %}
+
 ONE_DAY = datetime.timedelta(days=1)
 
 Declare = Callable[..., Chore]

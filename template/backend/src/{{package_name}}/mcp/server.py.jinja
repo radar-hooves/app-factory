@@ -36,7 +36,9 @@ from {{ package_name }}.mcp.auth import ActorGateMiddleware, person_may, require
 {%- if 'alerts' not in omitted_slices %}
 from {{ package_name }}.mcp.dispatchers.alerts import register_alert_tools
 {%- endif %}
+{%- if 'chores' not in omitted_slices %}
 from {{ package_name }}.mcp.dispatchers.chores import register_chore_tools
+{%- endif %}
 {%- if 'feedback' not in omitted_slices %}
 from {{ package_name }}.mcp.dispatchers.feedback import register_feedback_tools
 {%- endif %}
@@ -73,7 +75,9 @@ def create_mcp_server() -> FastMCP:
 {%- if 'alerts' not in omitted_slices %}
     register_alert_tools(mcp)
 {%- endif %}
+{%- if 'chores' not in omitted_slices %}
     register_chore_tools(mcp)
+{%- endif %}
 
     @mcp.tool(meta=requires())
     def health_check() -> dict[str, str]:

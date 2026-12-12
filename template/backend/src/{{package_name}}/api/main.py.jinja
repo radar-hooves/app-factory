@@ -45,7 +45,9 @@ from {{ package_name }}.api.agent.router import router as agent_router
 {%- if 'alerts' not in omitted_slices %}
 from {{ package_name }}.api.alerts.router import router as alerts_router
 {%- endif %}
+{%- if 'chores' not in omitted_slices %}
 from {{ package_name }}.api.chores.router import router as chores_router
+{%- endif %}
 from {{ package_name }}.api.example.router import router as example_router
 {%- if 'feedback' not in omitted_slices %}
 from {{ package_name }}.api.feedback.router import router as feedback_router
@@ -67,7 +69,9 @@ api_router.include_router(feedback_router, prefix="/feedback", tags=["feedback"]
 {%- if 'alerts' not in omitted_slices %}
 api_router.include_router(alerts_router, prefix="/alerts", tags=["alerts"])
 {%- endif %}
+{%- if 'chores' not in omitted_slices %}
 api_router.include_router(chores_router, prefix="/chores", tags=["chores"])
+{%- endif %}
 api_router.include_router(
     settings.router(
         domains=api,
