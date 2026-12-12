@@ -200,7 +200,7 @@
 									<Table.Row>
 										<Table.Head>Started</Table.Head>
 										<Table.Head>Outcome</Table.Head>
-										<Table.Head>Note</Table.Head>
+										<Table.Head class="hidden sm:table-cell">Note</Table.Head>
 									</Table.Row>
 								</Table.Header>
 								<Table.Body>
@@ -209,6 +209,11 @@
 											<Table.Cell>
 												<div>{formatDateTime(run.started_at)}</div>
 												<div class="text-muted-foreground text-xs">{who(run)}</div>
+												{#if run.note}
+													<div class="text-muted-foreground text-xs whitespace-normal sm:hidden">
+														{run.note}
+													</div>
+												{/if}
 											</Table.Cell>
 											<Table.Cell>
 												<StatusBadge
@@ -217,7 +222,9 @@
 													pulse={run.outcome === 'running'}
 												/>
 											</Table.Cell>
-											<Table.Cell class="text-muted-foreground">{run.note ?? ''}</Table.Cell>
+											<Table.Cell class="text-muted-foreground hidden sm:table-cell">
+												{run.note ?? ''}
+											</Table.Cell>
 										</Table.Row>
 									{/each}
 								</Table.Body>
