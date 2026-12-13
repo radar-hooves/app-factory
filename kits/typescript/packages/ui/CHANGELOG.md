@@ -2,6 +2,18 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.13] - 2026-12-13
+
+Need: a stamped app compares two versions of a screen side by side for weeks and keeps the winner, with no per-app copy of the switch (consumer: godswood, on the operator's word 13/12/2026).
+
+### Added
+
+- **`@poodle64/ui/feature-flag`**: `featureFlag({ key, label, options, default, owner, until })` returns a reactive `value` typed from `options`, kept per browser (`ds-flag:<key>`) and opened by `?flag.<key>=<value>`, and `overdue` once the local date is past `until`. `FeatureFlagSwitch` draws it as a `Segmented` for the page's `ShellControls`, with key, owner and end date on hover and an "Overdue" mark past the date.
+
+### Consumer must change
+
+Nothing; take `^2026.12.13` to use it.
+
 ## [2026.12.12] - 2026-12-13
 
 Need: the factory's settings pages pass the layout judge in a stamped app (consumers: pebblestone and core-memory, via master-project; radar-hooves/app-factory#231). The judge faulted Application's repeated heading, flat headings, 95-character help lines and left-anchored band, and Colours' indistinct Readability pane.

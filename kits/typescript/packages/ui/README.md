@@ -971,6 +971,40 @@ but the same class on the `<th>` collapses the heading over its neighbour:
 { accessorKey: 'filename', header: 'Document', meta: { class: 'w-full', cellClass: 'max-w-0' } }
 ```
 
+## Feature flags
+
+Two or more versions of a screen or feature, switched from the shell's top bar until one wins.
+
+```svelte
+<script lang="ts">
+	import { ShellControls } from '@poodle64/ui/app-shell';
+	import { featureFlag, FeatureFlagSwitch } from '@poodle64/ui/feature-flag';
+
+	const layout = featureFlag({
+		key: 'orders-layout', // kebab-case, unique in the app
+		label: 'Layout', // the switch's accessible name
+		options: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }],
+		default: 'a',
+		owner: 'ops', // who decides and removes it
+		until: '2027-01-31' // ISO date it is meant to be gone by
+	});
+</script>
+
+<ShellControls>
+	<FeatureFlagSwitch flag={layout} />
+</ShellControls>
+
+{#if layout.value === 'b'} ... {:else} ... {/if}
+```
+
+`layout.value` is typed from `options` and reactive; set it and it is kept. On or off is two options. The switch goes inside the page's own `ShellControls`; it registers none.
+
+A link opens a given version: `?flag.orders-layout=b` (a value that is not an option is ignored). The choice is kept per browser, in `localStorage` as `ds-flag:<key>`, where the shell keeps the rail's width and fold; with storage blocked it lasts the visit. The kit never writes the URL.
+
+`owner` and `until` show on hover over the switch, and a flag past `until` carries an "Overdue" mark (`layout.overdue`).
+
+When a side wins, delete the `featureFlag(...)` call and the `<FeatureFlagSwitch>`. TypeScript then flags every remaining use of the flag: keep the winning branch and delete the losing one.
+
 ## The ledger
 
 One component for every money list in the household: a property's books, a
