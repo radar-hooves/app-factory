@@ -534,6 +534,8 @@ jobs:
           step: ${{ matrix.deploy.kind }}
           path: ${{ matrix.deploy.path }}
           args: ${{ matrix.deploy.name }} ${{ needs.plan.outputs.head }} ${{ matrix.deploy.phase }}
+        env:
+          GH_TOKEN: ${{ github.token }}
       # A cancel or a timeout signals only the step's own shell, so image.sh lives on with
       # :latest moved and its trap unfired; this finishes the rollback from its state file.
       - if: (cancelled() || failure()) && matrix.deploy.kind == 'image' && (steps.checkout.outcome == 'success' || steps.checkout_retry.outcome == 'success')

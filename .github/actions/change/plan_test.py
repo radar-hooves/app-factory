@@ -1040,6 +1040,19 @@ def test_image_build_takes_the_netrc_from_the_keyring_not_a_file(host, tmp_path)
     assert r.returncode != 0 and "keyring has no login" in r.stderr
 
 
+def test_image_build_mounts_a_secret_declared_as_a_value_from_its_variable(host, tmp_path):
+    old, new, image = host
+    (tmp_path / "app" / "pyproject.toml").write_text('[tool.change]\nsecrets = { github_token = "env:GH_TOKEN" }\n')
+    image.env["GH_TOKEN"] = "t0ken"
+    r, _, _, calls = image([(old, "")], old, new)
+    assert r.returncode == 0, r.stdout + r.stderr
+    build = next(c for c in calls if c.startswith("docker buildx build"))
+    assert "id=github_token,env=GH_TOKEN" in build and "id=netrc,src=" in build and "t0ken" not in build
+    del image.env["GH_TOKEN"]
+    r, *_ = image([(old, "")], old, new)
+    assert r.returncode != 0 and "GH_TOKEN is unset" in r.stderr
+
+
 def test_image_with_no_credential_file_never_logs_in(host):
     old, new, image = host
     del image.env["CHANGE_REGISTRY_CREDENTIAL_FILE"]

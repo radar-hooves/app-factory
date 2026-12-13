@@ -10,7 +10,7 @@
 # The build context is the member, or the repo-relative `[tool.change] context` its
 # pyproject.toml declares; the Dockerfile is always the member's own. Its `secrets` table
 # maps a BuildKit secret id to the runner environment variable naming the file that holds it
-# (`secrets = { npmrc = "NPM_CONFIG_USERCONFIG" }`; a `//host/:tokenHelper=<script>` line in it is mounted as `//host/:_authToken=<the token the script prints>`, handed to BuildKit by environment); `netrc` is $NETRC unless declared; with no $NETRC it is built at job time from
+# (`secrets = { npmrc = "NPM_CONFIG_USERCONFIG" }`; `"env:GH_TOKEN"` says the variable holds the secret's value itself, not a file: it is masked and handed to BuildKit by environment, as `github_token = "env:GH_TOKEN"` for the deploy job's token; a `//host/:tokenHelper=<script>` line in it is mounted as `//host/:_authToken=<the token the script prints>`, handed to BuildKit by environment); `netrc` is $NETRC unless declared; with no $NETRC it is built at job time from
 # `keyring get` for the private index (UV_INDEX_GODSWOOD_URL, UV_INDEX_GODSWOOD_USERNAME) and handed to BuildKit by environment, never on disk or in argv.
 # The image ref is <registry>/<owner>/<name>, lowercased.
 # A phase splits the work across two runners: `build` builds and pushes :<sha> from BuildKit, then pulls and smokes it;
@@ -48,13 +48,15 @@ files=()
 if [ "$phase" != release ]; then
   cfg='{}'
   [ ! -f "$dir/pyproject.toml" ] || cfg=$(python3 -c 'import json, sys, tomllib; print(json.dumps(tomllib.load(open(sys.argv[1], "rb")).get("tool", {}).get("change", {})))' "$dir/pyproject.toml")
-  declare -A secret_env=([netrc]=NETRC)
+  declare -A secret_env=([netrc]=NETRC) secret_val=()
   rows=$(jq -r '(.secrets // {}) | to_entries[] | [.key, (.value | tostring)] | @tsv' <<<"$cfg") ||
     die "[tool.change] secrets must be a table of secret id to environment variable name"
   while IFS=$'\t' read -r id var; do
     [ -n "$id" ] || continue
+    if [[ $var == env:* ]]; then var=${var#env:} val=1; else val=; fi
     [[ $id =~ ^[A-Za-z0-9_.-]+$ && $var =~ ^[A-Z_][A-Z0-9_]*$ ]] || die "[tool.change] secrets: '$id' = '$var' needs an id and an UPPER_CASE environment variable name"
     secret_env[$id]=$var
+    secret_val[$id]=$val
   done <<<"$rows"
   secrets=()
   for id in "${!secret_env[@]}"; do
@@ -71,6 +73,11 @@ if [ "$phase" != release ]; then
     fi
     need "${secret_env[$id]}"
     f=${!secret_env[$id]}
+    if [ -n "${secret_val[$id]:-}" ]; then
+      [ -z "${GITHUB_ACTIONS:-}" ] || echo "::add-mask::$f"
+      secrets+=(--secret "id=$id,env=${secret_env[$id]}")
+      continue
+    fi
     if [ -r "$f" ] && grep -q ':tokenHelper=' "$f"; then
       # The mounted file cannot name a helper the build container lacks: it carries the token the helper prints.
       v=CHANGE_SECRET_${id//[^A-Za-z0-9]/_}
