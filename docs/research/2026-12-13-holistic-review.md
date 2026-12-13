@@ -16,15 +16,21 @@ This repo is public, so this file carries the verdict, the answers and the decis
 **Is the factory still vanilla?** The apps are close to one shape. The factory around them is not.
 
 - **The apps.** Of the 10 web apps, 6 take the full render, 3 drop only the agent slice, and portcullis is the outlier. Every app is 1 to 13 tags behind; 9 of the 12 are 4 behind (F1).
-- **The repo.** The choices more than doubled in five weeks:
+- **The repo.** Its choices have grown since 04/11:
   - copier questions rose from 25 to 30;
-  - `{% if %}` blocks rose from about 10 to 105, all of them for `headless` or `omitted_slices`, both added after 04/11 (F5);
+  - `{% if %}` blocks in `template/` rose from 10 to 105. 101 of the 105 test `headless` or `omitted_slices`, both added after 04/11 (F5);
   - two answers have no user at all, `headless` and `healthcheck_path` (F2);
   - 27 variants stand against your 06/11 no-variants ruling (F3);
   - two apps have not fallen in line: pebblestone (109 exception lines) and thoth (34 undated ones) (F6).
 - **Where the faults are.** Three mechanisms the PRD never names carry 62 of the month's 148 fixes: the layout gate 26, the estate's change pipeline 22, the desktop skeleton 14 (F10).
 
-The growth itself is mostly shared shape. Only 20 commits (+550 −121 lines) render for just one or two apps. 103 more were asked for by one app but render for all (F13).
+Is the growth bolt-ons from the apps? By commit, gross:
+
+- 20 commits (+550 −121) render for just one or two apps;
+- 103 commits (+5,523 −1,633, about half of `template/`'s gross growth) were asked for by one or two named apps but render for every app;
+- 85 commits (+5,343 −1,602) name no app.
+
+Whether other apps use what those 103 commits added is unchecked, and so is the split itself (F13).
 
 **What it costs.**
 - Proposal P1: one factory release removes about 207 lines, and no app has to change.
@@ -32,7 +38,7 @@ The growth itself is mostly shared shape. Only 20 commits (+550 −121 lines) re
 - Proposal P3: a PRD edit, on your word.
 - Decisions D3 and D4 are work in portcullis and pebblestone, which their own repos would size.
 
-Not retire: keeping the factory costs about 123 adoption merges a month. Retiring it hands 263,137 lines to the apps, plus up to 996 hand ports a month. Not rebuild: the stamp works; owed files are carbon copies and the gate catches edits.
+Not retire: keeping the factory costs about 123 adoption merges a month. Retiring it hands 263,137 lines to the apps, plus up to 996 hand ports a month. Not rebuild: the stamp works, and the gate catches edits to owed files. The exceptions are pebblestone's 109 excepted lines and thoth, which no gate measures (F9).
 
 ## Decisions that are his
 
@@ -55,23 +61,24 @@ Not retire: keeping the factory costs about 123 adoption merges a month. Retirin
      - `P01:33` contradicts `release.yaml` (F15).
 2. **The census.** Each place an app may differ: who asked, how many of the 12 apps use it, and what it costs.
 
-   | Choice | Asker | Apps using | Cost |
-   | --- | --- | --- | --- |
-   | `omitted_slices` (12 choices) | library, portcullis (b8d01c90) | 4 | 77 blocks, 29 exclusions |
-   | `headless` | #101 | 0 | 24 blocks |
-   | `healthcheck_path` | portcullis (#148) | 0 | ~38 lines |
-   | `dark_first` | — | 5 | — |
-   | `density` | — | 1 | — |
-   | `model_module` | — | 2 | — |
-   | `run_mode` | — | 2 | — |
-   | `github_repo` | — | 2 | — |
-   | `team_name`, `layout_gate_viewports` | — | 0 differ from the default | — |
-   | `skeleton` (desktop, android) | — | 2, plus rootstock's android modules | — |
-   | Kits | — | 9 kits | — |
-   | Variants | — | 27, 20 of them portcullis's | — |
-   | Exception lines | — | 160, 109 of them pebblestone's and 34 thoth's | — |
+   | Choice | Asker (commit) | Date | Apps using (of 12) | Lines it costs |
+   | --- | --- | --- | --- | --- |
+   | `omitted_slices`, 12 choices | library, portcullis, #80, master-project#445 (b8d01c90) | 04/11/2026 | 4: casefile, library, core-memory, portcullis | 77 blocks (598 lines), 29 `_exclude`, `slices.yaml` 110, copier 23 |
+   | `headless` | the operator, #101 (6cd04339) | 06/11/2026 | 0 | 24 blocks (663 lines, mostly kept as the one shape), copier 11, test 39 |
+   | `healthcheck_path` | portcullis, #148 (03d027b0) | 18/11/2026 | 0 | 38 |
+   | `run_mode` | master-project#445 (5cf599ef) | 04/11/2026 | 2: caspo, godswood | copier 10, test 23; nothing in `template/` reads it |
+   | `github_repo` | master-orchestrator, master-project#335 (5af3e7db) | 14/11/2026 | 2: caspo, pebblestone | copier 6, 1 block, test 16 |
+   | `layout_gate_viewports` | master-project, for eight (c22f8c91) | 21/11/2026 | 0 differ from the default | copier 6 |
+   | `team_name` | caspo, master-project#380 (afef2d7d) | 18/10/2026 | 0 differ from `project_title` | copier 15 |
+   | `model_module` | eight, library, pebblestone, master-project#368 (9eb993d7) | 03/10/2026 | 2: eight, godswood | copier 6 |
+   | `dark_first`, `density` | an app's hand edit of `app.html` (986a7cd9) | 07/09/2026 | 5 dark-first; 1 compact (pebblestone) | about 40 together |
+   | `runner_labels` | pebblestone (e96c8a05) | 29/09/2026 | all 10 web apps answer the same non-default value | copier 6 |
+   | `skeleton` desktop, android | Thoth and Bragi (4726825d); rootstock (d0e86c6c) | 01/10, 14/11/2026 | 2 desktop; rootstock's android modules | `skeletons/` 3,387 |
+   | Kits | — | — | 9 kits | — |
+   | Variants | — | — | 27, 20 of them portcullis's | — |
+   | Exception lines | — | — | 160, of which pebblestone 109 and thoth 34 | — |
 
-   Full rows with askers and dates are in the census lane's report on #248.
+   Each asker's sha was checked with `git show -s` and `git log -G'^<answer>:' -- copier.yaml`. Line costs are the census lane's, except `healthcheck_path`, `team_name` and `layout_gate_viewports`, which I measured. Per-app rows are on #248.
 3. **The growth since 04/11.**
    - **Totals:** 442 commits; `template/` 207 files, +10,138 −2,078 (F12).
    - **Common shape** (rendered for every app, net by file): +5,513.
@@ -101,12 +108,19 @@ Not retire: keeping the factory costs about 123 adoption merges a month. Retirin
    - Nothing blocks master-project#538.
 6. **#57's four questions**, today's figures (fleet lane; tags re-read by the checker):
    1. **Tag distance:** 12 stamped apps, not 9. pebblestone is 1 tag behind v2026.12.28, nine apps are 4, bragi 6, thoth 13. Every manifest matches its pin.
-   2. **The parity gate's share of issues:** 0 of 81 issues since 13/11 are faults in the gate. In 6 (7.4%), the gate refused an app's local patch to a factory defect and the app raised it upstream, which is the route you describe (F18).
-   3. **Cost to keep current:** 123 adoption commits across 12 apps in 30 days (about 10 per app) for 78 tags, so 1.6 merges per release across the fleet. Factory lanes ran 16.3 h in W49 and 34.8 h in W50. Hours per adoption are not recorded.
+   2. **The parity gate's share of issues:** 0 of 81 issues since 13/11 are faults in the gate.
+      - In 6 (7.4%), the gate refused an app's local patch to a factory defect and the app raised it upstream, which is the route you describe (F18).
+      - In a wider class of 14 (17.3%), an app also carries a parity exception. That count is the lane's and unchecked.
+   3. **Cost to keep current:** 123 adoption commits across 12 apps in 30 days (about 10 per app) for 78 tags, so 1.6 merges per release across the fleet. Factory lanes ran 16.3 h in W49 and 34.8 h in W50. Lane-hours per adoption were not measured this run.
    4. **Retire against keep:**
-      - Retiring hands each app its owed files: 2,201 resolved files and 263,137 lines in all.
-      - It also turns up to 83 template fixes a month into hand ports in up to 12 apps, at most 996 a month.
-      - Keeping costs 123 merges a month. Keeping is cheaper.
+      - **Keep:**
+        - 123 adoption merges a month in the apps;
+        - the factory's own 335 commits a month;
+        - about 51 lane-hours a fortnight.
+      - **Retire:**
+        - the apps take over their owed files: 263,137 lines across 2,201 resolved files. The other 258 of 2,459 paths did not resolve and are unmeasured.
+        - up to 83 template fixes a month become hand ports in up to 12 apps, at most 996 a month.
+      - **Result:** keeping is cheaper in merges. Hours per port are unmeasured.
 
 ## Since the last review
 
