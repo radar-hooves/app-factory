@@ -826,6 +826,48 @@ def test_a_change_reaches_the_tests_its_imports_and_slices_lead_to(sliced, paths
     assert planner.reaches(str(repo), head, "backend", paths) == reached
 
 
+# A flat layout: the package at the member's root, no src/.
+FLAT = {
+    "backend/flat_app/__init__.py": "",
+    "backend/flat_app/core.py": "y = 1\n",
+    "backend/flat_app/util.py": "from flat_app import core\n",
+    "backend/flat_app/data/rows.json": "{}\n",
+    "backend/flat_app/data/__init__.py": "",
+    "backend/flat_app/lone.py": "z = 1\n",
+    "backend/tests/__init__.py": "",
+    "backend/tests/test_core.py": "from flat_app.core import y\n",
+    "backend/tests/test_util.py": "from flat_app import util\n",
+    "backend/tests/test_other.py": "def test_other():\n    pass\n",
+}
+
+
+@pytest.mark.parametrize(
+    "paths, reached",
+    [
+        (["flat_app/core.py"], ["tests/test_core.py", "tests/test_util.py"]),
+        (["flat_app/util.py"], ["tests/test_util.py"]),
+        (["flat_app/data/rows.json"], None),
+        (["flat_app/lone.py"], None),
+        (["pyproject.toml"], None),
+    ],
+)
+def test_a_change_in_a_flat_layout_reaches_the_tests_importing_it(app, paths, reached):
+    repo, _ = app
+    head = change(repo, FLAT)
+    assert planner.reaches(str(repo), head, "backend", paths) == reached
+
+
+def test_a_branch_run_tests_whole_what_its_change_reaches_no_test_of(app):
+    repo, _ = app
+    flat = change(repo, FLAT)
+    head = change(repo, {"backend/flat_app/core.py": "y = 2\n"})
+    m = member(plan(repo, head, flat, fast=True), "sample-app")
+    assert (m["fast"], m["select"]) == (True, "tests/test_core.py tests/test_util.py")
+    lone = change(repo, {"backend/flat_app/lone.py": "z = 2\n"})
+    m = member(plan(repo, lone, head, fast=True), "sample-app")
+    assert (m["test"], m["fast"], m["select"]) == (True, False, "")
+
+
 def test_a_deleted_module_reaches_the_modules_still_importing_it(sliced):
     repo, _ = sliced
     head = change(repo, delete=("backend/src/sample_app/api/gym/service.py",))
@@ -843,19 +885,20 @@ def test_a_run_that_ships_nothing_tests_what_a_change_reaches_and_main_tests_it_
     for whole in (plan(repo, head, base), plan(repo, head, base, roll="sample-app", fast=True),
                   plan(repo, head, base, fast=True, whole=("sample-app",))):
         assert (member(whole, "sample-app")["fast"], member(whole, "sample-app")["select"]) == (False, "")
-    # Moved by its lock, no test file names it short of the suite: it checks and runs none.
+    # Moved by its lock, no test file names it: a branch's run is what gates its landing, so
+    # it tests whole.
     write(repo, {"backend/pyproject.toml": project("sample-app", extra='[dependency-groups]\ndev = ["tool"]\n')})
     lock(repo / "backend", repo.parent / "dist")
     moved = change(repo, {"backend/src/sample_app/api/tax/__init__.py": "z = 3\n"})
     m = member(plan(repo, moved, base, fast=True), "sample-app")
-    assert (m["test"], m["fast"], m["select"]) == (True, True, "")
+    assert (m["test"], m["fast"], m["select"]) == (True, False, "")
 
 
-def test_a_run_that_ships_nothing_checks_every_toolchain_and_leaves_gradle_and_repo_suites_to_main(app, droid):
+def test_a_run_that_ships_nothing_checks_every_toolchain_but_a_uv_one_it_cannot_scope_and_leaves_gradle_and_repo_suites_to_main(app, droid):
     repo, base = app
     head = change(repo, {"backend/app.py": "x = 2\n", "frontend/src/x.ts": "2\n", "cli/main.go": "package main\n\n", "tests/test_r.py": "x = 1\n"})
     p = plan(repo, head, base, fast=True)
-    assert {m["name"]: m["fast"] for m in p["members"] if m["test"]} == {"sample-app": True, "frontend": True, "cli": True}
+    assert {m["name"]: m["fast"] for m in p["members"] if m["test"]} == {"sample-app": False, "frontend": True, "cli": True}
     assert not p["repo_suites"] and p["reasons"]["repo_suites"][-1] == "main's run runs them"
     assert plan(repo, head, base)["repo_suites"]
     repo, base = droid
@@ -2298,7 +2341,10 @@ def test_a_run_that_ships_nothing_groups_on_any_runner(many, tmp_path):
 def test_a_branch_groups_check_legs_that_name_no_member_passed(many, tmp_path):
     """main's run never takes a check leg's pass for its own test."""
     repo, base = many
-    head = change(repo, {f"m/m{i}/m.py": "x = 1\n" for i in range(1, 10)})
+    tests = {f"m/m{i}/tests/test_{n}.py": f"from m{i}.core import x\n" if n == "core" else "" for i in range(1, 10) for n in ("core", "other")}
+    pkgs = {f"m/m{i}/m{i}/{f}.py": "x = 0\n" if f == "core" else "" for i in range(1, 10) for f in ("__init__", "core")}
+    base = change(repo, tests | pkgs)
+    head = change(repo, {f"m/m{i}/m{i}/core.py": "x = 1\n" for i in range(1, 10)})
     out = run_plan_sh(repo, head, [(base, "success")], tmp_path, GITHUB_REF="refs/heads/x")
     groups, _ = groups_of(out)
     assert len(groups) == 6 and all(g["fast"] and g["names"] == [] for g in groups)

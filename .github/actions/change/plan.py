@@ -274,7 +274,8 @@ def manifests(repo: str, sha: str) -> dict[str, bytes]:
 
 def reaches(repo: str, sha: str, d: str, changed: list[str]) -> list[str] | None:
     """The test files of the uv member at d that its changed paths can reach, relative to
-    d, or None for its whole suite (also when they reach none, or every one).
+    d, or None for its whole suite (also when they reach none, or every one). Its code is
+    under src/, or in the packages at its root (a flat layout).
 
     A test is reached when its own imports, followed through the member's modules, reach a
     changed one; a slice's tests (tests/api/<slice>/) when a module of that slice is; any
@@ -282,14 +283,18 @@ def reaches(repo: str, sha: str, d: str, changed: list[str]) -> list[str] | None
     changed conftest.py or nearest changed test data. A change outside src/ and tests/ (a
     migration, the lock, a script), or to a module that composes the app, reaches it all.
     """
-    if not d or any(
-        not f.startswith(("src/", "tests/")) or COMPOSES.fullmatch(f) for f in changed
-    ):
+    pkgs = {
+        rel(p, d).partition("/")[0]
+        for p in tree(repo, sha)
+        if within(p, d) and p.endswith("/__init__.py") and rel(p, d).count("/") == 1
+    }
+    roots = ("src", "tests", *pkgs)
+    if any(f.partition("/")[0] not in roots or COMPOSES.fullmatch(f) for f in changed):
         return None
     py = sorted(
         rel(p, d)
         for p in tree(repo, sha)
-        if p.endswith(".py") and (within(p, join(d, "src")) or within(p, join(d, "tests")))
+        if p.endswith(".py") and within(p, d) and rel(p, d).partition("/")[0] in roots
     )
     tests = [f for f in py if TEST_FILE.fullmatch(f)]
     # A module the change deleted is still named by an import it left behind.
@@ -337,12 +342,12 @@ def reaches(repo: str, sha: str, d: str, changed: list[str]) -> list[str] | None
             whole.add(dir_of(f))
         elif f.endswith(".py"):
             seen.add(f)
-        elif f.startswith("src/"):
+        elif not f.startswith("tests/"):
             # Data a package reads: the modules of its nearest package.
             p = dir_of(f)
-            while p != "src" and join(p, "__init__.py") not in py:
+            while p not in ("", "src") and join(p, "__init__.py") not in py:
                 p = dir_of(p)
-            if p == "src":
+            if p in ("", "src"):
                 return None
             seen.update(m for m in py if dir_of(m) == p)
         else:
@@ -1318,7 +1323,9 @@ def plan(
         if m.name in rolled:
             test, ship, why = True, not newer(base_for[m]), (*why, "roll")
         # A run that ships nothing checks: a type check, and of a uv member's tests those
-        # its change reaches short of the whole suite. main's own run tests it all. A Gradle
+        # its change reaches; one that reaches none to select (a lock, a migration, a
+        # composing module, a dependency's move) tests whole, for a branch's run is what gates its landing. main's
+        # own run tests it all. A Gradle
         # member holds a unit of its two-unit pool for any check, so it waits for main; a
         # declared command is the repo's own check, and a member live at landing tests whole.
         quick = fast and test and m.name not in rolled and m not in kept
@@ -1328,12 +1335,17 @@ def plan(
         elif quick and m.toolchain == "command":
             quick = False
         elif quick:
-            if owned and m.toolchain == "uv":
-                select = reaches(repo, head, m.path, [rel(p, m.path) for p in owned])
+            if m.toolchain == "uv":
+                select = owned and reaches(
+                    repo, head, m.path, [rel(p, m.path) for p in owned]
+                )
+                quick = bool(select)
             why = (
                 *why,
                 f"scoped: {len(select)} test files reach it"
                 if select
+                else "tests whole: no narrower selection reaches the change"
+                if not quick
                 else "checks only: main's run tests it",
             )
         if why:
