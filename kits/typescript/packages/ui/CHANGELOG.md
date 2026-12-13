@@ -2,6 +2,21 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.12] - 2026-12-13
+
+Need: the factory's settings pages pass the layout judge in a stamped app (consumers: pebblestone and core-memory, via master-project; radar-hooves/app-factory#231). The judge faulted Application's repeated heading, flat headings, 95-character help lines and left-anchored band, and Colours' indistinct Readability pane.
+
+### Changed
+
+- **`SettingsPage` takes no `title`**: the bar names the page, so it renders only its byline, then a "Settings" Panel with its icon and "N declared · M changed".
+- **A `SchemaForm` Group is a section with a heading**, one step under a Panel title, never a Panel nested in one. A control's help text holds about 65 characters a line (`max-w-sm`), and a number field stops at 20rem.
+- **A `panel` page with no pane and no aside centres its content** in the frame, as a page with a column aside already centred its pair.
+- **`PaletteEditor`'s Readability** marks each check passing or failing with an icon and a screen-reader word, and its Panel carries an icon.
+
+### Consumer must change
+
+Take `^2026.12.12`. Drop any `title` passed to `SettingsPage`. A `panel` route with no pane and no aside moves to the centre of its frame; re-judge it.
+
 ## [2026.12.11] - 2026-12-13
 
 Need: a settings page must be able to carry its own supporting pane without the layout judge counting three navigation panes (consumer: every stamped app, via master-project; radar-hooves/app-factory#231, settings pages judged for an empty band). The app rail and SettingsShell's PagePane were two navigation columns.
