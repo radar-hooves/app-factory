@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: a stamped app compares two versions of a screen side by side for weeks and keeps the winner, with no per-app copy of the switch (consumer: godswood, on the operator's word 13/12/2026). `@poodle64/ui` 2026.12.13 adds `@poodle64/ui/feature-flag`: `featureFlag({ key, label, options, default, owner, until })` and `FeatureFlagSwitch` for the page's `ShellControls`, kept per browser, opened by `?flag.<key>=<value>`, marked overdue past `until`. Consumer must change: nothing; an app that wants a flag takes `@poodle64/ui ^2026.12.13`.
+
 Need: the factory's settings pages pass the layout judge at 2550, 1728 and 411 px in a stamped app, and the gate judges them as their owner sees them (radar-hooves/app-factory#231; consumers: pebblestone and core-memory, via radar-hooves/master-project#533). On v2026.12.27, judged on a fresh stamp as an admin with real-length chore runs (gpt/sol, three samples): `/settings/application` fix 3 of 3, `/settings/chores` fix 2 of 3, `/settings/colours` ship 2 of 3, `/settings` and `/settings/members` ship 3 of 3.
 
 - `@poodle64/ui` 2026.12.12:
