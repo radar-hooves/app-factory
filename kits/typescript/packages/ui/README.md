@@ -558,8 +558,7 @@ Every width is a custom property, so an app retunes one in one declaration:
 ```
 
 `--ds-page-reading`, `--ds-page-aside`, `--ds-page-aside-tool`,
-`--ds-page-aside-gap`, `--ds-page-pane` (the rail's width), `--ds-page-pane-folded`
-and `--ds-page-panel`. The frame is `.ds-page[data-page]` inside the content
+`--ds-page-aside-gap`, `--ds-page-pane` (the rail's width) and `--ds-page-pane-folded`; the panel measure (52rem) is the frame's own and is not retuned. The frame is `.ds-page[data-page]` inside the content
 region, with `.ds-page-pane`, `.ds-page-main` and `.ds-page-aside`; a component
 that sets a line of explanation (a section's description) marks it `data-prose`,
 and only a frame wider than the reading column caps it.

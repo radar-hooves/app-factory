@@ -1736,7 +1736,7 @@ if (!fixture) {
 			const px = (value) => {
 				const probe = document.createElement('div');
 				probe.style.cssText = `position:absolute;visibility:hidden;width:${value}`;
-				document.body.appendChild(probe);
+				(document.querySelector(".ds-page") ?? document.body).appendChild(probe);
 				const width = probe.getBoundingClientRect().width;
 				probe.remove();
 				return width;
