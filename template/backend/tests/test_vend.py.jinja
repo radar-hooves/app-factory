@@ -270,6 +270,59 @@ def test_vend_envelope_re_attests_on_a_401_too(tmp_path: Path, monkeypatch: pyte
     assert handler.seen["attests"] == 2
 
 
+_FETCH_REQUEST = {"method": "POST", "url": "https://vendor.example/api", "headers": {}, "body": "a=1"}
+_FETCH_RESULT = {"status": 200, "headers": {}, "body": "ok", "body_encoding": "utf-8", "truncated": False}
+
+
+def _fetch_flow(monkeypatch: pytest.MonkeyPatch, *replies: httpx.Response) -> dict[str, Any]:
+    """A broker that attests every time it is asked and answers the fetches with ``replies`` in turn."""
+    future = (datetime.now(UTC) + timedelta(hours=1)).isoformat()
+    queue = list(replies)
+    seen: dict[str, Any] = {"attests": 0, "fetches": []}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/v1/attest/challenge"):
+            return httpx.Response(200, json={"challenge_id": "chal_1", "nonce": "nonce_1"})
+        if request.url.path.endswith("/v1/attest/token"):
+            seen["attests"] += 1
+            return httpx.Response(200, json={"key": f"pc_bearer_{seen['attests']}", "expires_at": future})
+        seen["fetches"].append(request)
+        return queue.pop(0)
+
+    _through_transport(monkeypatch, handler)
+    return seen
+
+
+def test_relay_fetch_posts_the_request_to_the_fetch_door_and_returns_the_result(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _with_key(tmp_path, monkeypatch)
+    seen = _fetch_flow(monkeypatch, httpx.Response(200, json=_FETCH_RESULT))
+    assert vend_module.relay_fetch("vendor-web", _FETCH_REQUEST) == _FETCH_RESULT
+    (request,) = seen["fetches"]
+    assert (request.method, request.url.path) == ("POST", "/v1/credentials/vendor-web/fetch")
+    assert request.headers["Authorization"] == "Bearer pc_bearer_1"
+    assert httpx.Response(200, content=request.content).json() == _FETCH_REQUEST
+
+
+def test_relay_fetch_re_attests_once_on_a_401(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _with_key(tmp_path, monkeypatch)
+    seen = _fetch_flow(
+        monkeypatch, httpx.Response(401, json={"code": "invalid_token"}), httpx.Response(200, json=_FETCH_RESULT)
+    )
+    assert vend_module.relay_fetch("vendor-web", _FETCH_REQUEST) == _FETCH_RESULT
+    assert seen["attests"] == 2
+
+
+def test_relay_fetch_refusal_raises_its_status_and_error_token_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _with_key(tmp_path, monkeypatch)
+    _fetch_flow(monkeypatch, httpx.Response(409, json={"code": "expired_session", "detail": "the page body"}))
+    with pytest.raises(VendError, match=r"fetch through 'vendor-web': HTTP 409 \(expired_session\)$"):
+        vend_module.relay_fetch("vendor-web", _FETCH_REQUEST)
+
+
 def test_the_boot_lane_file_answers_before_the_broker_is_ever_asked(tmp_path) -> None:
     """The one escape hatch: a value already on disk means `vend` is never called."""
     credential_file = tmp_path / "boot-lane-secret"

@@ -100,6 +100,11 @@ class Settings(BaseSettings):
     # (GET /api/system/health) can tell which build is actually answering.
     revision: str = ""
 
+    # The one zone this app shows dates in and rolls its days over in: the agent
+    # allowance's day (api/agent/quota.py) and a conversation export's timestamps
+    # read it, and so does anything else an app renders. An IANA name.
+    display_timezone: str = "Australia/Brisbane"
+
     # Domain sections. get_settings() constructs each one and passes it as an
     # init argument, which is why these carry only a factory: a section left to
     # the parent's own sources is rebuilt from THEM, and the parent knows only

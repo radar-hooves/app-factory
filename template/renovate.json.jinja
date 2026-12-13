@@ -1,7 +1,8 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
-    "local>radar-hooves/master-project"{% if github_repo | default("") %},
+    "local>radar-hooves/master-project",
+    "docker:pinDigests"{% if github_repo | default("") %},
     "local>{{ github_repo }}//.github/renovate-app"{% endif %}
   ],
   "packageRules": [

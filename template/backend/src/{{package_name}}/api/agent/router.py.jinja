@@ -185,7 +185,7 @@ async def export(owned: OwnedConversation, settings: SettingsDep, asking: Curren
         owned.conversation.title,
         owned.persona.name,
         await _turns(owned, settings, asking),
-        ZoneInfo(settings.agent.quota_timezone),
+        ZoneInfo(settings.display_timezone),
     )
     name = urllib.parse.quote(f"{owned.conversation.title[:60].strip() or 'Conversation'}.md")
     return Response(
