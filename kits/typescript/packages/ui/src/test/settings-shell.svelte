@@ -1,6 +1,6 @@
 <script lang="ts">
 	// Harness for the settings destination, in the shape a consuming app uses it:
-	// inside AppShell on a panel page, one group with no personal sections
+	// inside AppShell, one group with no personal sections
 	// yet (left in the list, empty, and therefore not rendered), and a section
 	// whose own sub-page exercises the prefix match.
 	import AppShell from '#lib/components/ui/app-shell/app-shell.svelte';
@@ -13,8 +13,21 @@
 
 	let {
 		currentPath = $bindable('/settings/users'),
-		personal = false
-	}: { currentPath?: string; personal?: boolean } = $props();
+		personal = false,
+		open = true,
+		stateful = false
+	}: { currentPath?: string; personal?: boolean; open?: boolean; stateful?: boolean } = $props();
+
+	let selected = $state('users');
+	const stateSections = [
+		{
+			heading: 'This company',
+			items: [
+				{ id: 'users', label: 'Users' },
+				{ id: 'limits', label: 'Delegation limits' }
+			]
+		}
+	];
 
 	const sections: NavSource = $derived([
 		{
@@ -36,18 +49,25 @@
 	nav={[{ label: 'Overview', href: '/overview' }]}
 	{currentPath}
 	brandTitle="Harness"
-	pageType="panel"
 	themeToggle={false}
 >
-	<SettingsShell {sections} {currentPath}>
-		<Panel title="Users" description="Who can sign in, and what each of them may do.">
-			<p>Body</p>
-			{#snippet footer()}
-				<button type="button">Save</button>
-			{/snippet}
-		</Panel>
-		<Panel title="Delete this workspace" tone="destructive">
-			<p>Gone for good.</p>
-		</Panel>
-	</SettingsShell>
+	{#if open}
+		{#if stateful}
+			<SettingsShell sections={stateSections} {selected} onSelect={(id) => (selected = id)}>
+				<p>{selected}</p>
+			</SettingsShell>
+		{:else}
+			<SettingsShell {sections} {currentPath}>
+				<Panel title="Users" description="Who can sign in, and what each of them may do.">
+					<p>Body</p>
+					{#snippet footer()}
+						<button type="button">Save</button>
+					{/snippet}
+				</Panel>
+				<Panel title="Delete this workspace" tone="destructive">
+					<p>Gone for good.</p>
+				</Panel>
+			</SettingsShell>
+		{/if}
+	{/if}
 </AppShell>

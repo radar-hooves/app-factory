@@ -71,6 +71,7 @@
 		type PageAsideRegistration,
 		type PageColumnState,
 		type PagePaneRegistration,
+		type PageRailRegistration,
 		type PageSlots,
 		type PageType
 	} from './page.js';
@@ -89,7 +90,8 @@
 	import PanelRight from '#lib/icons/sidebar-simple.svelte';
 	import * as Sheet from '../sheet/index.js';
 	import AppNav from './app-nav.svelte';
-	import { navTrail, TITLE_SEPARATOR, toItems, type NavSource } from './types.js';
+	import ArrowLeft from '#lib/icons/arrow-left.svelte';
+	import { activeNavTitle, navTrail, TITLE_SEPARATOR, toItems, type NavSource } from './types.js';
 	import Breadcrumbs, { type BreadcrumbItem } from '../breadcrumbs/breadcrumbs.svelte';
 	import BarActions from './bar-actions.svelte';
 	import { shellReport } from './report.svelte.js';
@@ -223,26 +225,38 @@
 		children: Snippet;
 	} = $props();
 
-	const hasNav = $derived(toItems(nav).length > 0);
-
-	// The page's own columns, registered by `<PagePane>` and `<PageAside>`.
+	// The page's own columns, registered by `<PagePane>` and `<PageAside>`, and
+	// the rail's sections, by a destination such as `<SettingsShell>`.
 	// Raw, not deep: a registration is stored as given, so the page that made it
 	// can find it again to withdraw it (a deep proxy would never equal it).
 	class Slots implements PageSlots {
 		pane = $state.raw<PagePaneRegistration | null>(null);
 		aside = $state.raw<PageAsideRegistration | null>(null);
+		rail = $state.raw<PageRailRegistration | null>(null);
 	}
 	const slots = new Slots();
 	providePageSlots(slots);
+
+	const rail = $derived(slots.rail);
+	const hasNav = $derived(rail !== null || toItems(nav).length > 0);
 
 	// A page that registers a pane is a panel page, whatever its route forgot to
 	// say: the pane is never dropped for a missing declaration.
 	const type = $derived<PageType>(slots.pane ? 'panel' : pageType);
 
+	// The registered rail names where the reader is: "Settings › Account".
+	const railLocation = $derived.by(() => {
+		if (!rail) return undefined;
+		const here = rail.onSelect
+			? toItems(rail.sections).find((item) => item.href === rail.selected)?.label
+			: activeNavTitle(rail.sections, rail.currentPath);
+		return here ? `${rail.title}${TITLE_SEPARATOR}${here}` : rail.title;
+	});
+
 	// Where the user is, as the trail the bar carries: the route's own, else the
 	// rail's row (and section) for the path, then the page's `title` where it
 	// names something deeper than the row (a detail under its list). A page the
-	// rail has no row for is named by its pane ("Settings › Account") or its
+	// rail has no row for is named by the registered rail, its pane or its
 	// title. The LAST crumb names the page: it is the document's one heading,
 	// visually hidden, and the page body carries no title of its own.
 	const trail = $derived.by<BreadcrumbItem[]>(() => {
@@ -250,7 +264,7 @@
 		const fromNav = navTrail(nav, currentPath, title);
 		if (fromNav.length > 0) return fromNav;
 		const pane = type === 'panel' ? slots.pane?.location : undefined;
-		const named = pane ?? title;
+		const named = railLocation ?? pane ?? title;
 		return named ? named.split(TITLE_SEPARATOR).map((label) => ({ label })) : [];
 	});
 	const pageName = $derived(trail.at(-1)?.label);
@@ -565,6 +579,19 @@
 	}}
 />
 
+{#snippet backRow()}
+	{@const backLabel = brandTitle ? `Back to ${brandTitle}` : 'Back'}
+	<a
+		href={homeHref}
+		class="ds-nav-item"
+		title={railNarrow ? backLabel : undefined}
+		onclick={() => (mobileNavOpen = false)}
+	>
+		<ArrowLeft class="size-4.5 flex-none" aria-hidden="true" />
+		<span class={railNarrow ? 'sr-only' : 'ds-nav-label'}>{backLabel}</span>
+	</a>
+{/snippet}
+
 {#snippet brandLockup(compact = false)}
 	<a
 		href={homeHref}
@@ -760,12 +787,15 @@
 				{/if}
 			</div>
 			<AppNav
-				{nav}
-				{currentPath}
+				nav={rail ? rail.sections : nav}
+				currentPath={rail ? rail.currentPath : currentPath}
+				selected={rail?.selected}
+				onSelect={rail?.onSelect}
 				collapsed={railCollapsed}
 				peek={peeking}
-				label={navLabel}
+				label={rail ? rail.label : navLabel}
 				onNavigate={() => (mobileNavOpen = false)}
+				lead={rail ? backRow : undefined}
 			/>
 
 			<!--

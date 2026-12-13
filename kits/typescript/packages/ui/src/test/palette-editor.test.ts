@@ -88,11 +88,18 @@ describe('PaletteEditor', () => {
 		expect(sheetRules()[1]).not.toContain('--gw-holiday-fill');
 
 		await fireEvent.click(
-			screen
-				.getAllByRole<HTMLButtonElement>('button', { name: 'Shipped' })
-				.find((b) => !b.classList.contains('invisible'))!
+			screen.getByRole('button', { name: 'Shipped' })
 		);
 		expect(sheetRules()[0]).not.toContain('--gw-holiday-fill');
+	});
+
+	it('draws each colour as a settings row of its group and the readability pairs apart', async () => {
+		serve();
+		render(PaletteEditor);
+		const hex = await screen.findByLabelText('Page background, hex');
+		const row = hex.closest('[data-slot="settings-row"]')!;
+		expect(row.parentElement).toHaveAttribute('data-slot', 'panel-body');
+		expect(screen.getByRole('heading', { name: 'Readability' })).toBeInTheDocument();
 	});
 
 	it('edits the mode on screen, and switching shows the other mode', async () => {

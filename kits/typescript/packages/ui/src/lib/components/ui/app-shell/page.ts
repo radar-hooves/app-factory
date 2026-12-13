@@ -5,9 +5,8 @@
  * - `reading` (the default): one centred column sized for prose, and the
  *   page's aside (`<PageAside>`) beside it, the pair centred; below 66rem of
  *   content region the aside follows the column. The page scrolls.
- * - `panel`: a second column (`<PagePane>`: settings' sections, a chat's past
- *   questions) flush against the rail, and the content beside it, left-aligned
- *   to the pane. Below 64rem of window the pane opens as a sheet from the bar.
+ * - `panel`: a second column (`<PagePane>`: a chat's past questions) flush
+ *   against the rail, and the content beside it, left-aligned to the pane. Below 64rem of window the pane opens as a sheet from the bar.
  * - `tool`: the whole frame, the content filling its height and scrolling
  *   inside itself; the page never scrolls. An aside stands at the frame's
  *   right edge, and below 80rem of window opens as a sheet from the bar.
@@ -22,7 +21,7 @@
  * retunes one in one declaration; it never writes a width of its own.
  */
 import { getContext, setContext, type Snippet } from 'svelte';
-import type { IconComponent } from './types.js';
+import type { IconComponent, NavSource } from './types.js';
 
 export type PageType = 'reading' | 'panel' | 'tool' | 'bare';
 
@@ -73,10 +72,28 @@ export interface PageAsideRegistration {
 	body: Snippet<[PageColumnState]>;
 }
 
-/** The shell's two page-owned columns, each registered by the route. */
+/**
+ * What the rail shows in place of the app's `nav` while it is set: a
+ * destination's own sections (settings), led by one row back to the app.
+ */
+export interface PageRailRegistration {
+	/** The destination's name: the bar's first crumb. */
+	title: string;
+	/** The section list's accessible name. */
+	label: string;
+	sections: NavSource;
+	/** ROUTED: the active path. */
+	currentPath?: string;
+	/** STATE-DRIVEN: the current key, and what a row chosen calls with its key. */
+	selected?: string;
+	onSelect?: (key: string) => void;
+}
+
+/** The shell's page-owned slots, each registered by the route. */
 export interface PageSlots {
 	pane: PagePaneRegistration | null;
 	aside: PageAsideRegistration | null;
+	rail: PageRailRegistration | null;
 }
 
 const KEY = Symbol('ds-page-slots');

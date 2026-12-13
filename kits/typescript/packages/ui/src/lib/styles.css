@@ -1418,6 +1418,20 @@
 			calc(var(--ds-page-tool-block) + env(safe-area-inset-bottom));
 	}
 
+	/* With too little to fill the width, the content keeps its measure and the
+	   pair centres, margin around it (layout rule §4). */
+	.ds-page[data-page='panel'][data-aside='column']:not([data-fill]) {
+		justify-content: center;
+	}
+
+	.ds-page[data-page='panel'][data-aside='column']:not([data-fill]) > .ds-page-main {
+		flex: 0 1 auto;
+		min-width: min(
+			calc(100% - var(--ds-page-aside-tool)),
+			calc(var(--ds-page-panel) + 2 * var(--ds-page-gutter))
+		);
+	}
+
 	/* The pane: flush against the rail, as wide as the rail and folded as
 	   narrow as it, its body scrolling above a pinned foot. The same body and
 	   foot fill the sheet below 64rem of window. */
@@ -1844,6 +1858,13 @@
 			animation: none !important;
 		}
 	}
+}
+
+/* A supporting pane's section heading sits one type step under the content's,
+   so the pane reads as secondary to the list it supports. Unlayered: Panel's
+   `text-heading` utility outranks anything in `@layer base`. */
+.ds-page-aside section > header h2 {
+	font-size: var(--text-body);
 }
 
 /* The palette editor reads the shipped colours with the operator's lifted and put back in one task; transitions off, so nothing is seen to move. */

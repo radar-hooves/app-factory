@@ -4,17 +4,21 @@
 	(`<link id="ds-palette">`, served by app-slices' palette routes), so the page
 	behind the editor repaints as a colour is picked, with no deploy and no
 	reload. Save stores it for the whole app; the same stylesheet is then what
-	every page loads first, so nothing flashes the shipped palette.
+	every page loads first, so nothing flashes the shipped palette. Each colour is
+	a settings row (the page flows them into columns on a wide screen); the live
+	contrast of the pairs stands beside the page, in its aside.
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { setMode } from 'mode-watcher';
 	import { toast } from 'svelte-sonner';
+	import { PageAside } from '../app-shell/index.js';
 	import { Button } from '../button/index.js';
 	import { LoadingState } from '../loading-state/index.js';
 	import { PageHeader } from '../page-header/index.js';
 	import { Panel } from '../panel/index.js';
 	import { Segmented } from '../segmented/index.js';
+	import { SettingsRow } from '../settings-row/index.js';
 	import {
 		applyPalette,
 		contrast,
@@ -201,19 +205,17 @@
 {:else if !ready}
 	<LoadingState message="Loading…" class="mt-16" />
 {:else}
-	<Panel title="Editing">
-		<div class="flex flex-wrap items-center justify-between gap-3">
+	<Panel>
+		<SettingsRow label="Mode" description="Which palette the colours below edit.">
 			<Segmented
 				label="Mode being edited"
 				options={MODES}
 				bind:value={() => mode, (m) => setMode(m)}
 			/>
-			<div class="flex flex-wrap gap-2">
-				<Button variant="outline" size="sm" onclick={resetAll}>Reset to shipped</Button>
-				<Button variant="outline" size="sm" onclick={discard} disabled={!dirty}>Discard changes</Button>
-				<Button size="sm" onclick={save} disabled={!dirty || saving || blocking.length > 0}>Save</Button>
-			</div>
-		</div>
+			<Button variant="outline" size="sm" onclick={resetAll}>Reset to shipped</Button>
+			<Button variant="outline" size="sm" onclick={discard} disabled={!dirty}>Discard changes</Button>
+			<Button size="sm" onclick={save} disabled={!dirty || saving || blocking.length > 0}>Save</Button>
+		</SettingsRow>
 		{#if blocking.length}
 			<ul class="text-destructive mt-3 text-sm" aria-label="Colours that cannot be saved">
 				{#each blocking as c (c.mode + c.label)}
@@ -226,53 +228,47 @@
 	</Panel>
 
 	{#each groups as group (group)}
-		<Panel title={group}>
-			<ul class="grid gap-2">
-				{#each spec.colours.filter((c) => c.group === group) as colour (colour.name)}
-					{@const value = valueOf(mode, colour.name) ?? '#000000'}
-					<li class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-						<span class="text-sm">{colour.label}</span>
-						<span class="flex items-center gap-2">
-							<input
-								type="color"
-								aria-label="{colour.label}, pick"
-								value={value.slice(0, 7)}
-								oninput={(e) => pick(colour.name, e.currentTarget.value)}
-								class="border-border h-8 w-10 cursor-pointer rounded-md border bg-transparent p-0.5"
-							/>
-							<input
-								type="text"
-								aria-label="{colour.label}, hex"
-								{value}
-								onchange={(e) => {
-									edit(colour.name, e.currentTarget.value.trim());
-									e.currentTarget.value = valueOf(mode, colour.name) ?? value;
-								}}
-								class="border-input bg-background h-8 w-24 rounded-lg border px-2 font-mono text-xs"
-							/>
-							<Button
-								variant="ghost"
-								size="sm"
-								onclick={() => restore(colour.name)}
-								class={colour.name in draft[mode] ? '' : 'invisible'}>Shipped</Button
-							>
+		<Panel title={group} pad={false}>
+			{#each spec.colours.filter((c) => c.group === group) as colour (colour.name)}
+				{@const value = valueOf(mode, colour.name) ?? '#000000'}
+				<SettingsRow label={colour.label}>
+					<input
+						type="color"
+						aria-label="{colour.label}, pick"
+						value={value.slice(0, 7)}
+						oninput={(e) => pick(colour.name, e.currentTarget.value)}
+						class="border-border h-8 w-10 cursor-pointer rounded-md border bg-transparent p-0.5"
+					/>
+					<input
+						type="text"
+						aria-label="{colour.label}, hex"
+						{value}
+						onchange={(e) => {
+							edit(colour.name, e.currentTarget.value.trim());
+							e.currentTarget.value = valueOf(mode, colour.name) ?? value;
+						}}
+						class="border-input bg-background h-8 w-24 rounded-lg border px-2 font-mono text-xs"
+					/>
+					{#if colour.name in draft[mode]}
+						<Button variant="ghost" size="sm" onclick={() => restore(colour.name)}>Shipped</Button>
+					{/if}
+				</SettingsRow>
+			{/each}
+		</Panel>
+	{/each}
+
+	<PageAside label="Readability">
+		<Panel title="Readability" subtitle="{mode === 'dark' ? 'Dark' : 'Light'} mode, live">
+			<ul class="grid gap-1 text-sm">
+				{#each checks.filter((c) => c.mode === mode) as c (c.label)}
+					<li class="flex justify-between gap-3" class:text-destructive={c.failing}>
+						<span>{c.label}</span>
+						<span class="font-mono">
+							{c.ratio.toFixed(1)}:1{c.failing ? `, needs ${c.min}:1` : ''}
 						</span>
 					</li>
 				{/each}
 			</ul>
 		</Panel>
-	{/each}
-
-	<Panel title="Readability" subtitle="{mode === 'dark' ? 'Dark' : 'Light'} mode, live">
-		<ul class="grid gap-1 text-sm">
-			{#each checks.filter((c) => c.mode === mode) as c (c.label)}
-				<li class="flex justify-between gap-3" class:text-destructive={c.failing}>
-					<span>{c.label}</span>
-					<span class="font-mono">
-						{c.ratio.toFixed(1)}:1{c.failing ? `, needs ${c.min}:1` : ''}
-					</span>
-				</li>
-			{/each}
-		</ul>
-	</Panel>
+	</PageAside>
 {/if}

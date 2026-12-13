@@ -61,8 +61,8 @@ describe('the chores page', () => {
 		listing([CHORE]);
 		render(Page);
 
-		expect(await screen.findByText('sweep-orphans')).toBeTruthy();
-		expect(screen.getByText('Remove files nothing refers to')).toBeTruthy();
+		expect(await screen.findByTestId('chore-select')).toHaveTextContent('sweep-orphans');
+		expect(screen.getAllByText('Remove files nothing refers to')).toHaveLength(2);
 		expect(screen.getByTestId('chore-period').textContent).toBe('Every hour');
 		expect(screen.getByTestId('chore-next-due').textContent).toMatch(/12 Dec 2026/);
 		const last = screen.getByTestId('chore-last-run').textContent ?? '';
@@ -71,14 +71,24 @@ describe('the chores page', () => {
 		expect(last).toContain('removed 3 files');
 	});
 
-	it('shows the recent runs when opened', async () => {
-		listing([CHORE]);
+	it('selects the first chore on load and shows its recent runs, and another on choosing it', async () => {
+		const OTHER = { ...CHORE, name: 'tidy-cache', last_run: null };
+		listing([CHORE, OTHER]);
 		render(Page);
-		await fireEvent.click(await screen.findByTestId('chore-runs-toggle'));
 
-		expect(await screen.findAllByTestId('chore-run-row')).toHaveLength(1);
+		const rows = await screen.findAllByTestId('chore-run-row');
+		expect(rows).toHaveLength(1);
 		expect(api.GET).toHaveBeenCalledWith('/api/chores/{name}/runs', {
 			params: { path: { name: 'sweep-orphans' }, query: { limit: 10 } }
+		});
+		const [first, second] = screen.getAllByTestId('chore-select');
+		expect(first!.getAttribute('aria-pressed')).toBe('true');
+
+		await fireEvent.click(second!);
+		await waitFor(() => expect(second!.getAttribute('aria-pressed')).toBe('true'));
+		expect(first!.getAttribute('aria-pressed')).toBe('false');
+		expect(api.GET).toHaveBeenCalledWith('/api/chores/{name}/runs', {
+			params: { path: { name: 'tidy-cache' }, query: { limit: 10 } }
 		});
 	});
 
@@ -91,7 +101,7 @@ describe('the chores page', () => {
 		expect(api.POST).toHaveBeenCalledWith('/api/chores/{name}/run', {
 			params: { path: { name: 'sweep-orphans' } }
 		});
-		await waitFor(() => expect(api.GET).toHaveBeenCalledTimes(2));
+		await waitFor(() => expect(api.GET).toHaveBeenCalledTimes(4));
 	});
 
 	it('hides Run now from a read-only admin', async () => {
@@ -99,8 +109,9 @@ describe('the chores page', () => {
 		listing([CHORE]);
 		render(Page);
 
-		await screen.findByText('sweep-orphans');
+		await screen.findByTestId('chore-select');
 		expect(screen.queryByTestId('chore-run')).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Run sweep-orphans now' })).toBeNull();
 	});
 
 	it('says so when no chore is declared', async () => {

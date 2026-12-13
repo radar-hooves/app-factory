@@ -1,9 +1,11 @@
 <!--
-	The chores the app declares (app_hooks.CHORES): when each is next due, how
-	its last run went, and a hand run for an admin who can write. A chore runs
-	once per period across every process, so this page reads and asks; it never
-	schedules (app-factory docs/design/chores.md). The backend gates every call
-	on the admin entitlement; the Run now button only hides what would be refused.
+	The chores the app declares (app_hooks.CHORES), as one table: when each is
+	next due, how its last run went, and a hand run for an admin who can write.
+	The selected chore's recent runs stand beside it, in the page's aside. A
+	chore runs once per period across every process, so this page reads and
+	asks; it never schedules (app-factory docs/design/chores.md). The backend
+	gates every call on the admin entitlement; the Run now button only hides
+	what would be refused.
 -->
 <script lang="ts">
 	import ArrowsClockwise from '@poodle64/ui/icons/arrows-clockwise';
@@ -15,6 +17,7 @@
 	import { EmptyState } from '@poodle64/ui/empty-state';
 	import { ErrorState } from '@poodle64/ui/error-state';
 	import { LoadingState } from '@poodle64/ui/loading-state';
+	import { PageAside } from '@poodle64/ui/app-shell';
 	import { Panel } from '@poodle64/ui/panel';
 	import { StatusBadge } from '@poodle64/ui/status-badge';
 	import * as Table from '@poodle64/ui/table';
@@ -32,7 +35,8 @@
 	let loading = $state(true);
 	let failure = $state<string | null>(null);
 	let running = $state<string | null>(null);
-	let open = $state<Record<string, Run[] | 'loading'>>({});
+	let selected = $state<string | null>(null);
+	let runs = $state<Run[] | 'loading'>('loading');
 
 	const canRun = $derived(auth.can('admin', true));
 
@@ -53,10 +57,10 @@
 		for (const [size, name] of units) {
 			if (seconds >= size && seconds % size === 0) {
 				const n = seconds / size;
-				return n === 1 ? `Every ${name}` : `Every ${n} ${name}s`;
+				return n === 1 ? `Every ${name}` : `Every ${n}\u00a0${name}s`;
 			}
 		}
-		return `Every ${Math.round(seconds)} seconds`;
+		return `Every ${Math.round(seconds)}\u00a0seconds`;
 	}
 
 	const who = (run: Run) =>
@@ -71,29 +75,28 @@
 		}
 		failure = null;
 		chores = data;
+		if (!data.some((c) => c.name === selected)) {
+			const first = data[0]?.name ?? null;
+			selected = first;
+			if (first) await loadRuns(first);
+		}
 	}
 
 	onMount(load);
 
 	async function loadRuns(name: string) {
+		selected = name;
+		runs = 'loading';
 		const { data, error } = await api.GET('/api/chores/{name}/runs', {
 			params: { path: { name }, query: { limit: RECENT_RUNS } }
 		});
+		if (selected !== name) return;
 		if (error || !data) {
 			toastApiError(error, 'Could not load the runs');
-			delete open[name];
+			runs = [];
 			return;
 		}
-		open[name] = data;
-	}
-
-	async function toggleRuns(name: string) {
-		if (open[name]) {
-			delete open[name];
-			return;
-		}
-		open[name] = 'loading';
-		await loadRuns(name);
+		runs = data;
 	}
 
 	async function runNow(chore: Chore) {
@@ -112,7 +115,7 @@
 			toast.success(`${chore.name} started`);
 		}
 		await load();
-		if (open[chore.name]) await loadRuns(chore.name);
+		if (selected) await loadRuns(selected);
 	}
 </script>
 
@@ -131,110 +134,170 @@
 		description="An app lists its recurring work in app_hooks.CHORES; each appears here."
 	/>
 {:else}
-	<div class="@container space-y-6" data-testid="chores">
-		{#each chores as chore (chore.name)}
-			{@const last = chore.last_run}
-			<Panel title={chore.name} subtitle={chore.purpose} icon={ClockClockwise} data-testid="chore">
-				{#snippet action()}
-					{#if canRun}
-						<Button
-							size="sm"
-							disabled={running === chore.name}
-							onclick={() => runNow(chore)}
-							aria-label="Run {chore.name} now"
-							data-testid="chore-run"
+	<div class="@container" data-testid="chores">
+		<Panel
+			title="Chores"
+			subtitle={`${chores.length}\u00a0declared`}
+			icon={ClockClockwise}
+			pad={false}
+			class="w-fit max-w-full"
+		>
+			<Table.Root class="w-auto" containerClass="hidden @2xl:block">
+				<Table.Header>
+					<Table.Row>
+						<Table.Head>Chore</Table.Head>
+						<Table.Head>Period</Table.Head>
+						<Table.Head>Next due</Table.Head>
+						<Table.Head>Last run</Table.Head>
+						<Table.Head><span class="sr-only">Actions</span></Table.Head>
+					</Table.Row>
+				</Table.Header>
+				<Table.Body>
+					{#each chores as chore (chore.name)}
+						{@const last = chore.last_run}
+						<Table.Row
+							data-state={selected === chore.name ? 'selected' : undefined}
+							data-testid="chore"
 						>
-							<Play />Run now
-						</Button>
-					{/if}
-				{/snippet}
-				<dl
-					class="grid grid-cols-1 gap-x-6 gap-y-3 text-sm @xl:grid-cols-[auto_auto_minmax(0,1fr)]"
-				>
-					<div>
-						<dt class="text-muted-foreground text-xs uppercase">Period</dt>
-						<dd data-testid="chore-period">{every(chore.period_seconds)}</dd>
-					</div>
-					<div>
-						<dt class="text-muted-foreground text-xs uppercase">Next due</dt>
-						<dd data-testid="chore-next-due">
-							{formatDateTime(chore.next_due, { fallback: 'Not yet' })}
-						</dd>
-					</div>
-					<div>
-						<dt class="text-muted-foreground text-xs uppercase">Last run</dt>
-						<dd class="max-w-prose space-y-1 text-pretty" data-testid="chore-last-run">
-							{#if last}
+							<Table.Cell class="whitespace-normal">
+								<Button
+									variant="link"
+									class="h-auto p-0 font-medium"
+									aria-pressed={selected === chore.name}
+									aria-current={selected === chore.name ? 'true' : undefined}
+									aria-label="Show recent runs of {chore.name}"
+									onclick={() => loadRuns(chore.name)}
+									data-testid="chore-select"
+								>
+									{chore.name}
+								</Button>
+								<div class="text-muted-foreground max-w-prose text-xs text-pretty">
+									{chore.purpose}
+								</div>
+							</Table.Cell>
+							<Table.Cell data-testid="chore-period">
+								{every(chore.period_seconds)}
+							</Table.Cell>
+							<Table.Cell data-testid="chore-next-due">
+								{formatDateTime(chore.next_due, { fallback: 'Not yet' })}
+							</Table.Cell>
+							<Table.Cell class="whitespace-normal" data-testid="chore-last-run">
+								{#if last}
+									<StatusBadge
+										status={OUTCOMES[last.outcome].status}
+										label={OUTCOMES[last.outcome].label}
+										pulse={last.outcome === 'running'}
+									/>
+									<div class="text-xs">{formatDateTime(last.started_at)}, {who(last)}</div>
+									{#if last.note}
+										<div class="text-muted-foreground max-w-prose text-xs text-pretty">
+											{last.note}
+										</div>
+									{/if}
+								{:else}
+									<span class="text-muted-foreground">Never run</span>
+								{/if}
+							</Table.Cell>
+							<Table.Cell class="text-right">
+								{#if canRun}
+									<Button
+										size="sm"
+										disabled={running === chore.name}
+										onclick={() => runNow(chore)}
+										aria-label="Run {chore.name} now"
+										data-testid="chore-run"
+									>
+										<Play />Run now
+									</Button>
+								{/if}
+							</Table.Cell>
+						</Table.Row>
+					{/each}
+				</Table.Body>
+			</Table.Root>
+			<ul class="divide-border divide-y @2xl:hidden" data-testid="chore-list">
+				{#each chores as chore (chore.name)}
+					{@const last = chore.last_run}
+					<li
+						class="space-y-1 py-3 text-sm"
+						data-state={selected === chore.name ? 'selected' : undefined}
+						data-testid="chore-item"
+					>
+						<div class="flex items-center justify-between gap-2">
+							<Button
+								variant="link"
+								class="h-auto p-0 font-medium"
+								aria-pressed={selected === chore.name}
+								aria-current={selected === chore.name ? 'true' : undefined}
+								aria-label="Show recent runs of {chore.name}"
+								onclick={() => loadRuns(chore.name)}
+							>
+								{chore.name}
+							</Button>
+							{#if canRun}
+								<Button
+									size="sm"
+									disabled={running === chore.name}
+									onclick={() => runNow(chore)}
+									aria-label="Run {chore.name} now"
+								>
+									<Play />Run now
+								</Button>
+							{/if}
+						</div>
+						<div class="text-muted-foreground text-xs text-pretty">{chore.purpose}</div>
+						<div class="text-xs">
+							{every(chore.period_seconds)} · Next due {formatDateTime(chore.next_due, {
+								fallback: 'Not yet'
+							})}
+						</div>
+						{#if last}
+							<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
 								<StatusBadge
 									status={OUTCOMES[last.outcome].status}
 									label={OUTCOMES[last.outcome].label}
 									pulse={last.outcome === 'running'}
 								/>
-								<div>{formatDateTime(last.started_at)}, {who(last)}</div>
-								{#if last.note}
-									<div class="text-muted-foreground">{last.note}</div>
-								{/if}
-							{:else}
-								<span class="text-muted-foreground">Never run</span>
+								<span class="text-xs">{formatDateTime(last.started_at)}, {who(last)}</span>
+							</div>
+							{#if last.note}
+								<div class="text-muted-foreground text-xs text-pretty">{last.note}</div>
 							{/if}
-						</dd>
-					</div>
-				</dl>
-				<div class="mt-4">
-					<Button
-						variant="ghost"
-						size="sm"
-						onclick={() => toggleRuns(chore.name)}
-						aria-expanded={!!open[chore.name]}
-						data-testid="chore-runs-toggle"
-					>
-						<ArrowsClockwise />{open[chore.name] ? 'Hide recent runs' : 'Recent runs'}
-					</Button>
-					{#if open[chore.name] === 'loading'}
-						<LoadingState message="Loading runs…" />
-					{:else if open[chore.name]}
-						{@const runs = open[chore.name] as Run[]}
-						{#if runs.length === 0}
-							<p class="text-muted-foreground mt-2 text-sm">No runs recorded.</p>
 						{:else}
-							<Table.Root class="mt-2">
-								<Table.Header>
-									<Table.Row>
-										<Table.Head>Started</Table.Head>
-										<Table.Head>Outcome</Table.Head>
-										<Table.Head class="hidden @xl:table-cell">Note</Table.Head>
-									</Table.Row>
-								</Table.Header>
-								<Table.Body>
-									{#each runs as run (run.id)}
-										<Table.Row data-testid="chore-run-row">
-											<Table.Cell>
-												<div>{formatDateTime(run.started_at)}</div>
-												<div class="text-muted-foreground text-xs">{who(run)}</div>
-												{#if run.note}
-													<div class="text-muted-foreground text-xs whitespace-normal @xl:hidden">
-														{run.note}
-													</div>
-												{/if}
-											</Table.Cell>
-											<Table.Cell>
-												<StatusBadge
-													status={OUTCOMES[run.outcome].status}
-													label={OUTCOMES[run.outcome].label}
-													pulse={run.outcome === 'running'}
-												/>
-											</Table.Cell>
-											<Table.Cell class="text-muted-foreground hidden @xl:table-cell">
-												{run.note ?? ''}
-											</Table.Cell>
-										</Table.Row>
-									{/each}
-								</Table.Body>
-							</Table.Root>
+							<div class="text-muted-foreground text-xs">Never run</div>
 						{/if}
-					{/if}
-				</div>
-			</Panel>
-		{/each}
+					</li>
+				{/each}
+			</ul>
+		</Panel>
 	</div>
+
+	<PageAside label="Recent runs" icon={ArrowsClockwise}>
+		<Panel title={selected ?? ''} subtitle="Recent runs" icon={ArrowsClockwise}>
+			{#if runs === 'loading'}
+				<LoadingState message="Loading runs…" />
+			{:else if runs.length === 0}
+				<p class="text-muted-foreground text-sm">No runs recorded.</p>
+			{:else}
+				<ul class="divide-border divide-y">
+					{#each runs as run (run.id)}
+						<li class="space-y-1 py-2 text-sm first:pt-0" data-testid="chore-run-row">
+							<div class="flex items-center justify-between gap-2">
+								<span>{formatDateTime(run.started_at)}</span>
+								<StatusBadge
+									status={OUTCOMES[run.outcome].status}
+									label={OUTCOMES[run.outcome].label}
+									pulse={run.outcome === 'running'}
+								/>
+							</div>
+							<div class="text-muted-foreground text-xs">{who(run)}</div>
+							{#if run.note}
+								<div class="text-muted-foreground text-xs">{run.note}</div>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			{/if}
+		</Panel>
+	</PageAside>
 {/if}

@@ -6,6 +6,15 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: the factory's settings pages are judged ship at every width the gate renders, with no per-app change (radar-hooves/app-factory#231; consumers: every stamped app, radar-hooves/master-project#533). Ruling, the operator, 13/12/2026: an app page with too little content to fill the ultrawide with panes keeps its readable width with margin, as a document does; a page with enough content still fills the width with panes.
+
+- The layout rule §4 says so, once: `frontend/tests/layout/layout-rule.txt`, byte for byte design-core's `references/layout.md` (master-project f9623062). Every app's judge reads it, so every verdict under it is first-time.
+- `@poodle64/ui` 2026.12.11: inside an AppShell, `SettingsShell` puts its sections in the app rail under one row back to the app, not in a second column; a settings page is the rail, its content and one supporting pane (`PageAside`). A panel page whose content and column aside cannot fill the width keeps the content at its measure and centres the pair; an aside's Panel titles sit one type step under the content's. `PaletteEditor` rows are `SettingsRow`s, the live Readability is its aside, and no "Editing" heading competes with the colour groups.
+- Chores: one table of the chores beside the selected chore's recent runs; on a phone it folds into a list. Members: the list beside the workspace pane (rename, an inline add-member form, invitations waiting on you); the add-member dialog is gone.
+- Judged on a fresh stamp at 2550, 1728 and 411 px (gpt/sol): `/settings` ship 3 of 3, `/settings/chores` ship 3 of 3, `/settings/colours` ship 3 of 3, `/settings/members` ship on the one sample the judge answered (it draws the same page as `/settings`).
+
+Consumer must change: `copier update`, take `@poodle64/ui ^2026.12.11`, regenerate `.template-parity.json`, then re-judge your settings routes on update (`pnpm layout-gate /settings /settings/members /settings/chores /settings/colours` and any settings page of your own) and commit `.layout-gate-record.json`. The frame moved under every settings route, so re-judge those recorded ship before it too: caspo `/settings` and `/settings/account`, eight `/settings/colours`, godswood `/settings` and `/settings/integrations`, wordhoard `/settings`, library `/settings/apps`. An app spec that opened the add-member dialog fills the inline form instead.
+
 Need: the files slice's `Storage` exposes the Nextcloud client's CalDAV handle (consumer: godswood, radar-hooves/app-factory#232, radar-hooves/master-project#533).
 
 - `files/storage.py`: `Storage.dav` is the bound client's CalDAV handle, beside `webdav`, under the same vended identity. `tests/test_storage.py` covers it.
@@ -23,9 +32,7 @@ Need: the stamped chores and colours pages pass an app's UI-drift gate, and lose
 
 - `settings/chores/+page.svelte`: no viewport variant (the fresh render banks 5, all in `workspaces/`, and the page adds none). Its columns and the note column gate on the page's own width (`@container`, `@xl:`); the last-run note keeps a reading measure and no longer strands "seconds."; "Run now" keeps its label on a phone.
 - `@poodle64/ui` 2026.12.10 (Colours page): no repeated heading, a 46ch byline, "Shipped" hidden rather than disabled, rows that wrap under the label on a phone.
-- Not fixed, and it is not the pages' to fix: at 2550 and 1728 px the judge still faults both pages "major, width" for the empty band beside the 52rem panel measure, and asking for a supporting pane. Measured on the factory's scratch render (mock API, `portcullis exec` with the caspo-dev identity, gpt/sol, three samples): with a `PageAside` the same judge instead faults four panes (app rail, settings pane, content, aside); with the rows as `SettingsRow`s or the chores as a table it faults the width as "stretched". The shell's two rails are what the judge counts, so this is the shell's page frame against the layout rule, for the operator.
-
-Consumer must change: `copier update`, take `@poodle64/ui ^2026.12.10`, regenerate `.template-parity.json`. Re-judge `/settings/chores` and `/settings/colours` by name and commit `.layout-gate-record.json`: `/settings/colours` is drawn by the kit, so its route key does not move on an update. The record keeps `fix` for both until the band above is settled. An app that passes `title` to `PaletteEditor` drops it.
+Consumer must change: `copier update`, take `@poodle64/ui ^2026.12.10`, regenerate `.template-parity.json`. Re-judge `/settings/chores` and `/settings/colours` by name and commit `.layout-gate-record.json`: `/settings/colours` is drawn by the kit, so its route key does not move on an update. An app that passes `title` to `PaletteEditor` drops it.
 
 Need: an app that omits users, or whose MCP tool count is at its cap, takes the chores feature as a carbon copy (consumer: portcullis, radar-hooves/master-project#533). Its router imports the users slice's entitlements, the tool was its 21st, and `mcp/dispatchers/chores.py` collided with its own `dispatchers` module; it carried two `parity:` exceptions.
 

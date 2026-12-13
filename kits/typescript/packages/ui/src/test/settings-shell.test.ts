@@ -4,12 +4,11 @@
  *
  * The claims here are about what is in the accessibility tree and which row is
  * marked as the page, because that is what a reader and a screen reader
- * actually get. The pane's GEOMETRY (its width, its own scroller, flush against
- * the rail) belongs to the page type and is measured with a real layout in
- * `harness/drive.mjs`; jsdom has no layout and would pass on a collapsed column.
+ * actually get. The rail's GEOMETRY and the page's free columns are measured
+ * with a real layout in `harness/drive.mjs`; jsdom has no layout.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
+import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
 import Harness from './settings-shell.svelte';
 import SettingsShell from '#lib/components/ui/settings-shell/settings-shell.svelte';
@@ -95,25 +94,30 @@ describe('SettingsShell — the section list', () => {
 
 });
 
-describe('SettingsShell — the panel page', () => {
-	it('puts the sections in the pane, before the content', () => {
+describe('SettingsShell — in the rail', () => {
+	it('puts the sections in the rail in place of the app nav, under one row back to the app', () => {
 		render(Harness, { props: { currentPath: '/settings/users' } });
-		const pane = document.querySelector('.ds-page-pane');
-		expect(pane).toBeInTheDocument();
-		expect(pane).toContainElement(list());
-		expect(list()).toHaveAccessibleName('Settings sections');
-		expect(pane?.nextElementSibling).toHaveAttribute('data-slot', 'page-main');
+		const rail = document.querySelector('.ds-shell-rail')!;
+		expect(rail).toContainElement(list());
+		expect(screen.queryByRole('navigation', { name: 'Primary' })).toBeNull();
+
+		const back = within(list()).getByRole('link', { name: 'Back to Harness' });
+		expect(back).toHaveAttribute('href', '/');
+		expect(list().querySelector('a')).toBe(back);
+		expect(within(list()).queryAllByRole('link', { name: /^Back/ })).toHaveLength(1);
 	});
 
-	it('writes no root element, width or scroller of its own', () => {
+	it('registers no pane and draws no panel frame, so the page keeps its own columns', () => {
 		render(Harness, { props: { currentPath: '/settings/users' } });
-		expect(document.querySelector('[class*="ds-settings"]')).toBeNull();
+		expect(document.querySelector('.ds-page-pane')).toBeNull();
+		expect(document.querySelector('.ds-page[data-page="panel"]')).toBeNull();
+		expect(screen.queryByTestId('ds-page-pane-open')).toBeNull();
 		const main = document.querySelector('[data-slot="page-main"]')!;
 		expect(main.textContent).toContain('Who can sign in');
 		expect(main.querySelector('nav')).toBeNull();
 	});
 
-	it('names where the reader is in the bar, the rail having no row for Settings', () => {
+	it('names where the reader is in the bar', () => {
 		render(Harness, { props: { currentPath: '/settings/users' } });
 		expect(screen.getByTestId('ds-shell-location')).toHaveTextContent('Settings Users');
 	});
@@ -122,26 +126,36 @@ describe('SettingsShell — the panel page', () => {
 		render(Harness, { props: { currentPath: '/settings/users-archive' } });
 		expect(screen.getByTestId('ds-shell-location')).toHaveTextContent(/^\s*Settings\s*$/);
 	});
-});
 
-describe('SettingsShell — below 64rem', () => {
-	it('moves the sections to a sheet opened from the bar, headed and closable', async () => {
-		windowWidth(50);
-		render(Harness, { props: { currentPath: '/settings/users' } });
-		expect(document.querySelector('.ds-page-pane')).toBeNull();
-
-		await fireEvent.click(screen.getByTestId('ds-page-pane-open'));
-
-		const sheet = await screen.findByRole('dialog');
-		expect(within(sheet).getByRole('heading', { name: 'Settings' })).toBeInTheDocument();
-		expect(within(sheet).getByRole('navigation', { name: 'Settings sections' })).toBeInTheDocument();
-		await fireEvent.click(within(sheet).getByRole('button', { name: 'Close Settings' }));
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+	it('gives the rail back to the app nav when it unmounts', async () => {
+		const { rerender } = render(Harness, { props: { currentPath: '/overview', open: true } });
+		expect(screen.queryByRole('navigation', { name: 'Primary' })).toBeNull();
+		await rerender({ currentPath: '/overview', open: false });
+		expect(screen.getByRole('navigation', { name: 'Primary' })).toBeInTheDocument();
+		expect(screen.queryByRole('navigation', { name: 'Settings sections' })).toBeNull();
 	});
 
-	it('carries no sheet head in the column', () => {
+	it('keeps the sections in the rail below 64rem, with no sheet and no bar action', () => {
+		windowWidth(50);
 		render(Harness, { props: { currentPath: '/settings/users' } });
-		expect(screen.queryByRole('button', { name: 'Close Settings' })).toBeNull();
+		expect(list()).toBeInTheDocument();
+		expect(screen.queryByTestId('ds-page-pane-open')).toBeNull();
+		expect(screen.queryByRole('dialog')).toBeNull();
+	});
+
+	it('drives the same rail by state: buttons for sections, the back row still a link', async () => {
+		render(Harness, { props: { stateful: true } });
+		const nav = list();
+		expect(within(nav).getByRole('link', { name: 'Back to Harness' })).toHaveAttribute('href', '/');
+		expect(within(nav).getByRole('button', { name: 'Users' })).toHaveAttribute('aria-current', 'true');
+		expect(screen.getByTestId('ds-shell-location')).toHaveTextContent('Settings Users');
+
+		await fireEvent.click(within(nav).getByRole('button', { name: 'Delegation limits' }));
+		expect(within(nav).getByRole('button', { name: 'Delegation limits' })).toHaveAttribute(
+			'aria-current',
+			'true'
+		);
+		expect(screen.getByTestId('ds-shell-location')).toHaveTextContent('Settings Delegation limits');
 	});
 });
 
