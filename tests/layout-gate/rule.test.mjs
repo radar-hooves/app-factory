@@ -19,3 +19,35 @@ test('the layout gate reads the shipped rule', () => {
 	assert.match(spec, /resolve\('tests\/layout\/layout-rule\.txt'\)/);
 	assert.ok(existsSync(COPY));
 });
+
+// The spec is Playwright's, so its pure `deterministic` is lifted out of the source and run.
+async function deterministic() {
+	const { stripTypeScriptTypes } = await import('node:module');
+	const spec = readFileSync(path.join(ROOT, 'template/frontend/tests/layout/layout-gate.spec.ts'), 'utf8');
+	const body = spec.slice(spec.indexOf('function deterministic('));
+	const fn = body.slice(0, body.indexOf('\n}\n') + 3);
+	return new Function(`${stripTypeScriptTypes(fn)}; return deterministic;`)();
+}
+
+const redirects = (out) => out.filter((m) => m.includes('redirected to'));
+
+const shot = (landedPath) => ({
+	width: 411,
+	landedOrigin: 'http://app',
+	landedPath,
+	shell: true,
+	status: 200
+});
+
+test('a route naming a fragment is judged against its pathname', async () => {
+	const d = await deterministic();
+	assert.deepEqual(redirects(d('/projects/1/budgets/1#hours', 'http://app', [shot('/projects/1/budgets/1')])), []);
+	assert.deepEqual(redirects(d('/library#top', 'http://app', [shot('/library/x')])), []);
+});
+
+test('a route with no fragment is judged as before', async () => {
+	const d = await deterministic();
+	assert.deepEqual(redirects(d('/library', 'http://app', [shot('/library')])), []);
+	assert.match(redirects(d('/library', 'http://app', [shot('/login')]))[0], /redirected to \/login/);
+	assert.match(redirects(d('/library#top', 'http://app', [shot('/login')]))[0], /redirected to \/login/);
+});

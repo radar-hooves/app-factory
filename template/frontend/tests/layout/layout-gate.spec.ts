@@ -431,10 +431,12 @@ async function measure(page: Page, status: number): Promise<Metrics> {
 
 function deterministic(path: string, origin: string, shots: Shot[]): string[] {
 	const out: string[] = [];
+	// A route may name a fragment (`/budgets/1#hours`); the landed pathname never carries one.
+	const route = path.split('#')[0];
 	for (const x of shots) {
 		const at = `${x.width} px: `;
 		if (x.landedOrigin !== origin) out.push(`${at}left the app for ${x.landedOrigin}`);
-		else if (path !== '/' && x.landedPath !== path && !x.landedPath.startsWith(`${path}/`))
+		else if (route !== '/' && x.landedPath !== route && !x.landedPath.startsWith(`${route}/`))
 			out.push(`${at}redirected to ${x.landedPath}`);
 		// Home may stand outside the shell (a landing); every other route is a signed-in page.
 		else if (!x.shell && path !== '/')
