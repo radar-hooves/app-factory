@@ -45,6 +45,7 @@ from {{ package_name }}.api.chores.models import (
     ChoreRun,
     ChoreState,
 )
+from {{ package_name }}.config import get_settings
 from {{ package_name }}.db.session import get_engine, get_session_factory
 from {{ package_name }}.exceptions import ConflictError, NotFoundError
 
@@ -341,9 +342,16 @@ async def supervise(stopping: asyncio.Event) -> None:
     per period across all of them. Returns at once when none is declared. A tick
     that fails (the database is down) is logged and retried at the next. Stopped
     by the event rather than cancelled, so a run in flight is waited for.
+
+    A process running from a source checkout (`settings.debug`) schedules
+    nothing: a dev backend is pointed at the app's real database, and production's
+    own process is its one scheduler. A hand run is unaffected.
     """
     chores = declared()
     if not chores:
+        return
+    if get_settings().debug:
+        logger.info("Running from a source checkout: the scheduled chores are left to production's process")
         return
     tick = min(MAX_TICK_SECONDS, min(chore.period.total_seconds() for chore in chores))
     set_stopping(stopping)
