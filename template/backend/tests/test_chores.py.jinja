@@ -12,6 +12,7 @@ import json
 {%- endif %}
 import threading
 from collections.abc import Callable, Generator
+from types import SimpleNamespace
 from typing import Any
 
 {% if 'chores' not in omitted_slices %}import httpx
@@ -347,10 +348,30 @@ async def test_a_stopping_supervisor_claims_nothing_more(declare: Declare, monke
 
     monkeypatch.setattr(runner, "_consider", _consider)
     monkeypatch.setattr(runner, "_FACTORY_CHORES", ())
+    monkeypatch.setattr(runner, "get_settings", lambda: SimpleNamespace(debug=False))
 
     await asyncio.wait_for(runner.supervise(stopping), timeout=5)
 
     assert considered == ["first"]
+
+
+async def test_a_dev_backend_schedules_nothing_and_still_runs_by_hand(
+    declare: Declare, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    declare(_chore())
+    considered: list[str] = []
+
+    async def _consider(chore: Chore) -> None:
+        considered.append(chore.name)
+
+    monkeypatch.setattr(runner, "_consider", _consider)
+    monkeypatch.setattr(runner, "get_settings", lambda: SimpleNamespace(debug=True))
+
+    await asyncio.wait_for(runner.supervise(asyncio.Event()), timeout=5)
+
+    assert considered == []
+    await runner.run_by_hand("probe", "someone")
+    assert [run.outcome for run in await _settled()] == [SUCCEEDED]
 
 
 async def test_shutdown_interrupts_a_run_cancelled_while_it_records_before_its_cleanup_frees_the_lock(
