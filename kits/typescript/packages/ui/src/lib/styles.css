@@ -1865,7 +1865,6 @@
    `text-heading` utility outranks anything in `@layer base`. */
 .ds-page-aside section > header h2 {
 	font-size: var(--text-body);
-	line-height: var(--text-body--line-height, 1.375rem);
 }
 
 /* The palette editor reads the shipped colours with the operator's lifted and put back in one task; transitions off, so nothing is seen to move. */
