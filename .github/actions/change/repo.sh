@@ -15,6 +15,10 @@ for want in "${@:2}"; do
       owner=$(jq -r '.members[] | select(.path == "") | "\(.toolchain) \(.name)"' <<<"$known")
       [[ $owner != "uv "* ]] || { note "the repo root is the uv member ${owner#uv }: its own leg runs the tests outside the others"; continue; }
       repo_tests "$top" "${members[@]}"
+      # A suite under the root's [tool.change] skip is gated elsewhere, with its own toolchain.
+      mapfile -t skipped < <(python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import plan; [print(t) for t in sys.argv[3:] if plan.glob(t + "/x", plan.dig(plan.parse(open(sys.argv[2], "rb").read()), "tool", "change").get("skip", []))]' "$here" "$top/pyproject.toml" "${found[@]}")
+      for t in "${skipped[@]}"; do note "$t is under [tool.change] skip: not run"; done
+      mapfile -t found < <(comm -23 <(printf '%s\n' "${found[@]}" | sort) <(printf '%s\n' "${skipped[@]}" | sort) | grep . || true)
       [ "${#found[@]}" -gt 0 ] || { note "no repo-level suites"; continue; }
       if [ ! -f "$top/uv.lock" ]; then
         [ -n "$owner" ] || die "repo suites ${found[*]} need a uv workspace at the repo root"
