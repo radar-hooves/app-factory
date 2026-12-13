@@ -69,6 +69,16 @@ repos:
         files: '^\.claude/rules/.*\.md$'
         always_run: true
 
+      # The constitutional leg reads the commit message, so it has no `files`
+      # filter: one would strip the message file's name and leave the fence
+      # nothing to read. It acts only on a file strategy-constitution.md lists.
+      - id: rules-fence-msg
+        name: 'governance - A constitutional file lands only on his ratification or the independent read'
+        entry: |-
+          bash -c 'command -v "$0" >/dev/null || { echo "$0 is not on this machine, so this gate did not run"; exit 0; }; exec "$0" "$@"' household-precommit-rules-fence
+        language: system
+        stages: [commit-msg]
+
       - id: check-handoff-tracks-work
         name: 'governance - Handoff open items are tracked'
         entry: |-
