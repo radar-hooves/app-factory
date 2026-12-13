@@ -830,7 +830,10 @@ def discover(
     pin = change.get("pin", [])
     if not isinstance(pin, list) or set(pin) - {m.name for m in members if m.deploy == "wheel"}:
         raise SystemExit(f'plan: [tool.change] pin must name wheel members (publish = "wheels"): {pin}')
-    return members, change
+    skip = change.get("skip", [])
+    if not isinstance(skip, list) or not all(isinstance(g, str) for g in skip):
+        raise SystemExit(f"plan: [tool.change] skip must be a list of path globs: {skip}")
+    return [m for m in members if not glob(m.path, skip)], change
 
 
 def plan(
@@ -968,7 +971,13 @@ def plan(
         consumed = (
             n in PINS or n in TYPECHECK or (n in PROJECT and dir_of(p) in lock_dirs)
         ) or any(build_wide(p, m) for m in members)
-        return not (IGNORED.fullmatch(p) or owner(p) or consumed or p == "Dockerfile")
+        return not (
+            IGNORED.fullmatch(p)
+            or glob(p, change.get("skip", []))
+            or owner(p)
+            or consumed
+            or p == "Dockerfile"
+        )
 
     def lock_touched(m: Member, paths: tuple[str, ...]) -> bool:
         if m.toolchain != "uv" or m.lock is None:

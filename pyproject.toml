@@ -47,3 +47,8 @@ agent-common = { workspace = true }
 library = { index = "godswood" }
 api-common = { index = "godswood" }
 redactyl-core = { index = "godswood" }
+
+# The kits are gated by their own workflows (factory-selftest, kit-typescript, kit-rust), each
+# with the toolchain they need; the change pipeline's bare runner cannot build them.
+[tool.change]
+skip = ["kits/**"]

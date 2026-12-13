@@ -254,6 +254,17 @@ def _workers(app, table: str):
     return head
 
 
+def test_skip_drops_members_and_their_files_from_the_plan(mono):
+    repo, head = mono
+    root = (repo / "pyproject.toml").read_text()
+    head = change(repo, {"pyproject.toml": root + '\n[tool.change]\nskip = ["packages/**"]\n'})
+    base = head
+    head = change(repo, {"packages/lib/lib.py": "x = 2\n"})
+    p = plan(repo, head, base)
+    assert p["members"] == []
+    assert not p["repo_suites"]
+
+
 def test_a_member_runs_two_test_workers_unless_it_declares_more(app):
     repo, head = app
     assert member(plan(repo, head, head), "sample-app")["workers"] == 2
