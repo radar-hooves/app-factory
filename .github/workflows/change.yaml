@@ -34,6 +34,12 @@ on:
         description: "'all', or a comma list of members to test and deploy as if changed"
         type: string
         default: ''
+  # The factory has no caller of its own: foreman's landing gate and a hand run dispatch this file.
+  workflow_dispatch:
+    inputs:
+      roll:
+        description: "'all', or a comma list of members to test and deploy as if changed"
+        default: ''
 
 permissions:
   contents: read
