@@ -9,6 +9,7 @@ Need: an app's own settings page, judged ship on v2026.12.24, does not regress u
 ### Changed
 
 - **A `panel` page's block holds the panel measure whatever the app sets on it.** The cap is `!important` and `--ds-page-panel` is declared on the frame, not `:root`, so an app block's `max-w-none` or a `:root` retune (`200rem`) no longer stretches a short record across an ultrawide. A table's block is still the frame's width.
+- **A Panel's description wraps `text-pretty`**, so a two-line intro no longer leaves a one-word tail.
 - **Settings rows flow into columns only from six rows.** A section of fewer (a profile's two fields) keeps the panel measure, centred, as the layout rule §4 says; the 86rem two-column flow is for a section long enough to fill it.
 
 ### Consumer must change
