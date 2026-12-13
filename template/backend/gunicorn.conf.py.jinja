@@ -15,6 +15,7 @@ from collections.abc import Callable
 
 PORT = {{ backend_port }}
 TRUSTED_PROXIES = "{{ project_name | upper | replace('-', '_') }}_TRUSTED_PROXY_NETWORKS"
+LISTEN_NETWORKS = "{{ project_name | upper | replace('-', '_') }}_LISTEN_NETWORKS"
 
 
 def _ipv4_interfaces() -> list[ipaddress.IPv4Interface]:
@@ -64,6 +65,12 @@ def listen_addresses(
          to (default `nginx`, the service name in every host's front-door stack).
          Docker answers a name only from a network the two share.
 
+    `<APP>_LISTEN_NETWORKS` (comma-separated CIDRs, default none) adds every
+    interface whose address lies in one of them: the networks the app's machine
+    consumers (a sidecar, a peer container) reach it on. It binds only, and
+    trusts no forwarded header from them; trust stays what the trusted-proxy
+    networks declare.
+
     `FRONT_DOOR_HOST=` (empty) listens on 0.0.0.0: development, the local image
     smoke test, a bare host. Nothing else ever does. A name that does not
     resolve within `wait` seconds, or resolves off every network the app holds,
@@ -102,6 +109,12 @@ def listen_addresses(
                 f"front door {host!r} ({', '.join(map(str, front_doors))}) is on none of the app's networks; "
                 "refusing to listen on every network. Name its address in the trusted-proxy networks."
             )
+    machine = [
+        ipaddress.ip_network(entry.strip(), strict=False)
+        for entry in environ.get(LISTEN_NETWORKS, "").split(",")
+        if entry.strip()
+    ]
+    kept += [i for i in local if i not in kept and any(i.ip in n for n in machine if n.version == 4)]
     addresses = [f"127.0.0.1:{PORT}", *(f"{i.ip}:{PORT}" for i in kept)]
     print(f"listening on {', '.join(addresses)} (front door from {source})", file=sys.stderr, flush=True)
     return addresses

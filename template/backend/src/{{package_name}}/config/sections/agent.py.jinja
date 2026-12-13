@@ -109,9 +109,8 @@ class AgentSettings(BaseSettings):
     chat_file: Path = Field(default_factory=lambda: config_dir() / "chat.yaml")
 
     # Questions one person may ask a day across every persona, admins exempt;
-    # 0 turns the allowance off. The day is local to `quota_timezone`.
+    # 0 turns the allowance off. The day is local to the app's `display_timezone`.
     daily_questions: int = 40
-    quota_timezone: str = "Australia/Brisbane"
     # A flood guard on the host, not a quota: each turn is a Claude Code process
     # of a few hundred MB, so this many chat turns may be in flight across every
     # worker and every person, and the next ask is refused 503 until one settles;

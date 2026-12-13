@@ -303,20 +303,25 @@ def _attest_bearer() -> str:
     return str(_BEARER_CACHE["key"])
 
 
-def _get_credential(credential: str) -> httpx.Response:
-    """``GET /v1/credentials/{credential}``, attesting afresh once when the broker disowns the cached bearer.
+def _as_consumer(method: str, path: str, **kwargs: Any) -> httpx.Response:
+    """One broker request under this app's bearer, attesting afresh once when the broker disowns the cached one.
 
     A broker restart forgets every bearer it minted, so the cached one is
     refused (401) until it would have expired; dropping it and attesting again
     recovers at once (mcp-servers' ``portcullis_attest.py`` does the same). One
     re-attest only: a second 401 is returned for the caller to raise, never looped.
     """
-    url = f"{BROKER_URL.rstrip('/')}/v1/credentials/{credential}"
-    response = _send("GET", url, headers={"Authorization": f"Bearer {_attest_bearer()}"})
+    url = f"{BROKER_URL.rstrip('/')}{path}"
+    response = _send(method, url, headers={"Authorization": f"Bearer {_attest_bearer()}"}, **kwargs)
     if response.status_code == HTTPStatus.UNAUTHORIZED:
         _BEARER_CACHE.clear()
-        response = _send("GET", url, headers={"Authorization": f"Bearer {_attest_bearer()}"})
+        response = _send(method, url, headers={"Authorization": f"Bearer {_attest_bearer()}"}, **kwargs)
     return response
+
+
+def _get_credential(credential: str) -> httpx.Response:
+    """``GET /v1/credentials/{credential}`` as this app."""
+    return _as_consumer("GET", f"/v1/credentials/{credential}")
 
 
 def vend(credential: str, field: str) -> str:
@@ -442,4 +447,27 @@ def vend_envelope(credential: str) -> dict[str, Any]:
     response = _get_credential(credential)
     if response.status_code != HTTPStatus.OK:
         raise VendError(f"broker refused '{credential}': HTTP {response.status_code} ({_error_reason(response)})")
+    return dict(response.json())
+
+
+def relay_fetch(credential: str, request: dict[str, Any]) -> dict[str, Any]:
+    """Have the broker make one HTTP call from inside ``credential``'s live vendor page; return its ``FetchResult``.
+
+    A browser-bound credential (a vendor whose edge refuses a replayed jar) is
+    never vended: ``POST /v1/credentials/{name}/fetch`` is its only door. The
+    broker adds the vendor's token and signature to ``request`` (``method``,
+    ``url``, ``headers``, ``body``, optional ``max_body_bytes``) and returns the
+    vendor's answer as ``status``, ``body`` (text, or base64 per
+    ``body_encoding``), ``truncated`` and ``redirected``. A returned result
+    means the broker ran the call; the vendor's own status is the caller's to
+    read. A broker refusal raises VendError with its status and error token
+    (``session_heating`` while the broker signs in).
+
+    The result CARRIES THE VENDOR'S DATA: never log it or put it in a message.
+    """
+    response = _as_consumer("POST", f"/v1/credentials/{credential}/fetch", json=request)
+    if response.status_code != HTTPStatus.OK:
+        raise VendError(
+            f"broker refused a fetch through '{credential}': HTTP {response.status_code} ({_error_reason(response)})"
+        )
     return dict(response.json())

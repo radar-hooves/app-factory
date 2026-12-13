@@ -328,7 +328,7 @@ async def _answer(
                     if not accepted and isinstance(event.get("session_id"), str):
                         accepted = True
                         session = str(event["session_id"])
-                        replaced = await _in_db(db_session_factory, functools.partial(_accept, settings, turn, session))
+                        replaced = await _in_db(db_session_factory, functools.partial(_accept, turn, session))
                         place.position = turn.position if turn.edit is None else turn.edit
                         if replaced and replaced != session:
                             await turn.agent.forget(replaced)
@@ -524,7 +524,7 @@ def _made(turn: _Turn, position: int, artefact: dict[str, Any], db: Session) -> 
     conversations.made(db, turn.conversation_id, position, artefact)
 
 
-def _accept(settings: AgentSettings, turn: _Turn, session_id: str, db: Session) -> str | None:
+def _accept(turn: _Turn, session_id: str, db: Session) -> str | None:
     """The agent took the question: the conversation is its session's now, and the question is charged.
 
     An edited question takes its place, and a session it left behind is returned to be forgotten.
@@ -537,7 +537,7 @@ def _accept(settings: AgentSettings, turn: _Turn, session_id: str, db: Session) 
             db, turn.conversation_id, turn.position, turn.edit, None if turn.keep else session_id
         )
     if turn.charged:
-        quota.charge(db, settings, turn.user_id)
+        quota.charge(db, turn.user_id)
     return replaced
 
 

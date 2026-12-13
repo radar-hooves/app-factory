@@ -17,6 +17,7 @@ from sqlalchemy import Date, ForeignKey, Integer, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
+from {{ package_name }}.config import get_settings
 from {{ package_name }}.config.sections.agent import AgentSettings
 from {{ package_name }}.db.base import Base
 
@@ -40,15 +41,15 @@ class Allowance:
     resets_at: datetime.datetime
 
 
-def _today(settings: AgentSettings) -> tuple[datetime.date, datetime.datetime]:
+def _today() -> tuple[datetime.date, datetime.datetime]:
     """Today's local date, and the moment it ends."""
-    zone = ZoneInfo(settings.quota_timezone)
+    zone = ZoneInfo(get_settings().display_timezone)
     today = datetime.datetime.now(zone).date()
     return today, datetime.datetime.combine(today + datetime.timedelta(days=1), datetime.time(), zone)
 
 
 def allowance(db: Session, settings: AgentSettings, user_id: uuid.UUID, *, exempt: bool) -> Allowance:
-    today, resets_at = _today(settings)
+    today, resets_at = _today()
     limit = settings.daily_questions
     if exempt or limit <= 0:
         return Allowance(limit=max(limit, 0), remaining=0, exempt=exempt, reached=False, resets_at=resets_at)
@@ -59,9 +60,9 @@ def allowance(db: Session, settings: AgentSettings, user_id: uuid.UUID, *, exemp
     return Allowance(limit=limit, remaining=remaining, exempt=False, reached=remaining == 0, resets_at=resets_at)
 
 
-def charge(db: Session, settings: AgentSettings, user_id: uuid.UUID) -> None:
+def charge(db: Session, user_id: uuid.UUID) -> None:
     """Count one question against `user_id`'s day."""
-    today, _ = _today(settings)
+    today, _ = _today()
     statement = insert(AgentQuestionCount).values(user_id=user_id, day=today, count=1)
     db.execute(
         statement.on_conflict_do_update(

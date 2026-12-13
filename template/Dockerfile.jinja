@@ -2,7 +2,7 @@
 
 {% if not headless -%}
 # Stage 1: Frontend build (pnpm, SvelteKit static adapter)
-FROM node:26-slim AS frontend
+FROM node:26-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS frontend
 WORKDIR /frontend
 
 # Copy lockfile + manifest before source for cache efficiency.
@@ -41,7 +41,7 @@ RUN NODE_OPTIONS=--max-old-space-size=4096 pnpm build
 
 {% endif -%}
 # Stage 2: Backend dependency build (uv-native)
-FROM ghcr.io/astral-sh/uv:python3.15-trixie-slim AS builder
+FROM ghcr.io/astral-sh/uv:python3.15-trixie-slim@sha256:13f26d88c3acd9b155db42e52d4d6e5620d94f5f6617dee5461dfdf550fb4df6 AS builder
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
     UV_PYTHON_DOWNLOADS=0
@@ -93,7 +93,7 @@ ADD https://deb.debian.org/debian/dists/trixie-updates/InRelease deb.debian.org_
 ADD https://deb.debian.org/debian-security/dists/trixie-security/InRelease deb.debian.org_debian-security_dists_trixie-security_InRelease
 
 # Stage 5: Runtime. Named so an app's own stages, below the marker, can build on it.
-FROM python:3.15-slim-trixie AS runtime
+FROM python:3.15-slim-trixie@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d AS runtime
 
 WORKDIR /app
 
