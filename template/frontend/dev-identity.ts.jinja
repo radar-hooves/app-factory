@@ -14,7 +14,7 @@
  *                      proxy's static `headers` object LAST and would overwrite
  *                      the operator's own identity on every request.
  *   nothing in front   there is no identity to read, so an explicit one must be
- *                      supplied. That is the E2E case.
+ *                      supplied. That is the E2E and headless case.
  *   neither            refuse to start. There is no development database: the dev
  *                      server points at the app's REAL one and the backend upserts
  *                      a user by this key on every request, so a defaulted uid

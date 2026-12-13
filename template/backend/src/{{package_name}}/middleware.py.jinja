@@ -107,7 +107,8 @@ def content_security_policy(
 
     Default-deny, same-origin. `script-src` also names the sha256 of each inline
     script in the built shell (SvelteKit's bootstrap, whose body changes every
-    build), so there is no `'unsafe-inline'` for scripts and no build-time step.
+    build), so there is no `'unsafe-inline'` for scripts and no build-time step;
+    a headless app has no shell and passes None.
     Each origin in ELEMENT_ORIGINS is admitted for its `/elements.js` (a module
     import, then its own chunks) and for the API reads its elements make as the
     viewer; nothing declared adds nothing. `style-src` allows inline style, and
