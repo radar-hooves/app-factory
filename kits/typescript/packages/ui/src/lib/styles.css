@@ -1419,7 +1419,12 @@
 	}
 
 	/* With too little to fill the width, the content keeps its measure and the
-	   pair centres, margin around it (layout rule §4). */
+	   pair centres, margin around it (layout rule §4); a page with no aside
+	   and no pane centres its blocks alone. */
+	.ds-page[data-page='panel']:not([data-fill], [data-aside='column']):not(:has(> .ds-page-pane)) > .ds-page-main > * {
+		margin-inline: auto;
+	}
+
 	.ds-page[data-page='panel'][data-aside='column']:not([data-fill]) {
 		justify-content: center;
 	}

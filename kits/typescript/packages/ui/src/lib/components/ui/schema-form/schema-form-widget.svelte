@@ -92,6 +92,7 @@
 		{name}
 		{disabled}
 		type="number"
+		class="max-w-xs"
 		min={bounds.minimum}
 		max={bounds.maximum}
 		step={bounds.multipleOf ?? (type === 'integer' ? 1 : undefined)}

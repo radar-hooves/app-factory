@@ -26,13 +26,13 @@
 	import { LoadingState } from '../ui/loading-state/index.js';
 	import { PageHeader } from '../ui/page-header/index.js';
 	import { Panel } from '../ui/panel/index.js';
+	import SlidersHorizontal from '#lib/icons/sliders-horizontal.svelte';
 	import { SchemaForm, type SchemaFormChange } from '../ui/schema-form/index.js';
 	import { nestSchema, nestValues, settingsLayout } from './nest.js';
 
 	let {
 		/** The app's settings routes, defaulting to where the factory mounts them. */
 		endpoint = '/api/settings',
-		title = 'Application',
 		subtitle = "Runtime settings this deployment's operator can change without a code change or a deploy.",
 		/** What a 401 does: the app's own re-authentication (its API client's redirect), since only the app knows its sign-in. */
 		onunauthorized,
@@ -41,7 +41,6 @@
 	}: {
 		fetch?: typeof fetch;
 		endpoint?: string;
-		title?: string;
 		subtitle?: string;
 		onunauthorized?: () => void;
 	} = $props();
@@ -57,6 +56,13 @@
 	/** Keys whose effective value differs from its default — derived, never a second copy to disagree with the API. */
 	let overridden = $derived(
 		doc ? Object.keys(doc.value).filter((key) => doc!.value[key] !== doc!.defaults[key]) : []
+	);
+
+	let declared = $derived(
+		doc
+			? `${Object.keys((doc.schema as { properties?: object }).properties ?? {}).length}\u00a0declared` +
+					(overridden.length ? ` · ${overridden.length}\u00a0changed` : '')
+			: ''
 	);
 
 	/** The body on success, or the household error body's `message` (`{"error", "message"}`). */
@@ -131,14 +137,14 @@
 	}
 </script>
 
-<PageHeader {title} byline={subtitle} />
+<PageHeader byline={subtitle} />
 
 {#if loadError}
 	<Panel title="Could not load settings" tone="destructive">{loadError}</Panel>
 {:else if !doc}
 	<LoadingState message="Loading…" class="mt-16" />
 {:else}
-	<Panel title="Settings">
+	<Panel title="Settings" icon={SlidersHorizontal} subtitle={declared}>
 		<!-- Not validated in the browser (SchemaForm's default): the server validates each PATCH and its refusal is the toast. -->
 		<SchemaForm schema={formSchema!} uischema={formLayout} value={formValue} onChange={handleChange} />
 	</Panel>

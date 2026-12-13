@@ -68,7 +68,8 @@ describe('the chores page', () => {
 		const last = screen.getByTestId('chore-last-run').textContent ?? '';
 		expect(last).toContain('Succeeded');
 		expect(last).toContain('by hand, paul');
-		expect(last).toContain('removed 3 files');
+		expect(last).not.toContain('removed 3 files');
+		expect(screen.getByTestId('chore-item')).toHaveTextContent('removed 3 files');
 	});
 
 	it('selects the first chore on load and shows its recent runs, and another on choosing it', async () => {
@@ -78,6 +79,9 @@ describe('the chores page', () => {
 
 		const rows = await screen.findAllByTestId('chore-run-row');
 		expect(rows).toHaveLength(1);
+		expect(rows[0]).toHaveTextContent('Succeeded');
+		expect(rows[0]).toHaveTextContent('by hand, paul');
+		expect(rows[0]).toHaveTextContent('removed 3 files');
 		expect(api.GET).toHaveBeenCalledWith('/api/chores/{name}/runs', {
 			params: { path: { name: 'sweep-orphans' }, query: { limit: 10 } }
 		});

@@ -171,7 +171,7 @@
 								>
 									{chore.name}
 								</Button>
-								<div class="text-muted-foreground max-w-prose text-xs text-pretty">
+								<div class="text-muted-foreground max-w-prose min-w-xs text-xs text-pretty">
 									{chore.purpose}
 								</div>
 							</Table.Cell>
@@ -189,11 +189,6 @@
 										pulse={last.outcome === 'running'}
 									/>
 									<div class="text-xs">{formatDateTime(last.started_at)}, {who(last)}</div>
-									{#if last.note}
-										<div class="text-muted-foreground max-w-prose text-xs text-pretty">
-											{last.note}
-										</div>
-									{/if}
 								{:else}
 									<span class="text-muted-foreground">Never run</span>
 								{/if}
@@ -283,16 +278,17 @@
 					{#each runs as run (run.id)}
 						<li class="space-y-1 py-2 text-sm first:pt-0" data-testid="chore-run-row">
 							<div class="flex items-center justify-between gap-2">
-								<span>{formatDateTime(run.started_at)}</span>
 								<StatusBadge
 									status={OUTCOMES[run.outcome].status}
 									label={OUTCOMES[run.outcome].label}
 									pulse={run.outcome === 'running'}
 								/>
+								<span class="text-muted-foreground text-xs tabular-nums">
+									{formatDateTime(run.started_at)} · {who(run)}
+								</span>
 							</div>
-							<div class="text-muted-foreground text-xs">{who(run)}</div>
 							{#if run.note}
-								<div class="text-muted-foreground text-xs">{run.note}</div>
+								<div>{run.note}</div>
 							{/if}
 						</li>
 					{/each}

@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { isVisible, type ControlElement, type UISchemaElement } from '@jsonforms/core';
-	import Panel from '../panel/panel.svelte';
 	import * as Tabs from '../tabs/index.js';
 	import SchemaFormControl from './schema-form-control.svelte';
 	import UnknownField from './widgets/unknown-field.svelte';
@@ -49,13 +48,14 @@
 			{/each}
 		</div>
 	{:else if element.type === 'Group'}
-		<Panel title={label} data-schema-form-layout="group">
+		<section class="grid gap-3" data-schema-form-layout="group">
+			{#if label}<h3 class="text-body font-semibold">{label}</h3>{/if}
 			<div class="grid gap-4">
 				{#each children as child, index (index)}
 					<Self element={child} />
 				{/each}
 			</div>
-		</Panel>
+		</section>
 	{:else if element.type === 'Categorization'}
 		{@const categories = children.filter((child) => isVisible(child, form.data, '', form.ajv, undefined))}
 		{#if categories.length}

@@ -17,6 +17,9 @@
 	import { LoadingState } from '../loading-state/index.js';
 	import { PageHeader } from '../page-header/index.js';
 	import { Panel } from '../panel/index.js';
+	import CheckCircle from '#lib/icons/check-circle.svelte';
+	import Eye from '#lib/icons/eye.svelte';
+	import WarningCircle from '#lib/icons/warning-circle.svelte';
 	import { Segmented } from '../segmented/index.js';
 	import { SettingsRow } from '../settings-row/index.js';
 	import {
@@ -258,11 +261,20 @@
 	{/each}
 
 	<PageAside label="Readability">
-		<Panel title="Readability" subtitle="{mode === 'dark' ? 'Dark' : 'Light'} mode, live">
+		<Panel title="Readability" icon={Eye} subtitle="{mode === 'dark' ? 'Dark' : 'Light'} mode, live">
 			<ul class="grid gap-1 text-sm">
 				{#each checks.filter((c) => c.mode === mode) as c (c.label)}
 					<li class="flex justify-between gap-3" class:text-destructive={c.failing}>
-						<span>{c.label}</span>
+						<span class="flex items-center gap-1.5">
+							{#if c.failing}
+								<WarningCircle class="size-4 shrink-0" aria-hidden="true" />
+								<span class="sr-only">fails:</span>
+							{:else}
+								<CheckCircle class="ds-ink-success size-4 shrink-0" aria-hidden="true" />
+								<span class="sr-only">passes:</span>
+							{/if}
+							{c.label}
+						</span>
 						<span class="font-mono">
 							{c.ratio.toFixed(1)}:1{c.failing ? `, needs ${c.min}:1` : ''}
 						</span>

@@ -5,9 +5,18 @@ import base from './playwright.config';
 // The layout gate reuses the app's own E2E config, so it is signed in the way
 // the E2E suite is: the same webServer boots `vite dev` with the dev identity.
 // The E2E database guard (globalSetup) is not run: the gate writes nothing.
+// What the gate sees is the app as its owner does: the E2E identity plus the
+// admin entitlement, so an admin-gated page renders rather than its refusal.
 // LAYOUT_GATE_BASE_URL gates a server already running instead of booting one.
 const external = process.env.LAYOUT_GATE_BASE_URL;
 const baseURL = external ?? base.use?.baseURL;
+
+const ENTITLEMENTS = '{{ project_name | upper | replace('-', '_') }}_DEV_ENTITLEMENTS';
+const servers = [base.webServer ?? []].flat().map((server, index) => {
+	const held = server.env?.[ENTITLEMENTS] ?? '';
+	if (index > 0 || held.includes('admin')) return server;
+	return { ...server, env: { ...server.env, [ENTITLEMENTS]: `${held}|admin:write` } };
+});
 
 export default defineConfig({
 	...base,
@@ -21,5 +30,5 @@ export default defineConfig({
 	timeout: 4 * 60 * 60_000,
 	reporter: [['list']],
 	use: { ...base.use, baseURL },
-	webServer: external ? undefined : base.webServer
+	webServer: external ? undefined : servers
 });

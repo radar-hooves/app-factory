@@ -6,7 +6,7 @@
  *   page's aside (`<PageAside>`) beside it, the pair centred; below 66rem of
  *   content region the aside follows the column. The page scrolls.
  * - `panel`: a second column (`<PagePane>`: a chat's past questions) flush
- *   against the rail, and the content beside it, left-aligned to the pane. Below 64rem of window the pane opens as a sheet from the bar.
+ *   against the rail, and the content beside it, left-aligned to the pane; a panel page with no pane and no aside centres its content. Below 64rem of window the pane opens as a sheet from the bar.
  * - `tool`: the whole frame, the content filling its height and scrolling
  *   inside itself; the page never scrolls. An aside stands at the frame's
  *   right edge, and below 80rem of window opens as a sheet from the bar.

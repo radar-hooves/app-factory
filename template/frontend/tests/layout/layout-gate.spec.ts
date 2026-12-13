@@ -846,6 +846,14 @@ function report(results: RouteResult[], judging: boolean): string {
 			`${r.verdict === 'pass' ? 'PASS' : 'BROKEN'}  ${r.path}  ${r.pageType ?? 'no page type'}${tally}`
 		);
 		for (const f of r.failures) lines.push(`- ${f}`);
+		if (r.verdict === 'broken' && r.review && !r.samples.length && !r.failures.length) {
+			lines.push('- same pictures as the recorded fix; its findings stand:');
+			for (const f of [...r.review].sort((a, b) => rank(a) - rank(b))) {
+				lines.push(
+					`  - ${f.severity}, ${f.criterion}, ${f.width} px, ${f.where}: ${f.what} Fix: ${f.fix}`
+				);
+			}
+		}
 		r.samples.forEach((s, i) => {
 			lines.push(
 				`  sample ${i + 1}: ${s.verdict}${s.call ? ` (call ${s.call})` : ''}. ${s.summary}`

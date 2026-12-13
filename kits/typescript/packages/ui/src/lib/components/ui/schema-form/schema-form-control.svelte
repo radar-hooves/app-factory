@@ -137,7 +137,7 @@
 		{/if}
 
 		{#if description}
-			<p id="{id}-description" class="text-muted-foreground text-xs">{description}</p>
+			<p id="{id}-description" class="text-muted-foreground max-w-prose text-xs">{description}</p>
 		{/if}
 		{#if errors.length}
 			<p id="{id}-error" class="text-status-error text-xs">{errors.join('. ')}</p>
