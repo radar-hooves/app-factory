@@ -2,6 +2,20 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.14] - 2026-12-14
+
+Need: an app's own settings page, judged ship on v2026.12.24, does not regress under the frame (consumers: godswood and caspo, via master-project; radar-hooves/master-project#533). The judge faulted godswood's `/settings`, `/settings/profile` ("two short fields stretch across the whole pane") and `/settings/integrations`, and caspo's `/settings/account` (two panes spanning about 2,400 px for one short record).
+
+### Changed
+
+- **A `panel` page's block holds the panel measure whatever the app sets on it.** The cap is `!important` and `--ds-page-panel` is declared on the frame, not `:root`, so an app block's `max-w-none` or a `:root` retune (caspo's `200rem`) no longer stretches a short record across an ultrawide. A table's block is still the frame's width.
+- **A Panel's description wraps `text-pretty`**, so a two-line intro no longer leaves a one-word tail.
+- **Settings rows flow into columns only from six rows.** A section of fewer (a profile's two fields) keeps the panel measure, centred, as the layout rule §4 says; the 86rem two-column flow is for a section long enough to fill it.
+
+### Consumer must change
+
+Nothing; take `^2026.12.14`. An app's `max-w-none` on a panel-page block and a `--ds-page-panel` override are now inert, so delete them when next in the file; re-judge the routes they widened.
+
 ## [2026.12.13] - 2026-12-13
 
 Need: a stamped app compares two versions of a screen side by side for weeks and keeps the winner, with no per-app copy of the switch (consumer: godswood, on the operator's word 13/12/2026).
