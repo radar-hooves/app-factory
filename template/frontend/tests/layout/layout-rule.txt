@@ -20,7 +20,7 @@ The classes and the compact-to-expanded pane rules are Android's "Use window siz
 
 The table gives a ceiling, never a target. Every pane needs a job of its own (§2). A pane added only to fill the count is an empty band.
 
-His widths (`layout_gate_viewports` in the operator's household values) are a phone (compact, one pane), a laptop and an ultrawide window (both extra-large: up to three panes, or four on a dashboard).
+His widths (`VIEWPORTS` in `tests/layout/viewports.ts`) are a phone (compact, one pane), a laptop and an ultrawide window (both extra-large: up to three panes, or four on a dashboard).
 
 Let content decide where a pane appears. A pane shows when the width holds every pane's minimum, for prose 45 characters (§4). A navigation or list pane is fixed at the width its content needs, and the main pane takes the rest (Refactoring UI, p. 86; Every Layout, "The Sidebar", §The solution). Size a part by a `max-width` and let it shrink only below that (Refactoring UI, p. 89, "Grids are overrated"). A 12- or 16-column grid aligns things inside a pane. It does not set the pane count (Practical UI, p. 204; Carbon, "2x Grid", §Breakpoints; Atlassian, "Grid", §Grid breakpoints).
 
@@ -60,7 +60,7 @@ A dashboard is "the most important information needed to achieve one or more obj
 
 ## 6. Check it
 
-- **Capture at each of his widths, plus 360 px:** `design-frontend`'s `scripts/capture.mjs --widths <layout_gate_viewports>,360` (add `--full-page` for a long page). It tiles every capture to at most 1072 px a side, never downscaled, and read every tile. A tiled first screen also writes `-screen.png`, the whole first screen, which goes to another lab's judge for composition.
+- **Capture at each of his widths, plus 360 px:** `design-frontend`'s `scripts/capture.mjs --widths <VIEWPORTS>,360` (add `--full-page` for a long page). It tiles every capture to at most 1072 px a side, never downscaled, and read every tile. A tiled first screen also writes `-screen.png`, the whole first screen, which goes to another lab's judge for composition.
 - **Measure what a machine can:**
   - the pane count at each width, from `getComputedStyle(container).gridTemplateColumns`;
   - no sideways scroll of the page at 360 px, from `scrollWidth` against `clientWidth` on the document and on the content region;

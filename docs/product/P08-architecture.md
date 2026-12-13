@@ -27,7 +27,7 @@ flowchart TD
 ## How a fix reaches an app
 
 1. **Edit** `template/` (or a kit) here, with `CHANGELOG.md` in the same change.
-2. **Tag.** Whoever merges cuts `vYYYY.M.x`. Copier resolves the latest tag, never `main`; an untagged change reaches nothing and nothing errors.
+2. **Tag.** `release.yaml` cuts `vYYYY.M.x` once a day at most, when main changed and its self-test is green; nobody tags by hand. Copier resolves the latest tag, never `main`; an untagged change reaches nothing and nothing errors.
 3. **Take.** The app takes the files (mostly directly, sometimes `copier update`) and regenerates its parity manifest in the same commit.
 4. **Gate.** The app's parity check compares each factory-owned file with its manifest.
 
@@ -58,6 +58,18 @@ flowchart TD
 
 - **Does**: one source for Thoth and Bragi, chosen by the `skeleton` answer in the same `copier.yaml`; shares files with `template/` by symlink. CI is the change pipeline's caller, `change.yaml`.
 - **Does NOT**: own `lib.rs`, `Cargo.toml` or `tauri.conf.json`; those are the app's after first stamp (`docs/design/desktop-skeleton.md`).
+
+### Android skeleton (`skeletons/android/`)
+
+- **Does**: stamps a Rootstock suite app into its module directory, which keeps its own answers file (`docs/design/android-skeleton.md`).
+
+### Change pipeline (`change.yaml`, `change-pipeline.yaml`)
+
+- **Does**: the one CI every household repo calls, not only stamped apps; the caller is carried byte for byte.
+
+### Layout gate (`template/frontend/tests/layout/`)
+
+- **Does**: renders every page of a web app at the household's widths, measures it and has a judge read it; a regression fails the change.
 
 ### CI (`.github/workflows/`)
 

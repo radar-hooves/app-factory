@@ -15,13 +15,16 @@ One copier source for every household full-stack app: FastAPI backend, SvelteKit
 ## Who consumes it
 
 - **Stamped apps.** Each app is a `copier copy` of a tagged release, then converges on later ones.
-- **Desktop apps** (Thoth, Bragi) stamp the desktop skeleton and take shared code as kits.
+- **Desktop apps** (Thoth, Bragi) stamp the desktop skeleton (`skeletons/desktop/`) and take shared code as kits.
+- **Android suite apps** (rootstock) stamp the android skeleton (`skeletons/android/`) into their own module.
+- **The estate's change pipeline** (`change.yaml`, `change-pipeline.yaml`) is the one CI every repo calls, stamped apps and the rest alike.
+- **The layout gate** (`template/frontend/tests/layout/`) renders every page of a web app and judges it; it is part of the stamp.
 - **Master-project's tools** (parity gate, converge) read this repo's `template/`, `slices.yaml` and `variants.yaml`.
 
 ## Core Principles
 
 1. **Law, executed.** `rules-library/platform/canonical-app-shape.md` states the shape; this repo is its executable form, and the two move together.
-2. **A difference that is right is right for every app.** It becomes a copier answer or a slice here, never a per-app file.
+2. **The app falls in line.** A difference earns a copier answer or a slice only when a second app needs it, or the operator rules it; otherwise the app takes the shape as it is, or raises it with the factory. Never a per-app file.
 3. **A fix lands once.** An app that cannot take it records the exception, dated, with a reason.
 4. **Shared code is a kit, not a copy.** Versioned, pinned, consumed through its own API.
 
@@ -30,4 +33,4 @@ One copier source for every household full-stack app: FastAPI backend, SvelteKit
 - **Per-app variants.** The operator ruled 06/11/2026 for no template variants (P09).
 - **Domain code.** An app owns its models, routes and views; the factory owns the shape under them.
 - **Onboarding documentation.** Docs are written for the next agent here; the file tree, copier questions and dependency list are not transcribed.
-- **Releasing from a branch.** A tag is cut by whoever merges.
+- **A hand-cut tag.** `release.yaml` is the one publisher: at most once a day, when main's shipped paths changed and the self-test is green. A branch never tags.

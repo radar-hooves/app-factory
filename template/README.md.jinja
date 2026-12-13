@@ -12,7 +12,7 @@ _{{ description }}_
 
 ## Installation
 
-**Prerequisites:** Python 3.15+, PostgreSQL (the app's own database — there is no development instance to start), direnv{% if not headless %}, Node.js 22+, pnpm{% endif %}
+**Prerequisites:** Python 3.15+, PostgreSQL (the app's own database — there is no development instance to start), direnv, Node.js 22+, pnpm
 
 ```bash
 git clone git@github.com:{{ github_repo }}.git
@@ -23,16 +23,16 @@ uv run --project backend alembic upgrade heads
 
 ```bash
 uv run --project backend uvicorn {{ package_name }}.server:app --reload --port {{ backend_port }}   # backend
-{% if not headless %}pnpm -C frontend dev   # frontend, http://localhost:{{ frontend_port }}
-{% endif %}```
+pnpm -C frontend dev   # frontend, http://localhost:{{ frontend_port }}
+```
 
 ## Tech Stack
 
 | Layer | Choice |
 | --- | --- |
 | Backend | FastAPI, SQLAlchemy + Alembic, PostgreSQL |
-{% if not headless %}| Frontend | SvelteKit (Svelte 5), TypeScript, Tailwind CSS v4, `@poodle64/ui` |
-{% endif %}| Shape | household canonical full-stack template — see `rules-library/platform/canonical-app-shape.md` |
+| Frontend | SvelteKit (Svelte 5), TypeScript, Tailwind CSS v4, `@poodle64/ui` |
+| Shape | household canonical full-stack template — see `rules-library/platform/canonical-app-shape.md` |
 
 <div align="center">
 <sub>

@@ -5,7 +5,7 @@
 # exception and no variant. agent, feedback, alerts and files, which nothing kept
 # composes on, also leave the render: copier.yaml's `_exclude` drops their own
 # files and the composition files render without them, so most of their paths
-# are simply not owed. users, workspaces, admin, settings and system stay in the
+# are simply not owed. users, workspaces, admin, settings, elements and system stay in the
 # render, since the rest composes on them. Keys are slice names (the choices of
 # `omitted_slices`); patterns are fnmatch globs where `*` crosses `/`, with
 # `{package}` the app's package, and a `deps:<name>` entry names a dependency
@@ -91,17 +91,11 @@ mcp_auth:
   - backend/tests/test_mcp_auth.py
   - backend/tests/support/machine_token.py
   - config/actors.yaml
-elements:
-  - backend/src/{package}/elements.py
-  - backend/tests/test_elements.py
 settings:
   - backend/tests/test_settings_api.py
   - frontend/src/lib/settings/sections.ts
   - frontend/src/lib/settings/sections.test.ts
   - frontend/src/routes/(protected)/settings/*
-system:
-  - backend/src/{package}/api/system/*
-  - backend/tests/test_system_health.py
 files:
   - backend/src/{package}/files/*
   - backend/src/{package}/config/sections/files.py

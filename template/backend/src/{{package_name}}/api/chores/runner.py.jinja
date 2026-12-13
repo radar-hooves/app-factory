@@ -206,9 +206,7 @@ def _settle(session: Session, chore: Chore, run_id: uuid.UUID, outcome: str, not
                 key=key,
                 title=f"{chore.name} failed",
                 body=f"{_clip(note)}\n\n{chore.purpose}",
-{%- if not headless %}
                 link="/settings/chores",
-{%- endif %}
             ),
         )
 {%- endif %}

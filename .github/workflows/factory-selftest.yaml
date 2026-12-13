@@ -157,10 +157,10 @@ jobs:
       - name: Desktop signing runner — full contract suite
         run: nix shell nixpkgs#jq --command uv run --frozen pytest -q tests/desktop
 
-      - name: Retirement migration — holds copier.yaml's list to its `_exclude`
+      - name: Migration branch, carried revisions, parity derivation
         run: uv run --frozen pytest -q tests/migrations
 
-      - name: Copier answers — headless, omitted slices, run mode
+      - name: Copier answers — omitted slices, run mode
         run: uv run --frozen pytest -q tests/template
 
       - name: Android skeleton — a Rootstock app renders into its module
@@ -221,7 +221,6 @@ jobs:
             --data portcullis_url=http://127.0.0.1:1 \
             --data private_index_name=godswood --data private_index_url=http://172.21.0.2:3141/poodle64/prod/+simple/ \
             --data registry_host=registry.invalid --data registry_credential_file=/dev/null \
-            --data layout_gate_viewports=1920x1080,390x844 \
             . "$SCRATCH"
         # private_index_url is the one household devpi every real app resolves
         # from, by the LAN address the root pyproject.toml gives, read
@@ -322,12 +321,12 @@ jobs:
         # host's own, NixOS running no downloaded browser: host-browser.ts).
         run: tests/elements/proof.sh "$SCRATCH"
 
-      - name: Render the other shapes — headless, slices omitted, and both
+      - name: Render the other shapes — slices omitted
         # The default render above carries every slice and a front end. These are
-        # the shapes an app's answers can ask for instead: `headless`, and the
-        # slices that leave the render when omitted (agent, feedback, alerts,
-        # files, which go together here). Both extremes of each, so every branch
-        # in a template file renders and is run at least once.
+        # the shape an app's answers can ask for instead: slices that leave the
+        # render when omitted (agent, feedback, alerts, files, which go together
+        # here). Both extremes, so every branch in a template file renders and is
+        # run at least once.
         run: |
           set -euo pipefail
           render() {
@@ -341,12 +340,9 @@ jobs:
               --data portcullis_url=http://127.0.0.1:1 \
               --data private_index_name=godswood --data private_index_url=http://172.21.0.2:3141/poodle64/prod/+simple/ \
               --data registry_host=registry.invalid --data registry_credential_file=/dev/null \
-              --data layout_gate_viewports=1920x1080,390x844 \
               "$@" . "$dest"
           }
           lean='omitted_slices=[agent, alerts, feedback, files]'
-          render "$SCRATCH-headless" --data headless=true
-          render "$SCRATCH-headless-lean" --data headless=true --data "$lean"
           render "$SCRATCH-lean" --data "$lean"
           # An app with no users slice (no entitlements to gate chores on) and a full MCP tool
           # budget omits the chores surface: the runner stays, the routes and the tool leave.
@@ -359,9 +355,8 @@ jobs:
           if grep -rq "settings/chores" "$SCRATCH-nousers/frontend/src" "$SCRATCH-nousers/frontend/tests"; then echo "chores page still listed without the slice" >&2; exit 1; fi
           if grep -rq "chores.router\|dispatchers.chores" "$SCRATCH-nousers/backend/src"; then echo "chores surface imported without the slice" >&2; exit 1; fi
           (cd "$SCRATCH-nousers/backend" && uv run --no-project --python '>=3.15' python -m compileall -q src tests)
-          test ! -e "$SCRATCH-headless/frontend"
-          test ! -e "$SCRATCH-headless-lean/backend/src/factory_selftest/api/agent"
-          if grep -q claude "$SCRATCH-headless-lean/Dockerfile"; then echo "Claude Code installed without the agent slice" >&2; exit 1; fi
+          test ! -e "$SCRATCH-lean/backend/src/factory_selftest/api/agent"
+          if grep -q claude "$SCRATCH-lean/Dockerfile"; then echo "Claude Code installed without the agent slice" >&2; exit 1; fi
 
       - name: Frontend — the shell test as the lean render stamps it
         # An app with no chat client (the library) runs the shell.test.ts its
@@ -382,7 +377,7 @@ jobs:
         # declares no agent must not get agent-common back from this loop.
         run: |
           set -euo pipefail
-          for app in "$SCRATCH-headless" "$SCRATCH-headless-lean" "$SCRATCH-lean"; do
+          for app in "$SCRATCH-lean"; do
             (
               cd "$app/backend"
               for kit in "${GITHUB_WORKSPACE}"/kits/python/*/; do
@@ -394,17 +389,6 @@ jobs:
               uv run mypy src
             )
           done
-          for app in "$SCRATCH-headless" "$SCRATCH-headless-lean"; do
-            (cd "$app/backend" && uv run pytest -q -n 4)
-          done
-          # A headless app's own hooks are the backend's alone.
-          cd "$SCRATCH-headless-lean"
-          trap 'rm -rf .git' EXIT
-          git init -q
-          git add .
-          for hook in ruff gateway-only-models; do
-            uvx pre-commit run "$hook" --all-files
-          done
 
       - name: Every shape, at project-name extremes — ruff format and check under the app's pinned ruff
         # The renders above carry one name length, and the app's formatter wraps by
@@ -413,7 +397,7 @@ jobs:
         # uv resolves, because that is the one an app's commit hook runs.
         run: |
           set -euo pipefail
-          for shape in "" "--data headless=true" "--data omitted_slices=[agent,alerts,feedback,files]" "--data omitted_slices=[users,chores]"; do
+          for shape in "" "--data omitted_slices=[agent,alerts,feedback,files]" "--data omitted_slices=[users,chores]"; do
             for name in ab abcdefghijklmnopqrst; do
               dest="$SCRATCH-fmt-$name-$(echo "$shape" | tr -dc 'a-z')"
               # shellcheck disable=SC2086
@@ -426,7 +410,6 @@ jobs:
                 --data portcullis_url=http://127.0.0.1:1 \
                 --data private_index_name=godswood --data private_index_url=http://172.21.0.2:3141/poodle64/prod/+simple/ \
                 --data registry_host=registry.invalid --data registry_credential_file=/dev/null \
-                --data layout_gate_viewports=1920x1080,390x844 \
                 $shape . "$dest"
               rev=$(sed -n '/ruff-pre-commit/{n;s/.*rev: v//p;}' "$dest/.pre-commit-config.yaml")
               (cd "$dest/backend" && uvx "ruff@$rev" format --check . && uvx "ruff@$rev" check .)

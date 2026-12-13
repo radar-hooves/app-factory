@@ -1,33 +1,5 @@
 """The Content-Security-Policy `SecurityHeadersMiddleware` sends, and the hashes it learns from the built shell."""
 
-{% if headless -%}
-from httpx import ASGITransport, AsyncClient, Response
-
-from {{ package_name }}.config import get_settings
-from {{ package_name }}.main import create_app
-
-from tests.support.api import API
-
-
-async def _get(path: str) -> Response:
-    app = create_app(settings=get_settings())
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        return await client.get(path)
-
-
-def _directive(response: Response, name: str) -> list[str]:
-    policy = response.headers["content-security-policy"]
-    return next(part.split()[1:] for part in policy.split("; ") if part.split()[0] == name)
-
-
-async def test_a_headless_api_carries_a_default_deny_policy_with_no_shell_to_trust():
-    for path in (f"{API}/system/health", f"{API}/no-such-route", "/"):
-        response = await _get(path)
-        assert _directive(response, "default-src") == ["'none'"], path
-        assert _directive(response, "script-src") == ["'self'"], path
-        assert _directive(response, "frame-ancestors") == ["'none'"], path
-        assert response.headers["x-frame-options"] == "DENY", path
-{%- else -%}
 import base64
 import hashlib
 import re
@@ -165,4 +137,3 @@ async def test_an_app_that_declares_no_header_keeps_the_defaults(build):
     response = await _get("/")
     assert response.headers["referrer-policy"] == "strict-origin-when-cross-origin"
     assert "geolocation=()" in response.headers["permissions-policy"]
-{%- endif %}
