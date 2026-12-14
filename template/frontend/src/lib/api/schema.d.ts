@@ -614,6 +614,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/dashboards/components": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Components
+         * @description The components the app declares for `surface`: title, sizes and config schema.
+         */
+        get: operations["listDashboardComponents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dashboards/presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Presets
+         * @description The presets the app declares for `surface`.
+         */
+        get: operations["listDashboardPresets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dashboards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Dashboards
+         * @description The caller's dashboards on `surface`, by position; a first visit clones the default preset.
+         */
+        get: operations["listDashboards"];
+        put?: never;
+        /**
+         * Create Dashboard
+         * @description A new dashboard after the caller's last on the surface: empty, or cloned from `preset`.
+         */
+        post: operations["createDashboard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dashboards/{dashboard_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Dashboard
+         * @description One dashboard with its `ETag`; a request naming that tag gets 304 and no body.
+         */
+        get: operations["getDashboard"];
+        /**
+         * Update Dashboard
+         * @description Replace the whole layout read at `version`: 409 with the current dashboard when it has moved.
+         */
+        put: operations["updateDashboard"];
+        post?: never;
+        /**
+         * Delete Dashboard
+         * @description Delete one of the caller's dashboards.
+         */
+        delete: operations["deleteDashboard"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dashboards/{dashboard_id}/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset Dashboard
+         * @description Replace the layout from `preset` (the surface's default when none is named).
+         */
+        post: operations["resetDashboard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agent/personas": {
         parameters: {
             query?: never;
@@ -1388,6 +1500,117 @@ export interface components {
             viewing_as: boolean;
         };
         /**
+         * Dashboard
+         * @description A whole dashboard with its items.
+         */
+        Dashboard: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Surface */
+            surface: string;
+            /** Name */
+            name: string;
+            /** Position */
+            position: number;
+            /** Version */
+            version: number;
+            /** Items */
+            items: components["schemas"]["Item"][];
+        };
+        /**
+         * DashboardComponent
+         * @description One declared component: what a card is, how big it may be, and the shape of its config.
+         */
+        DashboardComponent: {
+            /** Key */
+            key: string;
+            /** Surface */
+            surface: string;
+            /** Title */
+            title: string;
+            /** Description */
+            description: string;
+            size: components["schemas"]["Extent"];
+            min: components["schemas"]["Extent"];
+            max: components["schemas"]["Extent"] | null;
+            /** Config Schema */
+            config_schema: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /**
+         * DashboardCreate
+         * @description Request body for `POST /api/dashboards`.
+         */
+        DashboardCreate: {
+            /** Surface */
+            surface: string;
+            /** Name */
+            name: string;
+            /** Preset */
+            preset?: string | null;
+        };
+        /**
+         * DashboardPreset
+         * @description One declared preset.
+         */
+        DashboardPreset: {
+            /** Key */
+            key: string;
+            /** Surface */
+            surface: string;
+            /** Title */
+            title: string;
+            /** Default */
+            default: boolean;
+            /** Items */
+            items: components["schemas"]["PresetItem"][];
+        };
+        /**
+         * DashboardReset
+         * @description Request body for `POST /api/dashboards/{id}/reset`.
+         */
+        DashboardReset: {
+            /** Version */
+            version: number;
+            /** Preset */
+            preset?: string | null;
+        };
+        /**
+         * DashboardSummary
+         * @description A dashboard in the person's switcher.
+         */
+        DashboardSummary: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Surface */
+            surface: string;
+            /** Name */
+            name: string;
+            /** Position */
+            position: number;
+            /** Version */
+            version: number;
+        };
+        /**
+         * DashboardUpdate
+         * @description Request body for `PUT /api/dashboards/{id}`: the whole layout and the version it was read at.
+         */
+        DashboardUpdate: {
+            /** Name */
+            name?: string | null;
+            /** Items */
+            items: components["schemas"]["Item"][];
+            /** Version */
+            version: number;
+        };
+        /**
          * DatabaseEnvironmentResponse
          * @description What the running backend's database declares itself to be.
          */
@@ -1435,6 +1658,16 @@ export interface components {
             title: string;
             /** Body */
             body: string | null;
+        };
+        /**
+         * Extent
+         * @description A size in grid columns and rows.
+         */
+        Extent: {
+            /** W */
+            w: number;
+            /** H */
+            h: number;
         };
         /**
          * FeedbackCreate
@@ -1555,6 +1788,33 @@ export interface components {
             workspace: components["schemas"]["WorkspaceRead"];
             role: components["schemas"]["WorkspaceRole"];
         };
+        /**
+         * Item
+         * @description One card on a dashboard, keyed by a stable id.
+         */
+        Item: {
+            /** Id */
+            id: string;
+            /** Component */
+            component: string;
+            /** Config */
+            config?: {
+                [key: string]: unknown;
+            };
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** W */
+            w: number;
+            /** H */
+            h: number;
+            /**
+             * Pinned
+             * @default false
+             */
+            pinned: boolean;
+        };
         /** MarkRead */
         MarkRead: {
             /** Helpful */
@@ -1673,6 +1933,31 @@ export interface components {
             visuals: string[];
             /** Attachments */
             attachments: boolean;
+        };
+        /**
+         * PresetItem
+         * @description A preset's item: a layout item with no id.
+         */
+        PresetItem: {
+            /** Component */
+            component: string;
+            /** Config */
+            config?: {
+                [key: string]: unknown;
+            };
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** W */
+            w: number;
+            /** H */
+            h: number;
+            /**
+             * Pinned
+             * @default false
+             */
+            pinned: boolean;
         };
         /** QuotaRead */
         QuotaRead: {
@@ -2776,6 +3061,264 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Palette"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listDashboardComponents: {
+        parameters: {
+            query: {
+                surface: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardComponent"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listDashboardPresets: {
+        parameters: {
+            query: {
+                surface: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardPreset"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listDashboards: {
+        parameters: {
+            query: {
+                surface: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardSummary"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    createDashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DashboardCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dashboard"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getDashboard: {
+        parameters: {
+            query?: never;
+            header?: {
+                "if-none-match"?: string | null;
+            };
+            path: {
+                dashboard_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dashboard"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    updateDashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dashboard_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DashboardUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dashboard"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deleteDashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dashboard_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resetDashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dashboard_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DashboardReset"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dashboard"];
                 };
             };
             /** @description Validation Error */
