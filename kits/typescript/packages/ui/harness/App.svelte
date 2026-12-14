@@ -90,6 +90,7 @@
 	import Records from './Records.svelte';
 	import Figures from './Figures.svelte';
 	import Graph from './Graph.svelte';
+	import DashboardSurface from './Dashboard.svelte';
 	import type {
 		LedgerColumn,
 		LedgerPeriod,
@@ -929,6 +930,8 @@
 
 {#if surface === 'graph'}
 	<Graph />
+{:else if surface === 'dashboard'}
+	<DashboardSurface />
 {:else if surface === 'desktop-about'}
 	<div class="p-8">
 		<About name="Desktop fixture" version="2026.10.11" description="One shared About surface."

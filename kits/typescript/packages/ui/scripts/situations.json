@@ -498,6 +498,18 @@
           "insteadOf": "a table whose rows each open a hand-built edit dialog with its own editingX state"
         }
       ]
+    },
+    {
+      "key": "user-arranged-dashboard",
+      "title": "A page of an app's own cards that each person arranges, saves and an agent can edit",
+      "description": "A grid of the app's components that a person drags, resizes, pins, adds and removes, with several saved dashboards per person, presets, and an agent's edits appearing live. The app declares its components and presets on the server (app-slices dashboards) and maps each key to a Svelte card here. A page read in order, or with a handful of components, stays a fixed page.",
+      "components": [
+        {
+          "name": "Dashboard",
+          "props": "surface, components, fetch?, endpoint?, onunauthorized?",
+          "insteadOf": "a hand-written drag grid, a layout table and a save call on one page"
+        }
+      ]
     }
   ],
   "primitives": {

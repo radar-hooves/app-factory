@@ -1,0 +1,630 @@
+<!--
+	The pure grid of user-arranged dashboards: cards on a snapped grid that a
+	person drags, resizes and pins, and that close their gaps. It owns placement
+	and nothing else; the card bodies are the app's own components and load
+	their own data.
+
+	Placement (`place`) and content (`content`) are separate stores. The engine
+	rewrites the first; a move, a resize or a save never writes the second, so a
+	card's `config` object keeps its identity and no card re-renders or refetches
+	while another is dragged. Every frame of a gesture resolves from the layout
+	captured at pointer-down, never from the live one.
+-->
+<script lang="ts">
+	import { untrack } from 'svelte';
+	import { cn } from '#lib/utils.js';
+	import Grip from '#lib/icons/dots-six-vertical.svelte';
+	import Pin from '#lib/icons/push-pin.svelte';
+	import X from '#lib/icons/x.svelte';
+	import { Button } from '../button/index.js';
+	import {
+		clampSize,
+		compact,
+		correctBounds,
+		getLayoutItem,
+		resolveMove,
+		resolveResize,
+		type Layout
+	} from './layout.js';
+	import type { DashboardCard, DashboardConstraints, DashboardItem } from './types.js';
+
+	let {
+		items,
+		components,
+		constraints = {},
+		titles = {},
+		cols = 24,
+		rowHeight = 32,
+		gap = 8,
+		editing = false,
+		onchange,
+		onremove,
+		onpin,
+		ongesture,
+		class: className
+	}: {
+		items: DashboardItem[];
+		/** Component key to the Svelte component that renders that card's body. */
+		components: Record<string, DashboardCard>;
+		constraints?: DashboardConstraints;
+		/** Component key to the title shown in the card's header strip. */
+		titles?: Record<string, string>;
+		cols?: number;
+		/** Pixels per row; a cell is this tall plus `gap`. */
+		rowHeight?: number;
+		gap?: number;
+		editing?: boolean;
+		/** Once per committed gesture (a drop or a keyboard step), never per frame. */
+		onchange?: (items: DashboardItem[]) => void;
+		onremove?: (id: string) => void;
+		onpin?: (id: string) => void;
+		/** True while a pointer drag or resize is armed, so a caller can pause polling. */
+		ongesture?: (active: boolean) => void;
+		class?: string;
+	} = $props();
+
+	const PHONE = 768;
+	const HOLD_MS = 250;
+	const SLOP = 10;
+	const EDGE = 64;
+	const uid = $props.id();
+
+	type Place = { x: number; y: number; w: number; h: number; pinned: boolean };
+	type Entry = { component: string; config: Record<string, unknown> };
+	type Drag = { id: string; x: number; y: number; w: number; h: number };
+	type Gesture = {
+		id: string;
+		mode: 'move' | 'resize';
+		pid: number;
+		touch: boolean;
+		armed: boolean;
+		timer: ReturnType<typeof setTimeout> | undefined;
+		raf: number;
+		ev: PointerEvent | undefined;
+		base: Layout;
+		sx: number;
+		sy: number;
+		rx: number;
+		ry: number;
+		ox: number;
+		oy: number;
+		ow: number;
+		oh: number;
+		minW: number;
+		maxW: number;
+		minH: number;
+		maxH: number;
+		key: string;
+		startKey: string;
+		scroller: HTMLElement | null;
+	};
+
+	/** id -> cell. The engine rewrites it in place. */
+	const place: Record<string, Place> = $state({});
+	/** id -> what to render. Written only when a card is added, removed or its own config changes. */
+	let content = $state.raw<Record<string, Entry>>({});
+	/** Insertion order, never re-sorted: a keyed move would drop the focused card's focus. */
+	let ids = $state.raw<string[]>([]);
+	let drag = $state<Drag | null>(null);
+	let holdRows = $state(0);
+	let width = $state(0);
+	let status = $state('');
+	let root: HTMLElement | undefined;
+	let g: Gesture | null = null;
+
+	const narrow = $derived(width > 0 && width < PHONE);
+	const canEdit = $derived(editing && !narrow);
+	const colW = $derived(Math.max(1, (width - gap * (cols - 1)) / cols));
+	const pitchX = $derived(colW + gap);
+	const pitchY = $derived(rowHeight + gap);
+	const rows = $derived.by(() => {
+		let max = 0;
+		for (const id of ids) {
+			const p = place[id];
+			if (p) max = Math.max(max, p.y + p.h);
+		}
+		return Math.max(max, holdRows);
+	});
+	/** Phone: reading order (y, then x), each card its own height, stacked. */
+	const stack = $derived.by(() => {
+		const out: Record<string, number> = {};
+		if (!narrow) return out;
+		const order = ids
+			.map((id) => ({ id, p: place[id]! }))
+			.filter((e) => e.p)
+			.sort((a, b) => a.p.y - b.p.y || a.p.x - b.p.x);
+		let y = 0;
+		for (const { id, p } of order) {
+			out[id] = y;
+			y += p.h * pitchY;
+		}
+		return out;
+	});
+	const totalPx = $derived.by(() => {
+		if (!narrow) return Math.max(0, rows * pitchY - gap);
+		let end = 0;
+		for (const id of ids) {
+			const p = place[id];
+			if (p) end = Math.max(end, (stack[id] ?? 0) + p.h * pitchY - gap);
+		}
+		return end;
+	});
+
+	function box(id: string) {
+		const p = place[id]!;
+		if (narrow) return { x: 0, y: stack[id] ?? 0, w: width, h: p.h * pitchY - gap };
+		return {
+			x: p.x * pitchX,
+			y: p.y * pitchY,
+			w: p.w * colW + (p.w - 1) * gap,
+			h: p.h * pitchY - gap
+		};
+	}
+
+	const titleOf = (id: string) => {
+		const key = content[id]?.component ?? '';
+		return titles[key] ?? key;
+	};
+
+	function sameJson(a: unknown, b: unknown): boolean {
+		if (Object.is(a, b)) return true;
+		if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return false;
+		if (Array.isArray(a) !== Array.isArray(b)) return false;
+		const ka = Object.keys(a);
+		if (ka.length !== Object.keys(b).length) return false;
+		return ka.every((k) =>
+			sameJson((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])
+		);
+	}
+
+	function layoutOf(list: { id: string; component: string; x: number; y: number; w: number; h: number; pinned: boolean }[]): Layout {
+		return list.map((it) => {
+			const c = constraints[it.component];
+			return {
+				i: it.id,
+				x: it.x,
+				y: it.y,
+				w: it.w,
+				h: it.h,
+				minW: c?.min?.w,
+				minH: c?.min?.h,
+				maxW: c?.max?.w,
+				maxH: c?.max?.h,
+				static: it.pinned
+			};
+		});
+	}
+
+	const currentLayout = (): Layout =>
+		layoutOf(ids.map((id) => ({ id, component: content[id]!.component, ...place[id]! })));
+
+	function applyLayout(layout: Layout) {
+		for (const l of layout) {
+			const p = place[l.i];
+			if (!p) continue;
+			if (p.x !== l.x) p.x = l.x;
+			if (p.y !== l.y) p.y = l.y;
+			if (p.w !== l.w) p.w = l.w;
+			if (p.h !== l.h) p.h = l.h;
+		}
+	}
+
+	/** Take a new item list: keep every card whose component and config are unchanged, as it was. */
+	function reconcile(incoming: DashboardItem[]) {
+		const next: Record<string, Entry> = {};
+		let replaced = false;
+		const seen: string[] = [];
+		const unique: DashboardItem[] = [];
+		for (const it of incoming) {
+			if (next[it.id]) continue;
+			seen.push(it.id);
+			unique.push(it);
+			const prev = content[it.id];
+			if (prev && prev.component === it.component && sameJson(prev.config, it.config)) {
+				next[it.id] = prev;
+			} else {
+				next[it.id] = { component: it.component, config: it.config };
+				replaced = true;
+			}
+		}
+		const kept = ids.filter((id) => next[id]);
+		const added = seen.filter((id) => !content[id]);
+		if (replaced || added.length || kept.length !== ids.length) {
+			content = next;
+			ids = [...kept, ...added];
+		}
+		const layout = compact(correctBounds(layoutOf(unique), cols));
+		for (const id of Object.keys(place)) if (!next[id]) delete place[id];
+		for (const l of layout) {
+			const it = unique.find((u) => u.id === l.i)!;
+			const p = place[l.i];
+			if (!p) place[l.i] = { x: l.x, y: l.y, w: l.w, h: l.h, pinned: it.pinned };
+			else {
+				if (p.pinned !== it.pinned) p.pinned = it.pinned;
+				applyLayout([l]);
+			}
+		}
+	}
+
+	$effect(() => {
+		const incoming = items;
+		// Constraints and columns change what a layout means, so they re-run it too.
+		void constraints;
+		void cols;
+		untrack(() => {
+			if (g?.armed) return;
+			reconcile(incoming);
+		});
+	});
+
+	const snapshot = (): DashboardItem[] =>
+		ids.map((id) => ({ id, component: content[id]!.component, config: content[id]!.config, ...place[id]! }));
+
+	// --- announcements -------------------------------------------------------
+	let flip = false;
+	function say(text: string) {
+		flip = !flip;
+		status = flip ? text : `${text} `;
+	}
+	const where = (id: string) => `column ${place[id]!.x + 1}, row ${place[id]!.y + 1}`;
+
+	// --- pointer gestures ----------------------------------------------------
+	function scrollParent(el: HTMLElement): HTMLElement | null {
+		for (let n = el.parentElement; n; n = n.parentElement) {
+			const oy = getComputedStyle(n).overflowY;
+			if ((oy === 'auto' || oy === 'scroll') && n.scrollHeight > n.clientHeight) return n;
+		}
+		return null;
+	}
+
+	function down(e: PointerEvent) {
+		if (!canEdit || g || (e.pointerType === 'mouse' && e.button !== 0)) return;
+		const t = e.target as Element;
+		const handle = t.closest<HTMLElement>('[data-handle]');
+		const card = t.closest<HTMLElement>('[data-id]');
+		if (!handle || !card || t.closest('button')) return;
+		const id = card.dataset.id!;
+		const p = place[id];
+		const mode = handle.dataset.handle as 'move' | 'resize';
+		if (!p || p.pinned) return;
+		const base = currentLayout();
+		const item = getLayoutItem(base, id)!;
+		const lo = clampSize(item, 1, 1, cols);
+		const hi = clampSize(item, 1e6, 1e6, cols);
+		const rect = root!.getBoundingClientRect();
+		const b = box(id);
+		const span = (n: number, size: number) => n * size + (n - 1) * gap;
+		g = {
+			id,
+			mode,
+			pid: e.pointerId,
+			touch: e.pointerType !== 'mouse',
+			armed: false,
+			timer: undefined,
+			raf: 0,
+			ev: undefined,
+			base,
+			sx: e.clientX,
+			sy: e.clientY,
+			rx: e.clientX - rect.left,
+			ry: e.clientY - rect.top,
+			ox: b.x,
+			oy: b.y,
+			ow: b.w,
+			oh: b.h,
+			minW: span(lo.w, colW),
+			maxW: span(hi.w, colW),
+			minH: lo.h * pitchY - gap,
+			maxH: hi.h * pitchY - gap,
+			key: `${p.x},${p.y},${p.w},${p.h}`,
+			startKey: `${p.x},${p.y},${p.w},${p.h}`,
+			scroller: scrollParent(root!)
+		};
+		handle.setPointerCapture(e.pointerId);
+		if (g.touch) g.timer = setTimeout(arm, HOLD_MS);
+		else {
+			e.preventDefault();
+			card.focus({ preventScroll: true });
+			arm();
+		}
+	}
+
+	function arm() {
+		if (!g) return;
+		g.armed = true;
+		g.timer = undefined;
+		holdRows = rows;
+		ongesture?.(true);
+		drag = { id: g.id, x: g.ox, y: g.oy, w: g.ow, h: g.oh };
+		window.addEventListener('keydown', escape, true);
+		window.addEventListener('touchmove', blockScroll, { passive: false });
+		say(`Picked up ${titleOf(g.id)}`);
+		if (navigator.vibrate && g.touch) navigator.vibrate(10);
+	}
+
+	const blockScroll = (e: TouchEvent) => {
+		if (g?.armed && e.cancelable) e.preventDefault();
+	};
+
+	function escape(e: KeyboardEvent) {
+		if (e.key !== 'Escape' || !g?.armed) return;
+		e.preventDefault();
+		e.stopPropagation();
+		finish(false);
+	}
+
+	function move(e: PointerEvent) {
+		if (!g || e.pointerId !== g.pid) return;
+		if (!g.armed) {
+			if (Math.hypot(e.clientX - g.sx, e.clientY - g.sy) > SLOP) end();
+			return;
+		}
+		g.ev = e;
+		if (!g.raf) g.raf = requestAnimationFrame(frame);
+	}
+
+	function frame() {
+		if (!g) return;
+		g.raf = 0;
+		if (!g.armed || !g.ev || !drag) return;
+		const e = g.ev;
+		const s = g.scroller;
+		const edgeTop = s ? s.getBoundingClientRect().top : 0;
+		const edgeBottom = s ? s.getBoundingClientRect().bottom : window.innerHeight;
+		let dy = 0;
+		if (e.clientY < edgeTop + EDGE) dy = -Math.ceil(((edgeTop + EDGE - e.clientY) / EDGE) * 20);
+		else if (e.clientY > edgeBottom - EDGE) dy = Math.ceil(((e.clientY - (edgeBottom - EDGE)) / EDGE) * 20);
+		if (dy) {
+			const before = s ? s.scrollTop : window.scrollY;
+			if (s) s.scrollTop += dy;
+			else window.scrollBy(0, dy);
+			if ((s ? s.scrollTop : window.scrollY) !== before) g.raf = requestAnimationFrame(frame);
+		}
+		const rect = root!.getBoundingClientRect();
+		const dx = e.clientX - rect.left - g.rx;
+		const dyy = e.clientY - rect.top - g.ry;
+		let key: string;
+		if (g.mode === 'move') {
+			drag.x = Math.min(Math.max(0, g.ox + dx), Math.max(0, width - g.ow));
+			drag.y = Math.max(0, g.oy + dyy);
+			const cx = Math.round(drag.x / pitchX);
+			const cy = Math.round(drag.y / pitchY);
+			key = `m${cx},${cy}`;
+			if (key !== g.key) {
+				g.key = key;
+				applyLayout(resolveMove(g.base, g.id, cx, cy, cols));
+			}
+		} else {
+			drag.w = Math.min(Math.max(g.minW, g.ow + dx), g.maxW);
+			drag.h = Math.min(Math.max(g.minH, g.oh + dyy), g.maxH);
+			const w = Math.round((drag.w + gap) / pitchX);
+			const h = Math.round((drag.h + gap) / pitchY);
+			key = `r${w},${h}`;
+			if (key !== g.key) {
+				g.key = key;
+				applyLayout(resolveResize(g.base, g.id, w, h, cols));
+			}
+		}
+	}
+
+	function end() {
+		if (!g) return;
+		if (g.timer) clearTimeout(g.timer);
+		if (g.raf) cancelAnimationFrame(g.raf);
+		window.removeEventListener('keydown', escape, true);
+		window.removeEventListener('touchmove', blockScroll);
+		const was = g.armed;
+		g = null;
+		drag = null;
+		holdRows = 0;
+		if (was) ongesture?.(false);
+	}
+
+	function finish(commit: boolean) {
+		if (!g) return;
+		const { id, base, mode } = g;
+		const armed = g.armed;
+		if (!armed) return end();
+		if (g.raf) {
+			cancelAnimationFrame(g.raf);
+			g.raf = 0;
+			if (commit) frame();
+		}
+		const title = titleOf(id);
+		if (!commit) {
+			applyLayout(base);
+			end();
+			say(`Cancelled. ${title} is back at ${where(id)}`);
+			return;
+		}
+		const moved = base.some((l) => {
+			const p = place[l.i]!;
+			return p.x !== l.x || p.y !== l.y || p.w !== l.w || p.h !== l.h;
+		});
+		end();
+		if (!moved) return say(`Dropped ${title} where it was`);
+		say(
+			mode === 'move'
+				? `Dropped ${title} at ${where(id)}`
+				: `Resized ${title} to ${place[id]!.w} columns by ${place[id]!.h} rows`
+		);
+		onchange?.(snapshot());
+	}
+
+	const up = (e: PointerEvent) => {
+		if (g && e.pointerId === g.pid) finish(true);
+	};
+	const cancel = (e: PointerEvent) => {
+		if (g && e.pointerId === g.pid) finish(false);
+	};
+
+	// --- keyboard --------------------------------------------------------------
+	const ARROWS: Record<string, [number, number]> = {
+		ArrowLeft: [-1, 0],
+		ArrowRight: [1, 0],
+		ArrowUp: [0, -1],
+		ArrowDown: [0, 1]
+	};
+
+	function key(e: KeyboardEvent) {
+		const card = e.target as HTMLElement;
+		const id = card.dataset?.id;
+		const d = ARROWS[e.key];
+		if (!canEdit || !id || !d || !place[id] || e.altKey || e.ctrlKey || e.metaKey) return;
+		e.preventDefault();
+		const p = place[id];
+		const title = titleOf(id);
+		if (p.pinned) return say(`${title} is pinned. Unpin it to move or resize it`);
+		const layout = currentLayout();
+		const next = e.shiftKey
+			? resolveResize(layout, id, p.w + d[0], p.h + d[1], cols)
+			: resolveMove(layout, id, p.x + d[0], p.y + d[1], cols);
+		const changed = next.some((l) => {
+			const q = place[l.i]!;
+			return q.x !== l.x || q.y !== l.y || q.w !== l.w || q.h !== l.h;
+		});
+		if (!changed) return say(`${title} cannot go further that way`);
+		applyLayout(next);
+		say(
+			e.shiftKey
+				? `Resized ${title} to ${p.w} columns by ${p.h} rows`
+				: `Moved ${title} to ${where(id)}`
+		);
+		onchange?.(snapshot());
+	}
+
+	/** A card takes the keyboard only while arranging; set here because the card is a group, not a control. */
+	function focusable(el: HTMLElement) {
+		if (canEdit) el.tabIndex = 0;
+		else el.removeAttribute('tabindex');
+	}
+
+	function gestures(el: HTMLElement) {
+		root = el;
+		el.addEventListener('pointerdown', down);
+		el.addEventListener('pointermove', move);
+		el.addEventListener('pointerup', up);
+		el.addEventListener('pointercancel', cancel);
+		el.addEventListener('keydown', key);
+		return () => {
+			el.removeEventListener('pointerdown', down);
+			el.removeEventListener('pointermove', move);
+			el.removeEventListener('pointerup', up);
+			el.removeEventListener('pointercancel', cancel);
+			el.removeEventListener('keydown', key);
+			end();
+		};
+	}
+
+	// A card the person unpins mid-way, or editing turned off, leaves nothing armed.
+	$effect(() => {
+		if (!canEdit) untrack(() => finish(false));
+	});
+
+	const dots = $derived(
+		`background-image:radial-gradient(circle at 1px 1px,color-mix(in oklch,var(--foreground) 38%,transparent) 1px,transparent 0);` +
+			`background-size:${pitchX}px ${pitchY}px;background-position:${-gap / 2}px ${-gap / 2}px`
+	);
+</script>
+
+<div
+	{@attach gestures}
+	bind:clientWidth={width}
+	data-slot="dashboard-grid"
+	data-editing={canEdit ? '' : undefined}
+	data-narrow={narrow ? '' : undefined}
+	class={cn('relative w-full rounded-lg', className)}
+	style="height:{totalPx}px;{canEdit ? dots : ''}"
+>
+	<p id="{uid}-help" class="sr-only">
+		Arrow keys move the focused card one cell. Shift with an arrow key resizes it one cell. Drag a
+		card by its header, or its corner to resize.
+	</p>
+	<div class="sr-only" role="status" aria-live="polite">{status}</div>
+
+	{#if width > 0}
+		{#if drag && place[drag.id]}
+			{@const t = box(drag.id)}
+			<div
+				data-slot="dashboard-placeholder"
+				class="border-primary/50 bg-primary/10 pointer-events-none absolute top-0 left-0 rounded-lg border-2 border-dashed transition-transform duration-200 ease-out motion-reduce:transition-none"
+				style="transform:translate({t.x}px,{t.y}px);width:{t.w}px;height:{t.h}px"
+			></div>
+		{/if}
+		{#each ids as id (id)}
+			{@const entry = content[id]}
+			{@const Body = entry ? components[entry.component] : undefined}
+			{@const dragged = drag?.id === id}
+			{@const b = dragged && drag ? drag : box(id)}
+			{@const pinned = place[id]?.pinned ?? false}
+			<div
+				data-id={id}
+				data-slot="dashboard-card"
+				data-dragging={dragged ? '' : undefined}
+				data-pinned={pinned ? '' : undefined}
+				role="group"
+				aria-label={titleOf(id)}
+				aria-roledescription={canEdit ? 'movable card' : undefined}
+				aria-describedby={canEdit ? `${uid}-help` : undefined}
+				{@attach focusable}
+				class={cn(
+					'bg-surface-2 text-card-foreground border-border absolute top-0 left-0 flex flex-col overflow-hidden rounded-lg border',
+					'transition-transform duration-200 ease-out motion-reduce:transition-none',
+					'data-[dragging]:z-20 data-[dragging]:transition-none',
+					// Own compositor layers while arranging: a card moving never re-rasters the dot grid beneath it.
+					canEdit &&
+						'will-change-transform hover:border-primary/60 hover:ring-primary/25 hover:shadow-lg hover:ring-2 focus-visible:border-primary focus-visible:ring-primary/35 focus-visible:shadow-lg focus-visible:ring-2 focus-visible:outline-none',
+					canEdit &&
+						'data-[dragging]:border-primary data-[dragging]:ring-primary/30 data-[dragging]:shadow-xl data-[dragging]:ring-2'
+				)}
+				style="transform:translate({b.x}px,{b.y}px);width:{b.w}px;height:{b.h}px"
+			>
+				<div
+					data-handle={canEdit && !pinned ? 'move' : undefined}
+					class={cn(
+						'border-border flex h-[34px] flex-none items-center gap-1.5 border-b px-2.5 select-none',
+						canEdit && !pinned && 'cursor-grab touch-pan-y active:cursor-grabbing'
+					)}
+				>
+					{#if canEdit}
+						<Grip class="text-muted-foreground size-4 flex-none" />
+					{/if}
+					<h3 class="text-heading min-w-0 flex-1 truncate text-sm font-semibold">{titleOf(id)}</h3>
+					{#if canEdit}
+						<Button
+							variant="ghost"
+							size="icon-xs"
+							aria-label={pinned ? `Unpin ${titleOf(id)}` : `Pin ${titleOf(id)}`}
+							aria-pressed={pinned}
+							onclick={() => onpin?.(id)}
+						>
+							<Pin class={pinned ? 'text-primary' : ''} />
+						</Button>
+						<Button
+							variant="ghost"
+							size="icon-xs"
+							aria-label="Remove {titleOf(id)}"
+							onclick={() => onremove?.(id)}
+						>
+							<X />
+						</Button>
+					{/if}
+				</div>
+				<div class="min-h-0 flex-1 overflow-hidden p-2.5">
+					{#if Body && entry}<Body config={entry.config} />{:else}<p class="text-muted-foreground text-xs">This card is not available in this app.</p>{/if}
+				</div>
+				{#if canEdit && !pinned}
+					<div
+						data-handle="resize"
+						aria-hidden="true"
+						class="absolute right-0 bottom-0 size-5 cursor-nwse-resize touch-pan-y"
+					>
+						<span
+							class="border-muted-foreground/70 absolute right-1.5 bottom-1.5 size-2 border-r-2 border-b-2"
+						></span>
+					</div>
+				{/if}
+			</div>
+		{/each}
+	{/if}
+</div>

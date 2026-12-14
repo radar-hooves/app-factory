@@ -8,7 +8,7 @@ HTML in a reading page), `settings` (a panel page), `records` and `record`
 (the palette catalogue), `theming`, `detail-panel`, `nested` (nested
 navigation), `texture`, `console` (the console-dashboard primitives),
 `mobile-audit` (a realistic composed page, driven by eye at phone/tablet/desktop)
-and the page-kit, reader, canvas, ledger and graph surfaces — each in its own
+and the page-kit, reader, canvas, ledger, graph and dashboard surfaces — each in its own
 section. The `{#if surface === '…'}` chain in `App.svelte` is the list.
 
 ## Two ways to drive it

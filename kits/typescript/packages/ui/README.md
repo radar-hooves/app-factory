@@ -1319,6 +1319,33 @@ Exports on the instance (`bind:this`): `fit()`, `focus(id)` (select and frame th
 - **Size.** The layout ticks within a time budget per frame, edges and nodes are culled and stroked as a few batched paths, and names are placed in screen space against what is already drawn, a quota by area at rest and every neighbour under a focus. A few thousand nodes is the design point; well past ten thousand, a WebGL renderer is the better tool.
 - **Load it lazily.** It brings d3-force and a canvas engine, so a route imports it with a dynamic `import()` (`sveltekit-quality.md`).
 
+## User-arranged dashboards
+
+`Dashboard` (`@poodle64/ui/dashboard`) is a page of an app's own cards that each person arranges: drag by the header, resize by the corner, pin, add, remove, several dashboards per person, a preset to start from or reset to. A dot grid shows while arranging, a card lights up on hover, focus and drag, the others slide out of the way, a drop snaps to the grid and the layout closes its gaps. An agent's edits over MCP appear within two seconds. It talks to app-slices' dashboards routes, so an app writes two things: the server's `declare_component` / `declare_preset`, and this map from a component key to its card.
+
+```svelte
+<script lang="ts">
+	import Dashboard from '@poodle64/ui/dashboard';
+	import SpendTotal from '$lib/dashboard/spend-total.svelte'; // props: { config }
+	import { api } from '$lib/api';
+</script>
+
+<Dashboard surface="spending" components={{ 'spending.total': SpendTotal }}
+	fetch={api.fetch} onunauthorized={api.signIn} />
+```
+
+| Prop | |
+| --- | --- |
+| `surface` | The app page these dashboards belong to, as the server declares it. |
+| `components` | Component key to the Svelte card that renders it. Each card gets `{ config }` and loads its own data in its own effect, keyed by `config`; a move, resize or save never changes `config`, so it never reloads. |
+| `fetch`, `endpoint`, `onunauthorized` | As `SettingsPage`: the app's own request function, `/api/dashboards`, and what a 401 does. |
+
+- **Chrome.** The switcher, Arrange / Done and the actions menu (new, reset to a preset, delete) sit in a toolbar row above the grid; the palette of declared components appears while arranging.
+- **Saving.** Every committed gesture (a drop, a keyboard step) saves once with the version it was read at; on a stale version the server's copy is shown and a toast says so.
+- **Keyboard and touch.** A focused card moves with the arrows and resizes with Shift and the arrows; Escape cancels a drag. On touch a long press arms the drag, so a swipe still scrolls. Moves are announced in an `aria-live` region.
+- **Narrow.** Below 768 px of the grid's own width it is one column in reading order with no editing.
+- **`DashboardGrid`** is the grid alone (`items`, `components`, `constraints`, `titles`, `editing`, `onchange`, `onremove`, `onpin`) for an app that persists layouts itself. The layout maths (`compact`, `moveElement`, `resolveMove`, `resolveResize`, `firstFree`) is a port of react-grid-layout's core (MIT, notice kept in the file), checked against the npm package by a seeded fuzz test.
+
 ## Hand-written forms
 
 The shadcn-svelte Formsnap wrapper set, over `sveltekit-superforms`:
