@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { routesFromChanges } from '../../template/frontend/scripts/layout-gate.mjs';
+import { renders, routesFromChanges } from '../../template/frontend/scripts/layout-gate.mjs';
 
 const SCRIPT = path.resolve(
 	path.dirname(fileURLToPath(import.meta.url)),
@@ -53,4 +53,11 @@ test('named routes and --list gate exactly those, running nothing', () => {
 test('an argument that is not a route is refused', () => {
 	const r = spawnSync('node', [SCRIPT, 'library', '--list'], { encoding: 'utf8' });
 	assert.equal(r.status, 2);
+});
+
+test('a route naming a query or fragment renders the files of its pathname', () => {
+	const files = new Map([['src/routes/(app)/spending/budget/+page.svelte', 'a']]);
+	const page = [...renders(files, '/spending/budget')];
+	assert.ok(page.length > 0);
+	assert.deepEqual([...renders(files, '/spending/budget?view=review#top')], page);
 });

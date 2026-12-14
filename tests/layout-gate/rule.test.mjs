@@ -31,10 +31,11 @@ async function deterministic() {
 
 const redirects = (out) => out.filter((m) => m.includes('redirected to'));
 
-const shot = (landedPath) => ({
+const shot = (landed) => ({
 	width: 411,
 	landedOrigin: 'http://app',
-	landedPath,
+	landedPath: landed.split('?')[0],
+	landed,
 	shell: true,
 	status: 200
 });
@@ -50,4 +51,14 @@ test('a route with no fragment is judged as before', async () => {
 	assert.deepEqual(redirects(d('/library', 'http://app', [shot('/library')])), []);
 	assert.match(redirects(d('/library', 'http://app', [shot('/login')]))[0], /redirected to \/login/);
 	assert.match(redirects(d('/library#top', 'http://app', [shot('/login')]))[0], /redirected to \/login/);
+});
+
+test('a route with a query is judged on its pathname and its parameters', async () => {
+	const d = await deterministic();
+	const route = '/spending/budget?view=review';
+	assert.deepEqual(redirects(d(route, 'http://app', [shot('/spending/budget?view=review')])), []);
+	assert.deepEqual(redirects(d(`${route}#top`, 'http://app', [shot('/spending/budget?view=review&x=1')])), []);
+	assert.match(redirects(d(route, 'http://app', [shot('/spending/budget')]))[0], /redirected to \/spending\/budget$/);
+	assert.match(redirects(d(route, 'http://app', [shot('/spending/budget?view=list')]))[0], /view=list/);
+	assert.match(redirects(d(route, 'http://app', [shot('/login?view=review')]))[0], /redirected to \/login/);
 });

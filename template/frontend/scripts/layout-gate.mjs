@@ -188,7 +188,7 @@ function target(files, spec, from) {
  */
 export function renders(files, route) {
 	const read = files.read ?? (() => '');
-	const segs = route.split('/').filter(Boolean);
+	const segs = route.split(/[?#]/)[0].split('/').filter(Boolean);
 	const pageDirs = new Set();
 	for (const p of files.keys()) {
 		const m = /^(src\/routes(?:\/.*)?)\/\+page[.@]/.exec(p);

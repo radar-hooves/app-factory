@@ -431,13 +431,18 @@ async function measure(page: Page, status: number): Promise<Metrics> {
 
 function deterministic(path: string, origin: string, shots: Shot[]): string[] {
 	const out: string[] = [];
-	// A route may name a fragment (`/budgets/1#hours`); the landed pathname never carries one.
-	const route = path.split('#')[0];
+	// A route may name a fragment (`/budgets/1#hours`, never landed on) and a query
+	// (`/budget?view=review`), whose parameters the page must land with.
+	const [route, search = ''] = path.split('#')[0].split('?');
+	const wanted = [...new URLSearchParams(search)];
 	for (const x of shots) {
 		const at = `${x.width} px: `;
 		if (x.landedOrigin !== origin) out.push(`${at}left the app for ${x.landedOrigin}`);
-		else if (route !== '/' && x.landedPath !== route && !x.landedPath.startsWith(`${route}/`))
-			out.push(`${at}redirected to ${x.landedPath}`);
+		else if (
+			(route !== '/' && x.landedPath !== route && !x.landedPath.startsWith(`${route}/`)) ||
+			wanted.some(([k, v]) => !new URLSearchParams(x.landed.split('?')[1]).getAll(k).includes(v))
+		)
+			out.push(`${at}redirected to ${wanted.length ? x.landed : x.landedPath}`);
 		// Home may stand outside the shell (a landing); every other route is a signed-in page.
 		else if (!x.shell && path !== '/')
 			out.push(`${at}no shell (not signed in, or the route left the app)`);
