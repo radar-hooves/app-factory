@@ -84,6 +84,19 @@ def test_the_pool_defaults_to_sqlalchemys_and_an_app_sizes_it_by_setting(monkeyp
         db_session._engine = None
 
 
+def test_the_shared_engine_never_echoes_sql_even_with_debug_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A checkout runs with debug on; echoing SQL would write every bound parameter to the log."""
+    from {{ package_name }}.db import session as db_session
+
+    settings = type("S", (), {"database": DatabaseSettings(postgres_password="x"), "debug": True})()
+    monkeypatch.setattr(db_session, "get_settings", lambda: settings)
+    monkeypatch.setattr(db_session, "_engine", None)
+    try:
+        assert db_session.get_engine().echo is False
+    finally:
+        db_session._engine = None
+
+
 def test_the_bare_pool_names_are_ignored(monkeypatch: pytest.MonkeyPatch) -> None:
     """One setting, one name: only the app-prefixed variables size the pool."""
     monkeypatch.setenv("POOL_SIZE", "99")

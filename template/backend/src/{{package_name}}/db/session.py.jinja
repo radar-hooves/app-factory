@@ -33,7 +33,7 @@ def get_engine() -> Engine:
         # Telemetry wraps sqlalchemy.create_engine at startup, after this module is imported.
         _engine = sqlalchemy.create_engine(
             settings.database.runtime_database_url,
-            echo=settings.debug,
+            echo=False,  # a checkout has debug on; its SQL echo carries bound parameters into the log
             pool_pre_ping=True,
             pool_size=settings.database.pool_size,
             max_overflow=settings.database.max_overflow,
