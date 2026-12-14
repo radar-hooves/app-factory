@@ -632,9 +632,12 @@ jobs:
       - name: 'tested ${{ needs.plan.outputs.base }}..${{ needs.plan.outputs.head }}'
         run: 'true'
       # Results only: a wide plan makes the whole `needs` context (every leg's outputs) past the
-      # kernel's per-string exec limit (E2BIG), so the step never receives it.
+      # kernel's per-string exec limit (E2BIG). RESULTS is filled from `needs:` itself, so the verdict
+      # covers every leg by construction; the R_ variables only label the log, and a leg missing from
+      # them goes unlabelled, never unjudged.
       - name: Every leg succeeded or was skipped
         env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
           R_plan: ${{ needs.plan.result }}
           R_member: ${{ needs.member.result }}
           R_group: ${{ needs.group.result }}
@@ -649,10 +652,5 @@ jobs:
           R_publish_library: ${{ needs.publish-library.result }}
           R_publish: ${{ needs.publish.result }}
         run: |
-          bad=0
-          for v in $(compgen -v R_); do
-            r=${!v}
-            echo "${v#R_}: $r"
-            [ "$r" = success ] || [ "$r" = skipped ] || bad=1
-          done
-          exit $bad
+          for v in $(compgen -v R_); do echo "${v#R_}: ${!v}"; done
+          jq -e 'all(.[]; . == "success" or . == "skipped")' <<<"$RESULTS" >/dev/null
