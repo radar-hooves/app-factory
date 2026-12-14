@@ -130,7 +130,7 @@ No scripts, no external loads, no secret values, no names of anyone outside the 
 <header class="masthead">
 <p class="eyebrow">app-factory</p>
 <h1>Open work</h1>
-<p class="updated">Updated <time datetime="2026-12-13T20:37+10:00">13/12/2026 20:37</time></p>
+<p class="updated">Updated <time datetime="2026-12-14T20:45+10:00">14/12/2026 20:45</time></p>
 </header>
 
 <section class="operator" aria-labelledby="for-the-operator">
@@ -138,6 +138,10 @@ No scripts, no external loads, no secret values, no names of anyone outside the 
 <section class="when today">
 <h3>Today</h3>
 <div class="asks">
+<article class="ask" data-kind="decide" data-id="user-dashboards-decide" data-track="#253 radar-hooves/godswood#1027">
+<h4>Build our own drag-and-resize dashboard grid for every app?</h4>
+<p>The recommendation is to write the grid ourselves in the kit. No library: it copies Deepvue's per-person dashboards, presets and version check. It measured smoothest of the three tried: no dropped frame at four times slower CPU, where gridstack dropped 10 and snapgrid stalled for 170 ms. It adds about 5–8 kB and one MCP tool, so an agent can lay out a dashboard with you; godswood's Spending page goes first. Phones get one column and no editing, as Grafana and Metabase do. The full case is in <a href="docs/research/2026-12-14-user-arranged-dashboards.md">the write-up</a>. Say yes and the build starts.</p>
+</article>
 <article class="ask" data-kind="read" data-id="deepvue-skin-read" data-track="#171">
 <h4>What would make our apps look like Deepvue</h4>
 <p>Deepvue's tech is the same kind as ours, so its look comes from its values: one face, three shades with no shadows, full-width panels, tight rows and one accent. A nine-step plan copies those values, keeps your sidebar, leaves each app only its colour and removes at least 18 pieces of styling machinery. The godswood and eight before-and-after renders are in <a href="docs/research/2026-12-08-deepvue-skin.md">the write-up</a>. The designs to decide from are in Penpot, in the file "Deepvue skin" in the app-factory project. It has four pages: the tokens, the components, what a new app would look like, and godswood and eight before and after. Master looked at every board on 09/12. godswood's budget and eight's rounds come out tighter and calmer: figures in one strip across the top, status as a coloured dot and a word, and no card shadows. That is the Deepvue feel. The four faults master found on that read are fixed in the boards: chat has its message box, a new app's home now holds a figures strip and a table under its title, the selected sidebar row and selected tab show in light mode, and panel headers keep their status inside the edge. Whether this is the look you want is yours to say. Every board is exported in <a href="docs/research/2026-12-08-deepvue-skin/penpot/">penpot/</a>, so you can see them without opening Penpot.</p>
