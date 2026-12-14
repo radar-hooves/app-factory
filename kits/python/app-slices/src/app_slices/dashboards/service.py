@@ -68,13 +68,25 @@ class StaleVersion(DashboardsError):
 # ── Declarations ─────────────────────────────────────────────────────────────
 
 
+def _declared(surface: str) -> None:
+    """Refuse a surface the app declares nothing for: no row is ever written for one.
+
+    Raises:
+        NotFound: no component or preset is declared for `surface`.
+    """
+    if not all_components(surface) and not all_presets(surface):
+        raise NotFound(f"No dashboard surface {surface[:100]!r} is declared")
+
+
 def list_components(surface: str) -> list[schemas.DashboardComponent]:
     """The components declared for `surface`, with their config schemas."""
+    _declared(surface)
     return [_component_read(component) for component in all_components(surface)]
 
 
 def list_presets(surface: str) -> list[schemas.DashboardPreset]:
     """The presets declared for `surface`."""
+    _declared(surface)
     return [
         schemas.DashboardPreset(
             key=p.key,
@@ -220,6 +232,7 @@ def get_dashboard(db: Session, user_id: uuid.UUID, dashboard_id: uuid.UUID) -> s
 
 def list_dashboards(db: Session, user_id: uuid.UUID, surface: str) -> list[schemas.DashboardSummary]:
     """The caller's dashboards on `surface`, by position. A first visit clones the default preset."""
+    _declared(surface)
     rows = _rows(db, user_id, surface)
     if not rows:
         _lock(db, user_id, surface)
@@ -271,6 +284,7 @@ def create_dashboard(
     db: Session, user_id: uuid.UUID, surface: str, name: str, preset: str | None = None
 ) -> schemas.Dashboard:
     """A new dashboard after the caller's last on `surface`: empty, or cloned from the named preset."""
+    _declared(surface)
     items = _items_from(surface, preset, named_only=True)
     _lock(db, user_id, surface)
     last = db.scalar(

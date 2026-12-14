@@ -21,6 +21,7 @@ from app_slices.dashboards import (
     declare_component,
     declare_preset,
     discover,
+    models,
     router,
     schemas,
     service,
@@ -30,6 +31,7 @@ from fastapi import params
 from fastapi.routing import APIRoute
 from httpx import AsyncClient
 from pydantic import BaseModel
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 SURFACE = "spending"
@@ -248,8 +250,24 @@ def test_a_second_visit_finds_the_same_dashboard(
 def test_a_surface_with_no_preset_starts_with_an_empty_dashboard(
     sessions: sessionmaker[Session], make_user: Callable[[], uuid.UUID]
 ) -> None:
-    board = _first(sessions, make_user(), "elsewhere")
+    board = _first(sessions, make_user(), "other")
     assert (board.name, board.items) == ("Dashboard", [])
+
+
+def test_an_undeclared_surface_is_refused_and_writes_no_row(
+    sessions: sessionmaker[Session], make_user: Callable[[], uuid.UUID]
+) -> None:
+    user = make_user()
+    with sessions.begin() as db:
+        for call in (
+            lambda: service.list_dashboards(db, user, "junk"),
+            lambda: service.create_dashboard(db, user, "junk", "X"),
+            lambda: service.list_components("junk"),
+            lambda: service.list_presets("junk"),
+        ):
+            with pytest.raises(NotFound):
+                call()
+        assert db.scalar(select(func.count()).select_from(models.Dashboard)) == 0
 
 
 def test_two_first_visits_at_once_make_one_dashboard(
@@ -560,6 +578,26 @@ async def test_create_reset_and_delete_over_http(client: AsyncClient) -> None:
         "/api/dashboards", json={"surface": SURFACE, "name": "X", "preset": "nope"}, headers=_as("ana")
     )
     assert unknown.status_code == 422
+
+
+async def test_an_undeclared_surface_is_404_and_writes_no_row(
+    client: AsyncClient, sessions: sessionmaker[Session]
+) -> None:
+    for url in ("/api/dashboards?surface=junk", "/api/dashboards/components?surface=junk"):
+        refused = await client.get(url, headers=_as("ana"))
+        assert (refused.status_code, refused.json()["error"]) == (404, "not_found")
+    made = await client.post("/api/dashboards", json={"surface": "junk", "name": "X"}, headers=_as("ana"))
+    assert made.status_code == 404
+    with sessions() as db:
+        assert db.scalar(select(func.count()).select_from(models.Dashboard)) == 0
+
+
+async def test_an_over_long_surface_is_422(client: AsyncClient) -> None:
+    long = "s" * 101
+    assert (await client.get(f"/api/dashboards?surface={long}", headers=_as("ana"))).status_code == 422
+    assert (await client.get(f"/api/dashboards/presets?surface={long}", headers=_as("ana"))).status_code == 422
+    made = await client.post("/api/dashboards", json={"surface": long, "name": "X"}, headers=_as("ana"))
+    assert made.status_code == 422
 
 
 async def test_another_persons_dashboard_is_404_on_every_route(client: AsyncClient) -> None:

@@ -87,23 +87,36 @@ def router(
     routes = APIRouter(dependencies=[gate])
 
     @routes.get("/components", response_model=list[DashboardComponent], operation_id="listDashboardComponents")
-    def list_components(surface: Annotated[str, Query(min_length=1)]) -> list[DashboardComponent]:
+    def list_components(
+        surface: Annotated[str, Query(min_length=1, max_length=100)],
+    ) -> list[DashboardComponent] | JSONResponse:
         """The components the app declares for `surface`: title, sizes and config schema."""
-        return service.list_components(surface)
+        try:
+            return service.list_components(surface)
+        except service.DashboardsError as exc:
+            return _refused(exc)
 
     @routes.get("/presets", response_model=list[DashboardPreset], operation_id="listDashboardPresets")
-    def list_presets(surface: Annotated[str, Query(min_length=1)]) -> list[DashboardPreset]:
+    def list_presets(
+        surface: Annotated[str, Query(min_length=1, max_length=100)],
+    ) -> list[DashboardPreset] | JSONResponse:
         """The presets the app declares for `surface`."""
-        return service.list_presets(surface)
+        try:
+            return service.list_presets(surface)
+        except service.DashboardsError as exc:
+            return _refused(exc)
 
     @routes.get("", response_model=list[DashboardSummary], operation_id="listDashboards")
     def list_dashboards(
-        surface: Annotated[str, Query(min_length=1)],
+        surface: Annotated[str, Query(min_length=1, max_length=100)],
         db: Annotated[Session, Depends(session, scope="function")],
         caller: Annotated[Actor, Depends(actor)],
-    ) -> list[DashboardSummary]:
+    ) -> list[DashboardSummary] | JSONResponse:
         """The caller's dashboards on `surface`, by position; a first visit clones the default preset."""
-        return service.list_dashboards(db, caller.id, surface)
+        try:
+            return service.list_dashboards(db, caller.id, surface)
+        except service.DashboardsError as exc:
+            return _refused(exc)
 
     @routes.post("", response_model=Dashboard, status_code=201, operation_id="createDashboard")
     def create_dashboard(

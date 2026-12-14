@@ -179,10 +179,13 @@ def register_dashboard_tools(mcp: FastMCP) -> None:
             need(item_id=item_id)
         elif action == "replace":
             need(items=items)
-        if action == "components":
-            return _dump(service.list_components(surface or ""))
-        if action == "presets":
-            return _dump(service.list_presets(surface or ""))
+        try:
+            if action == "components":
+                return _dump(service.list_components(surface or ""))
+            if action == "presets":
+                return _dump(service.list_presets(surface or ""))
+        except DashboardsError as exc:
+            raise ToolError(str(exc)) from exc
         try:
             board = uuid.UUID(dashboard_id) if dashboard_id is not None else None
         except ValueError as exc:

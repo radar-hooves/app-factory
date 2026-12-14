@@ -103,16 +103,20 @@ async def _first(client: AsyncClient, uid: str) -> dict[str, Any]:
 # ── The mount ────────────────────────────────────────────────────────────────
 
 
-async def test_any_member_of_the_app_may_use_it_and_nobody_else(client: AsyncClient) -> None:
+async def test_any_member_of_the_app_may_use_it_and_nobody_else(client: AsyncClient, declared: None) -> None:
     url = f"{API}/dashboards/components?surface={SURFACE}"
     assert (await client.get(url, headers=_headers("a-member"))).status_code == 200
     assert (await client.get(url, headers=_headers("chat-only", "chat-helper"))).status_code == 403
     assert (await client.get(url, headers=_headers("no-grants", ""))).status_code == 403
 
 
-async def test_an_app_declaring_nothing_serves_no_components_or_presets(client: AsyncClient) -> None:
-    for what in ("components", "presets"):
-        assert (await client.get(f"{API}/dashboards/{what}?surface={SURFACE}", headers=_headers("ana"))).json() == []
+async def test_an_undeclared_surface_is_404_and_an_over_long_one_422(client: AsyncClient, declared: None) -> None:
+    for what in ("components", "presets", ""):
+        url = f"{API}/dashboards/{what}".rstrip("/")
+        assert (await client.get(f"{url}?surface=junk", headers=_headers("ana"))).status_code == 404
+        assert (await client.get(f"{url}?surface={'s' * 101}", headers=_headers("ana"))).status_code == 422
+    made = await client.post(f"{API}/dashboards", json={"surface": "junk", "name": "X"}, headers=_headers("ana"))
+    assert made.status_code == 404
 
 
 async def test_a_first_visit_clones_the_default_preset(client: AsyncClient, declared: None) -> None:
@@ -196,6 +200,19 @@ async def test_the_tool_acts_for_the_person_the_token_names(
 
     over_http = await client.get(f"{API}/dashboards/{board['id']}", headers=_headers("ana"))
     assert [i["component"] for i in over_http.json()["items"]] == [TOTAL, NOTE]
+
+
+async def test_the_tool_refuses_an_undeclared_surface(
+    client: AsyncClient, declared: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await _first(client, "ana")
+    _as_person(monkeypatch, "ana")
+    async with Client(create_mcp_server()) as mcp:
+        for action in ("components", "presets", "list"):
+            with pytest.raises(ToolError, match="junk"):
+                await mcp.call_tool("dashboards", {"action": action, "surface": "junk"})
+        with pytest.raises(ToolError, match="junk"):
+            await mcp.call_tool("dashboards", {"action": "create", "surface": "junk", "name": "X"})
 
 
 async def test_a_person_who_has_not_signed_in_has_no_dashboards(
