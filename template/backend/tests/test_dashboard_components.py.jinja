@@ -1,0 +1,25 @@
+"""Every component the app declares for a dashboard has a card in the frontend's registry.
+
+The server's declaration is the one list of what exists (`app-factory docs/design/dashboards.md`);
+the frontend only maps a key to a Svelte component. A key declared in an
+`api/<domain>/dashboards.py` and absent from `frontend/src/lib/dashboard-components.ts` would
+render as an empty card, so it fails here. Passes while the app declares nothing.
+"""
+
+from pathlib import Path
+
+from app_slices import dashboards
+
+from {{ package_name }} import api
+
+REGISTRY = Path(__file__).resolve().parents[2] / "frontend" / "src" / "lib" / "dashboard-components.ts"
+
+
+def test_every_declared_component_key_is_written_in_the_frontend_registry() -> None:
+    dashboards.discover(api)
+    keys = [component.key for component in dashboards.all_components()]
+    if not keys:
+        return
+    text = REGISTRY.read_text()
+    missing = [key for key in keys if not any(f"{quote}{key}{quote}" in text for quote in "\"'`")]
+    assert missing == [], f"declared for a dashboard but not mapped to a card in {REGISTRY.name}: {missing}"

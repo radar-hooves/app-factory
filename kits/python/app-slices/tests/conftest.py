@@ -13,7 +13,9 @@ from collections.abc import AsyncIterator, Callable, Iterator
 from typing import Annotated
 
 import pytest
-from app_slices import palette, settings
+from app_slices import dashboards, palette, settings
+from app_slices.dashboards import declare as dashboards_declare
+from app_slices.dashboards.models import Dashboard
 from app_slices.db import metadata
 from app_slices.settings import declare
 from app_slices.settings.models import SettingChange, SettingOverride
@@ -55,7 +57,7 @@ def sessions(engine: Engine) -> Iterator[sessionmaker[Session]]:
     factory = sessionmaker(engine, autoflush=False, expire_on_commit=False)
     yield factory
     with factory.begin() as db:
-        for model in (SettingChange, SettingOverride, User):
+        for model in (Dashboard, SettingChange, SettingOverride, User):
             db.execute(delete(model))
 
 
@@ -77,6 +79,8 @@ def make_user(sessions: sessionmaker[Session]) -> Callable[[], uuid.UUID]:
 def _own_registry(monkeypatch: pytest.MonkeyPatch) -> None:
     """A fresh registry per test, so a test's declarations end with it."""
     monkeypatch.setattr(declare, "_REGISTRY", {})
+    monkeypatch.setattr(dashboards_declare, "_COMPONENTS", {})
+    monkeypatch.setattr(dashboards_declare, "_PRESETS", {})
 
 
 def _gate(*grades: str) -> params.Depends:
@@ -116,6 +120,10 @@ async def client(sessions: sessionmaker[Session]) -> AsyncIterator[AsyncClient]:
             write=_gate("write"),
         ),
         prefix="/api/settings",
+    )
+    app.include_router(
+        dashboards.router(domains=no_domains, session=get_session, actor=current_user, gate=_gate("member")),
+        prefix="/api/dashboards",
     )
     app.include_router(
         palette.router(session=get_session, actor=current_user, read=_gate("read", "write"), write=_gate("write")),

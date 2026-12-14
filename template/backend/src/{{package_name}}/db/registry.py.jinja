@@ -14,6 +14,7 @@ what stops a new table quietly shipping with no access predicate
 (`rules-library/platform/tenancy.md`).
 """
 
+from app_slices.dashboards.models import Dashboard
 from app_slices.settings.models import SettingChange, SettingOverride
 
 {% if 'agent' not in omitted_slices -%}
@@ -84,6 +85,7 @@ WORKSPACE_EXEMPT: dict[type, str] = {
 {%- if 'alerts' not in omitted_slices %}
     Alert: "no per-workspace division: what a machine told this deployment's operator, raised naming no workspace and read under the reserved admin entitlement",
 {%- endif %}
+    Dashboard: "personal-subject: the person who arranged it — one person's arrangement of a page; merging two members onto one row breaks the feature",
     ChoreState: "no per-workspace division: when each chore the app declares is next due, one row per chore for the whole deployment",
     ChoreRun: "no per-workspace division: the record of a chore's run, which is the app's and names no workspace",
     SettingOverride: "app-level settings row: a runtime setting is deployment-wide, read and written under the reserved admin entitlement (app-factory docs/design/settings.md)",

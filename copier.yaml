@@ -83,6 +83,9 @@ _skip_if_exists:
   # THE extension point for frontend/src/routes/(protected)/settings/+layout.svelte:
   # this app's own settings groups, listed before the factory's.
   - frontend/src/lib/settings/app.ts
+  # THE extension point for the dashboards slice: each component key the app declares,
+  # mapped to the Svelte card that draws it.
+  - frontend/src/lib/dashboard-components.ts
   # THE extension point for the Colours settings page: the app's own colours beside
   # the kit's, each labelled by what it paints, and the text-on-fill pairs to guard.
   - frontend/src/lib/settings/palette.ts
@@ -150,6 +153,7 @@ _exclude:
   - "{% if not factory_selftest %}backend/tests/test_app_posture.py{% endif %}"
   - "{% if not factory_selftest %}backend/tests/test_chores.py{% endif %}"
   - "{% if not factory_selftest %}backend/tests/test_chores_gunicorn.py{% endif %}"
+  - "{% if not factory_selftest %}backend/tests/test_dashboards_api.py{% endif %}"
   - "{% if not factory_selftest %}backend/tests/test_database_settings.py{% endif %}"
   - "{% if not factory_selftest %}backend/tests/test_db_roles.py{% endif %}"
   - "{% if not factory_selftest %}backend/tests/test_db_guard.py{% endif %}"

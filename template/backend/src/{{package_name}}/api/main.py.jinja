@@ -12,11 +12,13 @@ operator something, and how the operator changes a runtime setting are
 cross-cutting, and an app that builds its own is diverging on a solved
 problem.
 
-``settings`` and ``palette`` are MOUNTED from the ``app-slices`` kit rather than
+``settings``, ``palette`` and ``dashboards`` are MOUNTED from the ``app-slices`` kit rather than
 stamped: the kit owns their routes, and this file hands them this app's session,
 caller and admin gate, the same dependencies the admin router uses. ``palette``
 is the app's colours, edited on the Colours settings page and served as the
-stylesheet ``app.html`` links.
+stylesheet ``app.html`` links. ``dashboards`` is each person's own arrangement of the app's
+declared components (`app-factory docs/design/dashboards.md`); it offers no component until the
+app declares one in an ``api/<domain>/dashboards.py``, and any signed-in member may use it.
 
 ``agent`` is the factory's too: the personas a person may chat with, over the
 collections they may read (`app-factory docs/design/agent-console.md`), their
@@ -34,8 +36,8 @@ of it: identity resolution in ``api/users/dependencies.py``, module access in
 and app-issued API keys in particular lose to Authentik's own App Passwords.
 """
 
-from app_slices import palette, settings
-from fastapi import APIRouter
+from app_slices import dashboards, palette, settings
+from fastapi import APIRouter, Depends
 
 from {{ package_name }} import api
 from {{ package_name }}.api.admin.router import router as admin_router
@@ -57,7 +59,7 @@ from {{ package_name }}.api.users.dependencies import get_current_user
 from {{ package_name }}.api.users.router import router as users_router
 from {{ package_name }}.api.workspaces.router import router as workspaces_router
 from {{ package_name }}.db.session import get_session
-from {{ package_name }}.entitlements import module_dependency
+from {{ package_name }}.entitlements import module_dependency, require_app_module
 
 api_router = APIRouter()
 api_router.include_router(users_router, prefix="/users", tags=["users"])
@@ -92,6 +94,16 @@ api_router.include_router(
     ),
     prefix="/palette",
     tags=["palette"],
+)
+api_router.include_router(
+    dashboards.router(
+        domains=api,
+        session=get_session,
+        actor=get_current_user,
+        gate=Depends(require_app_module),
+    ),
+    prefix="/dashboards",
+    tags=["dashboards"],
 )
 {%- if 'agent' not in omitted_slices %}
 api_router.include_router(agent_router, prefix="/agent", tags=["agent"])

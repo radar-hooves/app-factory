@@ -29,9 +29,11 @@ Design rules (rules-library/sidekick/sidekick-tooling.md):
 
 import logging
 
+from app_slices import dashboards
 from fastmcp import FastMCP
 from fastmcp.server.middleware import AuthMiddleware
 
+from {{ package_name }} import api
 from {{ package_name }}.mcp.auth import ActorGateMiddleware, person_may, requires, resolve_actor
 {%- if 'alerts' not in omitted_slices %}
 from {{ package_name }}.mcp.dispatchers.alerts import register_alert_tools
@@ -39,6 +41,7 @@ from {{ package_name }}.mcp.dispatchers.alerts import register_alert_tools
 {%- if 'chores' not in omitted_slices %}
 from {{ package_name }}.mcp.dispatchers.chores import register_chore_tools
 {%- endif %}
+from {{ package_name }}.mcp.dispatchers.dashboards import register_dashboard_tools
 {%- if 'feedback' not in omitted_slices %}
 from {{ package_name }}.mcp.dispatchers.feedback import register_feedback_tools
 {%- endif %}
@@ -66,8 +69,8 @@ def create_mcp_server() -> FastMCP:
     # untouched (actors.yaml is its gate).
     mcp.add_middleware(AuthMiddleware(auth=person_may))
 
-    # The feedback, alerts and chores tools come from the factory, same as their
-    # HTTP routers (api/main.py). Register this app's own domain dispatchers
+    # The feedback, alerts, chores and dashboards tools come from the factory, same as
+    # their HTTP routers (api/main.py). Register this app's own domain dispatchers
     # beside them as it grows.
 {%- if 'feedback' not in omitted_slices %}
     register_feedback_tools(mcp)
@@ -78,6 +81,10 @@ def create_mcp_server() -> FastMCP:
 {%- if 'chores' not in omitted_slices %}
     register_chore_tools(mcp)
 {%- endif %}
+    # Inert until the app declares a component, so an app with no dashboards keeps its tool count.
+    dashboards.discover(api)
+    if dashboards.all_components():
+        register_dashboard_tools(mcp)
 
     @mcp.tool(meta=requires())
     def health_check() -> dict[str, str]:

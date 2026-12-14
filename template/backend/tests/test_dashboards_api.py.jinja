@@ -1,0 +1,269 @@
+"""The dashboards slice as `api/main.py` and `mcp/server.py` mount it: this app's gate, caller and tool.
+
+The slice itself is proved in its kit (`kits/python/app-slices`); what only an app can prove is
+the mount: any signed-in member reaches their own dashboards and nobody else's, the declared
+components appear on the page, and the `dashboards` tool exists only for an app that declares
+one and acts only for the person behind the token.
+
+The `dashboards` tool opens its OWN session (`get_session_factory()()`); `_reuse_test_session`
+hands it this test's SAVEPOINT-scoped session instead, so a write over `/mcp` is visible to the
+HTTP reads that follow and rolls back with everything else.
+"""
+
+import json
+from collections.abc import Iterator
+from typing import Any
+
+import pytest
+from app_slices import dashboards
+from app_slices.dashboards import declare
+from fastmcp import Client
+from fastmcp.exceptions import ToolError
+from httpx import AsyncClient
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from {{ package_name }} import api
+from {{ package_name }}.exchange import Asker
+from {{ package_name }}.mcp.dispatchers import dashboards as dashboards_dispatcher
+from {{ package_name }}.mcp.server import create_mcp_server
+
+from tests.support.api import API
+
+SURFACE = "selftest"
+TOTAL = "selftest.total"
+NOTE = "selftest.note"
+
+
+class TotalConfig(BaseModel):
+    period: str = "month"
+
+
+def _headers(uid: str, entitlements: str = "example") -> dict[str, str]:
+    return {"x-authentik-uid": uid, "x-authentik-username": uid, "x-authentik-entitlements": entitlements}
+
+
+class _ReuseSession:
+    """`with factory() as s: ...` that hands back an already-open session unclosed."""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def __enter__(self) -> Session:
+        return self._session
+
+    def __exit__(self, *exc_info: object) -> None:
+        return None
+
+
+@pytest.fixture(autouse=True)
+def _reuse_test_session(monkeypatch: pytest.MonkeyPatch, session: Session) -> None:
+    monkeypatch.setattr(dashboards_dispatcher, "get_session_factory", lambda: lambda: _ReuseSession(session))
+
+
+@pytest.fixture(autouse=True)
+def _own_registry(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Whatever the app declares is set aside, so these tests declare their own and leave none behind."""
+    dashboards.discover(api)
+    monkeypatch.setattr(declare, "_COMPONENTS", {})
+    monkeypatch.setattr(declare, "_PRESETS", {})
+    yield
+
+
+@pytest.fixture
+def declared() -> None:
+    dashboards.declare_component(
+        TOTAL,
+        surface=SURFACE,
+        title="Total",
+        description="A total",
+        size=(6, 4),
+        min=(3, 2),
+        max=(12, 8),
+        config=TotalConfig,
+    )
+    dashboards.declare_component(NOTE, surface=SURFACE, title="Note", description="A note", size=(8, 3))
+    dashboards.declare_preset(
+        "start",
+        surface=SURFACE,
+        title="Start",
+        default=True,
+        items=[{"component": TOTAL, "config": {"period": "year"}, "x": 0, "y": 0, "w": 6, "h": 4}],
+    )
+
+
+async def _first(client: AsyncClient, uid: str) -> dict[str, Any]:
+    listed = await client.get(f"{API}/dashboards?surface={SURFACE}", headers=_headers(uid))
+    assert listed.status_code == 200, listed.text
+    one = await client.get(f"{API}/dashboards/{listed.json()[0]['id']}", headers=_headers(uid))
+    body: dict[str, Any] = one.json()
+    return body
+
+
+# ── The mount ────────────────────────────────────────────────────────────────
+
+
+async def test_any_member_of_the_app_may_use_it_and_nobody_else(client: AsyncClient) -> None:
+    url = f"{API}/dashboards/components?surface={SURFACE}"
+    assert (await client.get(url, headers=_headers("a-member"))).status_code == 200
+    assert (await client.get(url, headers=_headers("chat-only", "chat-helper"))).status_code == 403
+    assert (await client.get(url, headers=_headers("no-grants", ""))).status_code == 403
+
+
+async def test_an_app_declaring_nothing_serves_no_components_or_presets(client: AsyncClient) -> None:
+    for what in ("components", "presets"):
+        assert (await client.get(f"{API}/dashboards/{what}?surface={SURFACE}", headers=_headers("ana"))).json() == []
+
+
+async def test_a_first_visit_clones_the_default_preset(client: AsyncClient, declared: None) -> None:
+    board = await _first(client, "ana")
+    assert (board["name"], board["version"], len(board["items"])) == ("Start", 1, 1)
+    assert board["items"][0]["config"] == {"period": "year"}
+
+
+async def test_a_write_moves_the_etag_and_a_stale_write_is_409(client: AsyncClient, declared: None) -> None:
+    board = await _first(client, "ana")
+    url = f"{API}/dashboards/{board['id']}"
+    assert (await client.get(url, headers=_headers("ana"))).headers["etag"] == '"1"'
+    assert (await client.get(url, headers=_headers("ana") | {"if-none-match": '"1"'})).status_code == 304
+
+    moved = [{**board["items"][0], "x": 6}]
+    written = await client.put(url, json={"items": moved, "version": 1}, headers=_headers("ana"))
+    assert (written.status_code, written.json()["version"]) == (200, 2)
+    assert (await client.get(url, headers=_headers("ana") | {"if-none-match": '"1"'})).status_code == 200
+
+    stale = await client.put(url, json={"items": [], "version": 1}, headers=_headers("ana"))
+    assert stale.status_code == 409
+    assert (stale.json()["error"], stale.json()["dashboard"]["version"]) == ("stale_version", 2)
+
+
+async def test_another_persons_dashboard_is_404(client: AsyncClient, declared: None) -> None:
+    board = await _first(client, "ana")
+    url = f"{API}/dashboards/{board['id']}"
+    assert (await client.get(url, headers=_headers("ben"))).status_code == 404
+    assert (await client.put(url, json={"items": [], "version": 1}, headers=_headers("ben"))).status_code == 404
+    assert (await client.delete(url, headers=_headers("ben"))).status_code == 404
+    assert (await client.get(url, headers=_headers("ana"))).status_code == 200
+
+
+# ── The `dashboards` tool ────────────────────────────────────────────────────
+
+
+async def _tools() -> set[str]:
+    async with Client(create_mcp_server()) as mcp:
+        return {tool.name for tool in await mcp.list_tools()}
+
+
+async def test_the_tool_exists_only_for_an_app_that_declares_a_component(declared: None) -> None:
+    assert "dashboards" in await _tools()
+    declare._COMPONENTS.clear()
+    declare._PRESETS.clear()
+    assert "dashboards" not in await _tools()
+
+
+def _as_person(monkeypatch: pytest.MonkeyPatch, uid: str) -> None:
+    asker = Asker(sub=uid, app="selftest", username=uid, groups=(), entitlements=("example",))
+    monkeypatch.setattr(dashboards_dispatcher, "current_asker", lambda: asker)
+
+
+async def _call(mcp: Client, **arguments: Any) -> Any:
+    result = await mcp.call_tool("dashboards", arguments)
+    return json.loads(result.content[0].text)  # type: ignore[union-attr]
+
+
+async def test_a_call_without_a_person_is_refused(declared: None) -> None:
+    """No exchanged token behind it: a machine actor, or stdio."""
+    async with Client(create_mcp_server()) as mcp:
+        with pytest.raises(ToolError, match="not as a machine"):
+            await mcp.call_tool("dashboards", {"action": "list", "surface": SURFACE})
+
+
+async def test_the_tool_acts_for_the_person_the_token_names(
+    client: AsyncClient, declared: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    board = await _first(client, "ana")  # signs ana in, making her users row
+    _as_person(monkeypatch, "ana")
+    async with Client(create_mcp_server()) as mcp:
+        listed = await _call(mcp, action="list", surface=SURFACE)
+        assert [d["id"] for d in listed] == [board["id"]]
+
+        components = await _call(mcp, action="components", surface=SURFACE)
+        assert {c["key"] for c in components} == {TOTAL, NOTE}
+        assert [p["key"] for p in await _call(mcp, action="presets", surface=SURFACE)] == ["start"]
+
+        added = await _call(mcp, action="add", dashboard_id=board["id"], component=NOTE, config={})
+        assert (added["version"], added["items"][-1]["component"], added["items"][-1]["y"]) == (2, NOTE, 4)
+
+    over_http = await client.get(f"{API}/dashboards/{board['id']}", headers=_headers("ana"))
+    assert [i["component"] for i in over_http.json()["items"]] == [TOTAL, NOTE]
+
+
+async def test_a_person_who_has_not_signed_in_has_no_dashboards(
+    declared: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _as_person(monkeypatch, "never-seen")
+    async with Client(create_mcp_server()) as mcp:
+        with pytest.raises(ToolError, match="has not signed in"):
+            await mcp.call_tool("dashboards", {"action": "list", "surface": SURFACE})
+
+
+async def test_the_tool_never_reaches_another_persons_dashboard(
+    client: AsyncClient, declared: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    board = await _first(client, "ana")
+    await _first(client, "ben")
+    _as_person(monkeypatch, "ben")
+    async with Client(create_mcp_server()) as mcp:
+        for arguments in (
+            {"action": "get"},
+            {"action": "add", "component": NOTE, "config": {}},
+            {"action": "delete", "confirm": True},
+        ):
+            with pytest.raises(ToolError, match="No dashboard"):
+                await mcp.call_tool("dashboards", {"dashboard_id": board["id"], **arguments})
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [{"action": "remove", "item_id": "x"}, {"action": "replace", "items": []}, {"action": "delete"}],
+)
+async def test_a_destructive_action_needs_confirm(
+    client: AsyncClient, declared: None, monkeypatch: pytest.MonkeyPatch, arguments: dict[str, Any]
+) -> None:
+    board = await _first(client, "ana")
+    _as_person(monkeypatch, "ana")
+    async with Client(create_mcp_server()) as mcp:
+        with pytest.raises(ToolError, match="needs confirm=True"):
+            await mcp.call_tool("dashboards", {"dashboard_id": board["id"], **arguments})
+        item = board["items"][0]["id"]
+        removed = await _call(mcp, action="remove", dashboard_id=board["id"], item_id=item, confirm=True)
+        assert removed["items"] == []
+        replaced = await _call(
+            mcp,
+            action="replace",
+            dashboard_id=board["id"],
+            items=[{"component": NOTE, "config": {}, "x": 0, "y": 0, "w": 8, "h": 3}],
+            confirm=True,
+        )
+        assert [i["component"] for i in replaced["items"]] == [NOTE]
+        gone = await _call(mcp, action="delete", dashboard_id=board["id"], confirm=True)
+        assert gone == {"deleted": board["id"]}
+
+
+async def test_a_stale_expected_version_is_refused_naming_the_current_one(
+    client: AsyncClient, declared: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    board = await _first(client, "ana")
+    _as_person(monkeypatch, "ana")
+    async with Client(create_mcp_server()) as mcp:
+        item = board["items"][0]["id"]
+        moved = await _call(mcp, action="move", dashboard_id=board["id"], item_id=item, x=2, expected_version=1)
+        assert (moved["version"], moved["items"][0]["x"]) == (2, 2)
+        # Omitted: written over whatever is there now.
+        pinned = await _call(mcp, action="move", dashboard_id=board["id"], item_id=item, pinned=True)
+        assert pinned["version"] == 3
+        with pytest.raises(ToolError, match="version 3"):
+            await mcp.call_tool(
+                "dashboards",
+                {"action": "move", "dashboard_id": board["id"], "item_id": item, "x": 9, "expected_version": 1},
+            )

@@ -1,0 +1,206 @@
+"""MCP tool over the dashboards slice: an agent arranges a person's dashboards with them.
+
+It acts for the PERSON behind the exchanged token (`mcp.auth.current_asker`), on that person's
+own dashboards, as the REST routes do for the person at the browser. A machine caller or stdio
+has no person and is refused. The slice is the kit's (`app_slices.dashboards`); this is the thin
+dispatcher over its service, registered only when the app declares a component
+(`mcp/server.py`), so an app with no dashboards keeps its tool count.
+"""
+
+import asyncio
+import uuid
+from typing import Any, Literal
+
+from app_slices.dashboards import DashboardsError, service
+from fastmcp import FastMCP
+from fastmcp.exceptions import ToolError
+from sqlalchemy.orm import Session
+
+from {{ package_name }}.api.users import service as users_service
+from {{ package_name }}.db.session import get_session_factory
+from {{ package_name }}.mcp.auth import current_asker, requires
+
+Action = Literal["components", "list", "get", "create", "add", "move", "remove", "replace", "delete", "presets"]
+_DESTRUCTIVE = {"remove", "replace", "delete"}
+
+
+def _dump(value: Any) -> Any:
+    if isinstance(value, list):
+        return [_dump(item) for item in value]
+    return value.model_dump(mode="json") if hasattr(value, "model_dump") else value
+
+
+def _act(db: Session, me: uuid.UUID, action: str, p: dict[str, Any]) -> Any:
+    """One action of the service, as the person `me`."""
+    board, item, version = p["board"], p["item_id"], p["expected_version"]
+    match action:
+        case "list":
+            return service.list_dashboards(db, me, p["surface"])
+        case "get":
+            return service.get_dashboard(db, me, board)
+        case "create":
+            return service.create_dashboard(db, me, p["surface"], p["name"], p["preset"])
+        case "add":
+            return service.add_item(
+                db,
+                me,
+                board,
+                p["component"],
+                p["config"],
+                x=p["x"],
+                y=p["y"],
+                w=p["w"],
+                h=p["h"],
+                expected_version=version,
+            )
+        case "move":
+            return service.move_item(
+                db,
+                me,
+                board,
+                item,
+                x=p["x"],
+                y=p["y"],
+                w=p["w"],
+                h=p["h"],
+                pinned=p["pinned"],
+                expected_version=version,
+            )
+        case "remove":
+            return service.remove_item(db, me, board, item, expected_version=version)
+        case "replace":
+            return service.replace_items(db, me, board, p["items"], expected_version=version)
+        case _:
+            service.delete_dashboard(db, me, board)
+            return {"deleted": str(board)}
+
+
+def _run(uid: str, action: str, params: dict[str, Any]) -> Any:
+    """`action` as the person with this Authentik uid, in one transaction; the answer as JSON."""
+    with get_session_factory()() as session:
+        user = users_service.get_by_uid(session, uid)
+        if user is None or not user.is_active:
+            raise ToolError("This person has not signed in to the app yet, so has no dashboards")
+        try:
+            answer = _act(session, user.id, action, params)
+        except DashboardsError as exc:
+            raise ToolError(str(exc)) from exc
+        session.commit()
+        return _dump(answer)
+
+
+def register_dashboard_tools(mcp: FastMCP) -> None:
+    """Register the `dashboards` dispatcher on `mcp`."""
+
+    @mcp.tool(meta=requires())
+    async def dashboards(
+        action: Action,
+        surface: str | None = None,
+        dashboard_id: str | None = None,
+        name: str | None = None,
+        preset: str | None = None,
+        component: str | None = None,
+        config: dict[str, Any] | None = None,
+        item_id: str | None = None,
+        items: list[dict[str, Any]] | None = None,
+        x: int | None = None,
+        y: int | None = None,
+        w: int | None = None,
+        h: int | None = None,
+        pinned: bool | None = None,
+        expected_version: int | None = None,
+        confirm: bool = False,
+    ) -> Any:
+        """Read and arrange the calling person's dashboards: grids of this app's own components.
+
+        A dashboard is a 24-column grid of items, each a declared component at x, y, w, h (columns
+        and rows from the top left). Every write returns the whole dashboard with its new
+        `version`. Acts for the person behind the token; a machine caller is refused.
+
+        Actions:
+            components: the components declared for `surface`: key, title, description, default,
+                min and max size, and the JSON Schema of its config. Needs `surface`.
+            presets: the layouts the app ships for `surface`. Needs `surface`.
+            list: the person's dashboards on `surface` (id, name, position, version); a first
+                visit creates one from the default preset. Needs `surface`.
+            get: one dashboard with its items. Needs `dashboard_id`.
+            create: a new dashboard, empty or cloned from `preset`. Needs `surface` and `name`.
+            add: add one card. Needs `dashboard_id`, `component` and `config` (checked against the
+                component's schema). With no `x`/`y` it goes below the lowest card; `w`/`h` default
+                to the component's size.
+            move: move, resize or pin one card. Needs `dashboard_id`, `item_id` and any of
+                `x`, `y`, `w`, `h`, `pinned`.
+            remove: remove one card. Needs `dashboard_id`, `item_id` and `confirm=True`.
+            replace: set every card at once, for composing a dashboard in one go. Needs
+                `dashboard_id`, `items` (each `{component, config, x, y, w, h, pinned?}`; an item
+                with no `id` gets one) and `confirm=True`.
+            delete: delete a dashboard. Needs `dashboard_id` and `confirm=True`.
+
+        Args:
+            action: one of the actions above.
+            surface: the app's page the dashboard belongs to, as `components` names it.
+            dashboard_id: a dashboard's id, from `list`.
+            name: the new dashboard's name. create only.
+            preset: a preset key from `presets`. create only.
+            component: a component key from `components`. add only.
+            config: the component's config. add only.
+            item_id: a card's id, from `get`. move and remove.
+            items: the whole layout. replace only.
+            x: column from the left, 0 to 23.
+            y: row from the top, 0 or more.
+            w: width in columns, within the component's min and max.
+            h: height in rows, within the component's min and max.
+            pinned: a pinned card is never pushed by the others. move only.
+            expected_version: the version you last read. A write to a dashboard that has moved
+                on is refused naming the current version, never retried; omit it to write over
+                whatever version is there now.
+            confirm: must be True for remove, replace and delete.
+        """
+        if action in _DESTRUCTIVE and not confirm:
+            raise ToolError(f"{action} needs confirm=True")
+        asker = current_asker()
+        if asker is None:
+            raise ToolError("Dashboards belong to a person: call as the person, not as a machine")
+
+        def need(**given: object) -> None:
+            missing = [key for key, value in given.items() if value is None]
+            if missing:
+                raise ToolError(f"{action} needs {', '.join(missing)}")
+
+        if action in {"components", "presets", "list", "create"}:
+            need(surface=surface)
+        else:
+            need(dashboard_id=dashboard_id)
+        if action == "create":
+            need(name=name)
+        elif action == "add":
+            need(component=component, config=config)
+        elif action in {"move", "remove"}:
+            need(item_id=item_id)
+        elif action == "replace":
+            need(items=items)
+        if action == "components":
+            return _dump(service.list_components(surface or ""))
+        if action == "presets":
+            return _dump(service.list_presets(surface or ""))
+        try:
+            board = uuid.UUID(dashboard_id) if dashboard_id is not None else None
+        except ValueError as exc:
+            raise ToolError(f"dashboard_id {dashboard_id!r} is not a dashboard id") from exc
+        params = {
+            "surface": surface,
+            "board": board,
+            "name": name,
+            "preset": preset,
+            "component": component,
+            "config": config,
+            "item_id": item_id,
+            "items": items,
+            "x": x,
+            "y": y,
+            "w": w,
+            "h": h,
+            "pinned": pinned,
+            "expected_version": expected_version,
+        }
+        return await asyncio.to_thread(_run, asker.sub, action, params)
