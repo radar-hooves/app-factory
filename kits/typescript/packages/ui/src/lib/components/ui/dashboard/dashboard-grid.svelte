@@ -68,6 +68,8 @@
 	const KEY_IDLE_MS = 400;
 	const SLOP = 10;
 	const EDGE = 64;
+	/** Rows of room a gesture keeps below the bottom card: the grid's height changes in steps of this, never per frame (a height change relayouts the whole page). */
+	const HEADROOM = 16;
 	const uid = $props.id();
 
 	type Place = { x: number; y: number; w: number; h: number; pinned: boolean };
@@ -128,14 +130,15 @@
 	const colW = $derived(Math.max(1, (width - gap * (cols - 1)) / cols));
 	const pitchX = $derived(colW + gap);
 	const pitchY = $derived(rowHeight + gap);
-	const rows = $derived.by(() => {
+	const contentRows = $derived.by(() => {
 		let max = 0;
 		for (const id of ids) {
 			const p = place[id];
 			if (p) max = Math.max(max, p.y + p.h);
 		}
-		return Math.max(max, holdRows);
+		return max;
 	});
+	const rows = $derived(Math.max(contentRows, holdRows));
 	/** Phone: reading order (y, then x), each card its own height, stacked. */
 	const stack = $derived.by(() => {
 		const out: Record<string, number> = {};
@@ -376,7 +379,7 @@
 		if (!g) return;
 		g.armed = true;
 		g.timer = undefined;
-		holdRows = rows;
+		holdRows = contentRows + HEADROOM;
 		ongesture?.(true);
 		drag = { id: g.id, x: g.ox, y: g.oy, w: g.ow, h: g.oh };
 		window.addEventListener('keydown', escape, true);
@@ -404,6 +407,11 @@
 		}
 		g.ev = e;
 		if (!g.raf) g.raf = requestAnimationFrame(frame);
+	}
+
+	/** Grow the held height in whole steps once the cards reach its edge. */
+	function grow() {
+		if (contentRows >= holdRows) holdRows = contentRows + HEADROOM;
 	}
 
 	function frame() {
@@ -437,6 +445,7 @@
 			if (key !== g.key) {
 				g.key = key;
 				applyLayout(resolveMove(g.base, g.id, cx, cy, cols));
+				grow();
 			}
 		} else {
 			drag.w = Math.min(Math.max(g.minW, g.ow + dx), g.maxW);
@@ -447,6 +456,7 @@
 			if (key !== g.key) {
 				g.key = key;
 				applyLayout(resolveResize(g.base, g.id, w, h, cols));
+				grow();
 			}
 		}
 	}

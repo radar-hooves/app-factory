@@ -2,6 +2,18 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.14] - 2026-12-15
+
+Need: a page people arrange themselves from an app's own components, which an agent can also lay out over MCP (consumer: godswood, Spending, godswood#1027; the operator's ruling of 14/12/2026 on radar-hooves/app-factory#253).
+
+### Added
+
+- **`@poodle64/ui/dashboard`**: `Dashboard` (the connected surface over the factory's `/api/dashboards` routes: a switcher, Arrange, a palette of declared components, pin, remove, reset to preset, new dashboard; saves on drop with the version, takes the server's copy with a toast on 409, polls every 2 s with `If-None-Match` while idle) and `DashboardGrid` (the pure 24-column grid). react-grid-layout's compaction, move and resize maths, ported under its MIT notice and fuzz-tested against the npm package. Placement and card content are separate stores, so a drag, resize, save or poll never re-renders or refetches an unchanged card. Arranging shows a dot grid; cards light up on hover, focus and drag; others slide aside by transform; drops snap and compact. Arrow keys move, Shift+arrows resize, touch arms on a long press, the page auto-scrolls near an edge, per-card min and max hold, and a live region announces each step. Below 768 px of its own width it is one column with no editing.
+
+### Consumer must change
+
+Nothing; an app that wants a dashboard takes `^2026.12.14` with the factory release that carries the `dashboards` slice.
+
 ## [2026.12.13] - 2026-12-13
 
 Need: a stamped app compares two versions of a screen side by side for weeks and keeps the winner, with no per-app copy of the switch (consumer: godswood, on the operator's word 13/12/2026).
