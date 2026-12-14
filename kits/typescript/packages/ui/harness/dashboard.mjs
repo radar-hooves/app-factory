@@ -120,7 +120,12 @@ const snap = (page) =>
 			renders: window.__renders,
 			fetches: window.__fetches,
 			puts: window.__server.puts,
-			handles: document.querySelectorAll('[data-handle]').length
+			handles: document.querySelectorAll('[data-handle]').length,
+			dom: [...document.querySelectorAll('[data-slot=dashboard-card]')].map((el) => {
+				const r = el.getBoundingClientRect();
+				return [el.dataset.id, r.y - grid.y, r.x - grid.x];
+			}),
+			focused: document.activeElement?.dataset?.id
 		};
 	});
 
@@ -139,6 +144,8 @@ function overlaps(s) {
 	return bad;
 }
 
+/** Tab order is reading order: each card in the DOM sits at or after the one before (row, then column). */
+const inReadingOrder = (s) => s.dom.every((c, i) => i === 0 || c[1] > s.dom[i - 1][1] + 1 || (Math.abs(c[1] - s.dom[i - 1][1]) <= 1 && c[2] >= s.dom[i - 1][2] - 1));
 const moved = (a, b) => Math.abs(a.x - b.x) > 1 || Math.abs(a.y - b.y) > 1 || Math.abs(a.w - b.w) > 1 || Math.abs(a.h - b.h) > 1;
 const stat = (frames) => {
 	const sorted = [...frames].sort((x, y) => x - y);
@@ -226,6 +233,7 @@ const midProbe = (page, id) => () =>
 		check(`drag @${tag}: another card was pushed`, Object.keys(after.cards).some((id) => id !== 'c0' && moved(before.cards[id], after.cards[id])), 'at least one sibling changed cell');
 		let bad = overlaps(after);
 		check(`drag @${tag}: no overlap, none out of bounds, 30 present`, bad.length === 0 && Object.keys(after.cards).length === 30, `${bad.length} problems ${bad.slice(0, 3).join(', ')}; cards ${Object.keys(after.cards).length}`);
+		check(`drag @${tag}: DOM order is reading order and the dragged card kept focus`, inReadingOrder(after) && after.focused === dragId, `reading order ${inReadingOrder(after)}, focused ${after.focused}`);
 		check(`drag @${tag}: saved once`, after.puts - before.puts === 1, `PUTs ${before.puts}→${after.puts}`);
 		flat(`drag @${tag}`, after);
 
@@ -275,22 +283,42 @@ const midProbe = (page, id) => () =>
 
 	// Keyboard: arrows move, Shift+arrows resize, focus stays, counters stay flat.
 	before = await snap(page);
-	const kb = pick(before, [esc]);
+	// A card with free columns to its right (nothing in its row band within 170 px), so four steps right all land.
+	const kb = Object.keys(before.cards).find((id) => {
+		const A = before.cards[id];
+		return !['c3', 'c17', esc].includes(id) && A.x + A.w < before.grid.w - 250 && !Object.entries(before.cards).some(([o, B]) => o !== id && B.y < A.y + A.h && A.y < B.y + B.h && B.x >= A.x + A.w - 1 && B.x < A.x + A.w + 170);
+	});
 	await page.locator(`[data-id=${kb}]`).focus();
-	await page.keyboard.press('ArrowRight');
-	await page.keyboard.press('ArrowRight');
+	for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight');
+	await page.waitForTimeout(250); // the slide is 200 ms; the save waits for 400 ms of quiet
+	const early = await snap(page);
+	check('keyboard: four quick presses move the card at once and save nothing yet', moved(before.cards[kb], early.cards[kb]) && early.puts === before.puts, `${kb} x ${before.cards[kb].x | 0} → ${early.cards[kb].x | 0}, PUTs ${before.puts}→${early.puts}`);
+	await page.waitForTimeout(900);
+	after = await snap(page);
+	check('keyboard: four quick presses make exactly one PUT', after.puts - before.puts === 1, `PUTs ${before.puts}→${after.puts}`);
+	check('keyboard: after the save the DOM is in reading order and the card keeps focus', inReadingOrder(after) && after.focused === kb, `reading order ${inReadingOrder(after)}, focused ${after.focused}`);
+	flat('keyboard (arrows)', after);
+	const mid = after;
 	await page.keyboard.press('Shift+ArrowRight');
 	await page.keyboard.press('Shift+ArrowDown');
-	await page.waitForTimeout(500);
+	await page.waitForTimeout(900);
 	after = await snap(page);
-	const focused = await page.evaluate(() => document.activeElement?.dataset?.id);
+	const focused = after.focused;
 	const say = await page.locator('[role=status][aria-live=polite]').first().textContent();
-	check('keyboard: a card moves and resizes', moved(before.cards[kb], after.cards[kb]), `${kb} ${before.cards[kb].x | 0},${before.cards[kb].y | 0} ${before.cards[kb].w | 0}x${before.cards[kb].h | 0} → ${after.cards[kb].x | 0},${after.cards[kb].y | 0} ${after.cards[kb].w | 0}x${after.cards[kb].h | 0}`);
+	check('keyboard: a card resizes', after.cards[kb].w !== mid.cards[kb].w || after.cards[kb].h !== mid.cards[kb].h, `${kb} ${mid.cards[kb].w | 0}x${mid.cards[kb].h | 0} → ${after.cards[kb].w | 0}x${after.cards[kb].h | 0}`);
 	check('keyboard: focus stays on the card, the move is announced', focused === kb && /Resized|Moved/.test(say), `focused ${focused}, announced "${say.trim()}"`);
 	const bad = overlaps(after);
 	check('keyboard: no overlap, none out of bounds, 30 present', bad.length === 0 && Object.keys(after.cards).length === 30, `${bad.length} problems`);
-	check('keyboard: steps are saved, queued while one is in flight', after.puts - before.puts >= 1 && after.puts - before.puts <= 4, `PUTs ${before.puts}→${after.puts}`);
-	flat('keyboard', after);
+	check('keyboard: two quick resize steps make one PUT', after.puts - mid.puts === 1, `PUTs ${mid.puts}→${after.puts}`);
+	// Blur saves at once.
+	await page.keyboard.press('ArrowLeft');
+	const pre = await snap(page);
+	await page.locator('body').click({ position: { x: 2, y: 2 } });
+	await page.waitForTimeout(120);
+	const post = await snap(page);
+	check('keyboard: blur saves the pending step before the idle timer', post.puts - pre.puts === 1, `PUTs ${pre.puts}→${post.puts}`);
+	flat('keyboard', post);
+
 
 	// Polling: an agent's edit appears, unchanged cards neither re-render nor refetch.
 	before = await snap(page);
@@ -380,6 +408,8 @@ const midProbe = (page, id) => () =>
 	const arrange = await page.getByRole('button', { name: 'Arrange', exact: true }).isVisible();
 	check('phone: one column, each card full width', xs.size === 1 && full, `distinct x ${[...xs]}, grid ${s.grid.w | 0}px`);
 	check('phone: no drag handles, no Arrange', s.handles === 0 && !arrange, `handles ${s.handles}, Arrange visible ${arrange}`);
+	const actions = await page.getByRole('button', { name: 'Dashboard actions' }).isVisible();
+	check('phone: no actions menu (no editing)', !actions, `actions menu visible ${actions}`);
 	check('phone: no overlap', overlaps(s).length === 0, `${overlaps(s).length} problems`);
 	const order = await page.evaluate(() => [...document.querySelectorAll('[data-slot=dashboard-card]')].map((el) => [el.dataset.id, el.getBoundingClientRect().top]).sort((a, b) => a[1] - b[1]).map((e) => e[0]));
 	const server = await page.evaluate(() => window.__server.items.map((c) => [c.id, c.y, c.x]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map((e) => e[0]));

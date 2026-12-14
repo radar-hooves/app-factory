@@ -11,7 +11,7 @@
 	captured at pointer-down, never from the live one.
 -->
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { cn } from '#lib/utils.js';
 	import Grip from '#lib/icons/dots-six-vertical.svelte';
 	import Pin from '#lib/icons/push-pin.svelte';
@@ -65,6 +65,7 @@
 
 	const PHONE = 768;
 	const HOLD_MS = 250;
+	const KEY_IDLE_MS = 400;
 	const SLOP = 10;
 	const EDGE = 64;
 	const uid = $props.id();
@@ -97,13 +98,21 @@
 		key: string;
 		startKey: string;
 		scroller: HTMLElement | null;
+		/** Grid and scroller edges at pointer-down, with the scroll offsets they were read at: a frame adds the scroll since, and reads no layout. */
+		rl: number;
+		rt: number;
+		wx: number;
+		wy: number;
+		st: number;
+		et: number;
+		eb: number;
 	};
 
 	/** id -> cell. The engine rewrites it in place. */
 	const place: Record<string, Place> = $state({});
 	/** id -> what to render. Written only when a card is added, removed or its own config changes. */
 	let content = $state.raw<Record<string, Entry>>({});
-	/** Insertion order, never re-sorted: a keyed move would drop the focused card's focus. */
+	/** DOM order: reading order (y, then x) after every committed gesture, never mid-gesture. */
 	let ids = $state.raw<string[]>([]);
 	let drag = $state<Drag | null>(null);
 	let holdRows = $state(0);
@@ -111,6 +120,8 @@
 	let status = $state('');
 	let root: HTMLElement | undefined;
 	let g: Gesture | null = null;
+	/** A keyboard step waiting for its keys to go idle before it is saved. */
+	let keyTimer: ReturnType<typeof setTimeout> | undefined;
 
 	const narrow = $derived(width > 0 && width < PHONE);
 	const canEdit = $derived(editing && !narrow);
@@ -252,13 +263,35 @@
 		void constraints;
 		void cols;
 		untrack(() => {
-			if (g?.armed) return;
+			if (g?.armed || keyTimer) return;
 			reconcile(incoming);
+			settle();
 		});
 	});
 
 	const snapshot = (): DashboardItem[] =>
 		ids.map((id) => ({ id, component: content[id]!.component, config: content[id]!.config, ...place[id]! }));
+
+	/**
+	 * Put the cards in reading order in the DOM so Tab follows what the eye does. The keyed
+	 * block moves existing nodes only (nothing re-renders or refetches); a moved node can lose
+	 * focus, so the focused card gets it back.
+	 */
+	function settle() {
+		const order = [...ids].sort((a, b) => {
+			const p = place[a];
+			const q = place[b];
+			return p && q ? p.y - q.y || p.x - q.x : 0;
+		});
+		if (order.every((id, i) => id === ids[i])) return;
+		const held = document.activeElement;
+		ids = order;
+		if (held instanceof HTMLElement && root?.contains(held)) {
+			void tick().then(() => {
+				if (held.isConnected && document.activeElement !== held) held.focus({ preventScroll: true });
+			});
+		}
+	}
 
 	// --- announcements -------------------------------------------------------
 	let flip = false;
@@ -279,6 +312,7 @@
 
 	function down(e: PointerEvent) {
 		if (!canEdit || g || (e.pointerType === 'mouse' && e.button !== 0)) return;
+		flushKeys();
 		const t = e.target as Element;
 		const handle = t.closest<HTMLElement>('[data-handle]');
 		const card = t.closest<HTMLElement>('[data-id]');
@@ -293,6 +327,8 @@
 		const hi = clampSize(item, 1e6, 1e6, cols);
 		const rect = root!.getBoundingClientRect();
 		const b = box(id);
+		const scroller = scrollParent(root!);
+		const sr = scroller?.getBoundingClientRect();
 		const span = (n: number, size: number) => n * size + (n - 1) * gap;
 		g = {
 			id,
@@ -318,7 +354,14 @@
 			maxH: hi.h * pitchY - gap,
 			key: `${p.x},${p.y},${p.w},${p.h}`,
 			startKey: `${p.x},${p.y},${p.w},${p.h}`,
-			scroller: scrollParent(root!)
+			scroller,
+			rl: rect.left,
+			rt: rect.top,
+			wx: window.scrollX,
+			wy: window.scrollY,
+			st: scroller?.scrollTop ?? 0,
+			et: sr ? sr.top : 0,
+			eb: sr ? sr.bottom : window.innerHeight
 		};
 		handle.setPointerCapture(e.pointerId);
 		if (g.touch) g.timer = setTimeout(arm, HOLD_MS);
@@ -369,8 +412,8 @@
 		if (!g.armed || !g.ev || !drag) return;
 		const e = g.ev;
 		const s = g.scroller;
-		const edgeTop = s ? s.getBoundingClientRect().top : 0;
-		const edgeBottom = s ? s.getBoundingClientRect().bottom : window.innerHeight;
+		const edgeTop = g.et - (s ? window.scrollY - g.wy : 0);
+		const edgeBottom = g.eb - (s ? window.scrollY - g.wy : 0);
 		let dy = 0;
 		if (e.clientY < edgeTop + EDGE) dy = -Math.ceil(((edgeTop + EDGE - e.clientY) / EDGE) * 20);
 		else if (e.clientY > edgeBottom - EDGE) dy = Math.ceil(((e.clientY - (edgeBottom - EDGE)) / EDGE) * 20);
@@ -380,9 +423,10 @@
 			else window.scrollBy(0, dy);
 			if ((s ? s.scrollTop : window.scrollY) !== before) g.raf = requestAnimationFrame(frame);
 		}
-		const rect = root!.getBoundingClientRect();
-		const dx = e.clientX - rect.left - g.rx;
-		const dyy = e.clientY - rect.top - g.ry;
+		const left = g.rl - (window.scrollX - g.wx);
+		const top = g.rt - (window.scrollY - g.wy) - (s ? s.scrollTop - g.st : 0);
+		const dx = e.clientX - left - g.rx;
+		const dyy = e.clientY - top - g.ry;
 		let key: string;
 		if (g.mode === 'move') {
 			drag.x = Math.min(Math.max(0, g.ox + dx), Math.max(0, width - g.ow));
@@ -442,6 +486,7 @@
 			return p.x !== l.x || p.y !== l.y || p.w !== l.w || p.h !== l.h;
 		});
 		end();
+		settle();
 		if (!moved) return say(`Dropped ${title} where it was`);
 		say(
 			mode === 'move'
@@ -490,6 +535,18 @@
 				? `Resized ${title} to ${p.w} columns by ${p.h} rows`
 				: `Moved ${title} to ${where(id)}`
 		);
+		if (!keyTimer) ongesture?.(true);
+		clearTimeout(keyTimer);
+		keyTimer = setTimeout(flushKeys, KEY_IDLE_MS);
+	}
+
+	/** The layout already changed per key; the save and the DOM reorder wait for the keys to go idle, or blur. */
+	function flushKeys() {
+		if (keyTimer === undefined) return;
+		clearTimeout(keyTimer);
+		keyTimer = undefined;
+		settle();
+		ongesture?.(false);
 		onchange?.(snapshot());
 	}
 
@@ -506,23 +563,30 @@
 		el.addEventListener('pointerup', up);
 		el.addEventListener('pointercancel', cancel);
 		el.addEventListener('keydown', key);
+		el.addEventListener('focusout', flushKeys);
 		return () => {
 			el.removeEventListener('pointerdown', down);
 			el.removeEventListener('pointermove', move);
 			el.removeEventListener('pointerup', up);
 			el.removeEventListener('pointercancel', cancel);
 			el.removeEventListener('keydown', key);
+			el.removeEventListener('focusout', flushKeys);
+			flushKeys();
 			end();
 		};
 	}
 
 	// A card the person unpins mid-way, or editing turned off, leaves nothing armed.
 	$effect(() => {
-		if (!canEdit) untrack(() => finish(false));
+		if (!canEdit)
+			untrack(() => {
+				flushKeys();
+				finish(false);
+			});
 	});
 
 	const dots = $derived(
-		`background-image:radial-gradient(circle at 1px 1px,color-mix(in oklch,var(--foreground) 38%,transparent) 1px,transparent 0);` +
+		`background-image:radial-gradient(circle at 1.5px 1.5px,color-mix(in oklch,var(--foreground) 55%,transparent) 1.5px,transparent 0);` +
 			`background-size:${pitchX}px ${pitchY}px;background-position:${-gap / 2}px ${-gap / 2}px`
 	);
 </script>
@@ -569,13 +633,14 @@
 				{@attach focusable}
 				class={cn(
 					'bg-surface-2 text-card-foreground border-border absolute top-0 left-0 flex flex-col overflow-hidden rounded-lg border',
-					'transition-transform duration-200 ease-out motion-reduce:transition-none',
-					'data-[dragging]:z-20 data-[dragging]:transition-none',
+					'[transition:transform_200ms_ease-out,box-shadow_120ms_ease-out,border-color_120ms_ease-out] motion-reduce:[transition:none]',
+					'data-[dragging]:z-20 data-[dragging]:[transition:none]',
 					// Own compositor layers while arranging: a card moving never re-rasters the dot grid beneath it.
+					// The light-up is a box-shadow on the one card hovered, focused or dragged: no filter, no layout.
 					canEdit &&
-						'will-change-transform hover:border-primary/60 hover:ring-primary/25 hover:shadow-lg hover:ring-2 focus-visible:border-primary focus-visible:ring-primary/35 focus-visible:shadow-lg focus-visible:ring-2 focus-visible:outline-none',
+						'will-change-transform hover:border-primary hover:z-10 hover:shadow-[0_0_0_2px_color-mix(in_oklab,var(--primary)_60%,transparent),0_0_20px_2px_color-mix(in_oklab,var(--primary)_32%,transparent)] focus-visible:border-primary focus-visible:z-10 focus-visible:outline-none focus-visible:shadow-[0_0_0_2px_var(--primary),0_0_22px_3px_color-mix(in_oklab,var(--primary)_40%,transparent)]',
 					canEdit &&
-						'data-[dragging]:border-primary data-[dragging]:ring-primary/30 data-[dragging]:shadow-xl data-[dragging]:ring-2'
+						'data-[dragging]:border-primary data-[dragging]:scale-[1.012] data-[dragging]:shadow-[0_0_0_2px_var(--primary),0_0_30px_6px_color-mix(in_oklab,var(--primary)_45%,transparent),0_16px_32px_-6px_color-mix(in_oklab,var(--foreground)_35%,transparent)]'
 				)}
 				style="transform:translate({b.x}px,{b.y}px);width:{b.w}px;height:{b.h}px"
 			>

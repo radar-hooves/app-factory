@@ -25,12 +25,18 @@
 		w.__renders++;
 	});
 
+	/** The body's height: a short card shows the number alone, at a size that fits. */
+	let height = $state(0);
+	const short = $derived(height > 0 && height < 56);
+
 	const path = $derived(series.map((v, i) => `${i ? 'L' : 'M'}${(i * 300) / 199},${100 - v}`).join(''));
 </script>
 
-<div class="flex h-full flex-col justify-between">
-	<span class="text-2xl font-semibold tabular-nums">{config.n * 137 + 400}</span>
-	<svg viewBox="0 0 300 100" preserveAspectRatio="none" class="text-primary h-full min-h-4 w-full">
-		<path d={path} fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke" />
-	</svg>
+<div class="flex h-full min-h-0 flex-col gap-1" bind:clientHeight={height}>
+	<span class={['leading-none font-semibold tabular-nums', short ? 'text-base' : 'text-2xl']}>{config.n * 137 + 400}</span>
+	{#if !short}
+		<svg viewBox="0 0 300 100" preserveAspectRatio="none" class="text-primary min-h-0 w-full flex-1">
+			<path d={path} fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke" />
+		</svg>
+	{/if}
 </div>

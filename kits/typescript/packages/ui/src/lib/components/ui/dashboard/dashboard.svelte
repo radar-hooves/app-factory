@@ -328,7 +328,10 @@
 				>
 					{editing ? 'Done' : 'Arrange'}
 				</Button>
-				<ActionsDropdown actions={menu} label="Dashboard actions" />
+				<!-- Phones have no editing: the menu holds only editing actions, so it goes with Arrange. -->
+				<div class="hidden @3xl:block [&_button_svg:not([class*='size-'])]:size-7">
+					<ActionsDropdown actions={menu} label="Dashboard actions" />
+				</div>
 			</div>
 		</div>
 
