@@ -79,7 +79,7 @@ else {
 
 const URL_BASE = `http://127.0.0.1:${PORT}/?surface=dashboard`;
 
-async function open(scheme, viewport) {
+async function open(scheme, viewport, phoneSizing = false) {
 	const context = await browser.newContext({ colorScheme: scheme, viewport });
 	const page = await context.newPage();
 	page.on('pageerror', (e) => check('no page error', false, String(e.message).split('\n')[0]));
@@ -99,8 +99,8 @@ async function open(scheme, viewport) {
 			return window.__frames;
 		};
 	});
-	await page.goto(URL_BASE);
-	await page.waitForFunction(() => window.__fetches >= 30 && document.querySelectorAll('[data-slot=dashboard-card]').length === 30);
+	await page.goto(URL_BASE + (phoneSizing ? '&phone-sizing=1' : ''));
+	await page.waitForFunction((count) => window.__fetches >= count && document.querySelectorAll('[data-slot=dashboard-card]').length === count, phoneSizing ? 2 : 30);
 	await page.waitForTimeout(600);
 	return { context, page };
 }
@@ -414,6 +414,66 @@ const midProbe = (page, id) => () =>
 	const order = await page.evaluate(() => [...document.querySelectorAll('[data-slot=dashboard-card]')].map((el) => [el.dataset.id, el.getBoundingClientRect().top]).sort((a, b) => a[1] - b[1]).map((e) => e[0]));
 	const server = await page.evaluate(() => window.__server.items.map((c) => [c.id, c.y, c.x]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map((e) => e[0]));
 	check('phone: reading order is by row then column', JSON.stringify(order) === JSON.stringify(server), `first ${order.slice(0, 5)} | expected ${server.slice(0, 5)}`);
+	await context.close();
+}
+
+// ---------------------------------------------------------------------------
+// Phone sizing: intrinsic text and an explicitly sized chart through Dashboard.
+// ---------------------------------------------------------------------------
+{
+	const { context, page } = await open('light', { width: 411, height: 844 }, true);
+	const sizes = await page.evaluate(() => {
+		const textCard = document.querySelector('[data-id=text]');
+		const chartCard = document.querySelector('[data-id=chart]');
+		const text = textCard.querySelector('[data-phone-text]');
+		const header = textCard.firstElementChild;
+		const body = textCard.lastElementChild;
+		const style = getComputedStyle(body);
+		const border = getComputedStyle(textCard);
+		const chartBody = chartCard.lastElementChild;
+		const chartStyle = getComputedStyle(chartBody);
+		const svg = chartCard.querySelector('svg');
+		const chartRect = chartBody.getBoundingClientRect();
+		const svgRect = svg.getBoundingClientRect();
+		const grid = document.querySelector('[data-slot=dashboard-grid]');
+		return {
+			text: text.getBoundingClientRect().height,
+			header: header.getBoundingClientRect().height,
+			padding: parseFloat(style.paddingTop) + parseFloat(style.paddingBottom),
+			borders: parseFloat(border.borderTopWidth) + parseFloat(border.borderBottomWidth),
+			textCard: textCard.getBoundingClientRect().height,
+			chartCard: chartCard.getBoundingClientRect().height,
+			chartBody: chartRect.height - parseFloat(chartStyle.paddingTop) - parseFloat(chartStyle.paddingBottom),
+			chartWidth: chartRect.width - parseFloat(chartStyle.paddingLeft) - parseFloat(chartStyle.paddingRight),
+			svgHeight: svgRect.height,
+			svgWidth: svgRect.width,
+			gap: chartCard.getBoundingClientRect().top - textCard.getBoundingClientRect().bottom,
+			declaredGap: parseFloat(getComputedStyle(grid).rowGap),
+			handles: document.querySelectorAll('[data-handle]').length,
+			puts: window.__server.puts
+		};
+	});
+	const natural = sizes.text + sizes.header + sizes.padding + sizes.borders;
+	check('phone 411: short text uses its natural card height', Math.abs(sizes.textCard - natural) < 1,
+		`card ${sizes.textCard}px = text ${sizes.text}px + header ${sizes.header}px + padding ${sizes.padding}px + borders ${sizes.borders}px`);
+	check('phone 411: declared chart height is the total card height', Math.abs(sizes.chartCard - 200) < 1,
+		`card ${sizes.chartCard}px, declared 200px`);
+	check('phone 411: SVG fills the chart body', Math.abs(sizes.svgHeight - sizes.chartBody) < 1 && Math.abs(sizes.svgWidth - sizes.chartWidth) < 1,
+		`SVG ${sizes.svgWidth}×${sizes.svgHeight}px, body content ${sizes.chartWidth}×${sizes.chartBody}px`);
+	check('phone 411: cards retain the grid gap', sizes.gap > 0 && Math.abs(sizes.gap - sizes.declaredGap) < 1,
+		`gap ${sizes.gap}px, declared ${sizes.declaredGap}px`);
+	const arrange = await page.getByRole('button', { name: 'Arrange', exact: true }).isVisible();
+	const actions = await page.getByRole('button', { name: 'Dashboard actions' }).isVisible();
+	check('phone 411: sized cards remain read only', sizes.handles === 0 && !arrange && !actions && sizes.puts === 0,
+		`handles ${sizes.handles}, Arrange ${arrange}, actions ${actions}, PUTs ${sizes.puts}`);
+
+	await page.setViewportSize({ width: 844, height: 411 });
+	await page.waitForSelector('[data-slot=dashboard-grid]:not([data-narrow])');
+	const desktopCards = await page.locator('[data-slot=dashboard-card]').evaluateAll(
+		(cards) => cards.map((card) => card.getBoundingClientRect().height)
+	);
+	check('wide grid: both cards use four grid rows', desktopCards.length === 2 && desktopCards.every((height) => height === 152),
+		`card heights ${desktopCards.join(', ')}px`);
 	await context.close();
 }
 

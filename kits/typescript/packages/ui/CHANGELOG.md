@@ -2,6 +2,10 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.15] - 2026-12-15
+
+Phone dashboard cards fit their content so godswood Spending can show its chart sooner (radar-hooves/app-factory#253). Pass `phoneHeights={{ waterfall: 240 }}` to `Dashboard` or `DashboardGrid` to set a 240 px total card height for the `waterfall` component on phones.
+
 ## [2026.12.14] - 2026-12-15
 
 Need: a page people arrange themselves from an app's own components, which an agent can also lay out over MCP (consumer: godswood, Spending, godswood#1027; the operator's ruling of 14/12/2026 on radar-hooves/app-factory#253).

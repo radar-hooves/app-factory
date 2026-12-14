@@ -31,6 +31,7 @@
 	let {
 		items,
 		components,
+		phoneHeights = {},
 		constraints = {},
 		titles = {},
 		cols = 24,
@@ -46,6 +47,8 @@
 		items: DashboardItem[];
 		/** Component key to the Svelte component that renders that card's body. */
 		components: Record<string, DashboardCard>;
+		/** Total card heights in pixels by component key on phones. Other cards fit their content. */
+		phoneHeights?: Record<string, number>;
 		constraints?: DashboardConstraints;
 		/** Component key to the title shown in the card's header strip. */
 		titles?: Record<string, string>;
@@ -139,34 +142,10 @@
 		return max;
 	});
 	const rows = $derived(Math.max(contentRows, holdRows));
-	/** Phone: reading order (y, then x), each card its own height, stacked. */
-	const stack = $derived.by(() => {
-		const out: Record<string, number> = {};
-		if (!narrow) return out;
-		const order = ids
-			.map((id) => ({ id, p: place[id]! }))
-			.filter((e) => e.p)
-			.sort((a, b) => a.p.y - b.p.y || a.p.x - b.p.x);
-		let y = 0;
-		for (const { id, p } of order) {
-			out[id] = y;
-			y += p.h * pitchY;
-		}
-		return out;
-	});
-	const totalPx = $derived.by(() => {
-		if (!narrow) return Math.max(0, rows * pitchY - gap);
-		let end = 0;
-		for (const id of ids) {
-			const p = place[id];
-			if (p) end = Math.max(end, (stack[id] ?? 0) + p.h * pitchY - gap);
-		}
-		return end;
-	});
+	const totalPx = $derived(Math.max(0, rows * pitchY - gap));
 
 	function box(id: string) {
 		const p = place[id]!;
-		if (narrow) return { x: 0, y: stack[id] ?? 0, w: width, h: p.h * pitchY - gap };
 		return {
 			x: p.x * pitchX,
 			y: p.y * pitchY,
@@ -607,8 +586,8 @@
 	data-slot="dashboard-grid"
 	data-editing={canEdit ? '' : undefined}
 	data-narrow={narrow ? '' : undefined}
-	class={cn('relative w-full rounded-lg', className)}
-	style="height:{totalPx}px;{canEdit ? dots : ''}"
+	class={cn('relative w-full rounded-lg', narrow && 'flex flex-col', className)}
+	style={narrow ? `gap:${gap}px` : `height:${totalPx}px;${canEdit ? dots : ''}`}
 >
 	<p id="{uid}-help" class="sr-only">
 		Arrow keys move the focused card one cell. Shift with an arrow key resizes it one cell. Drag a
@@ -629,7 +608,8 @@
 			{@const entry = content[id]}
 			{@const Body = entry ? components[entry.component] : undefined}
 			{@const dragged = drag?.id === id}
-			{@const b = dragged && drag ? drag : box(id)}
+			{@const b = narrow ? undefined : dragged && drag ? drag : box(id)}
+			{@const phoneHeight = narrow && entry ? phoneHeights[entry.component] : undefined}
 			{@const pinned = place[id]?.pinned ?? false}
 			<div
 				data-id={id}
@@ -642,7 +622,8 @@
 				aria-describedby={canEdit ? `${uid}-help` : undefined}
 				{@attach focusable}
 				class={cn(
-					'bg-surface-2 text-card-foreground border-border absolute top-0 left-0 flex flex-col overflow-hidden rounded-lg border',
+					'bg-surface-2 text-card-foreground border-border flex flex-col overflow-hidden rounded-lg border',
+					!narrow && 'absolute top-0 left-0',
 					'[transition:transform_200ms_ease-out,box-shadow_120ms_ease-out,border-color_120ms_ease-out] motion-reduce:[transition:none]',
 					'data-[dragging]:z-20 data-[dragging]:[transition:none]',
 					// Own compositor layers while arranging: a card moving never re-rasters the dot grid beneath it.
@@ -652,7 +633,9 @@
 					canEdit &&
 						'data-[dragging]:border-primary data-[dragging]:scale-[1.012] data-[dragging]:shadow-[0_0_0_2px_var(--primary),0_0_30px_6px_color-mix(in_oklab,var(--primary)_45%,transparent),0_16px_32px_-6px_color-mix(in_oklab,var(--foreground)_35%,transparent)]'
 				)}
-				style="transform:translate({b.x}px,{b.y}px);width:{b.w}px;height:{b.h}px"
+				style={b
+					? `transform:translate(${b.x}px,${b.y}px);width:${b.w}px;height:${b.h}px`
+					: phoneHeight === undefined ? undefined : `height:${phoneHeight}px`}
 			>
 				<div
 					data-handle={canEdit && !pinned ? 'move' : undefined}

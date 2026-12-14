@@ -55,11 +55,11 @@ export function thirtyCards(): Item[] {
 	});
 }
 
-export function installServer() {
+export function installServer(items: Item[] = thirtyCards()) {
 	const state = {
 		id: 'd1',
 		version: 1,
-		items: thirtyCards(),
+		items,
 		gets: 0,
 		notModified: 0,
 		puts: 0,

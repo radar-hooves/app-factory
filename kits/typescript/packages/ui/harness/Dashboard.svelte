@@ -13,10 +13,18 @@
 	const w = window as unknown as { __renders: number; __fetches: number; __server: unknown };
 	w.__renders = 0;
 	w.__fetches = 0;
-	w.__server = installServer();
+	const phoneSizing = new URLSearchParams(location.search).has('phone-sizing');
+	w.__server = installServer(
+		phoneSizing
+			? [
+					{ id: 'text', component: 'text', config: { n: 0, mode: 'text' }, x: 0, y: 0, w: 6, h: 4, pinned: false },
+					{ id: 'chart', component: 'card', config: { n: 1, mode: 'chart' }, x: 6, y: 0, w: 6, h: 4, pinned: false }
+				]
+			: undefined
+	);
 </script>
 
 <div class="bg-background text-foreground min-h-screen p-4">
-	<Dashboard surface="harness" components={{ card: Card }} />
+	<Dashboard surface="harness" components={{ card: Card, text: Card }} phoneHeights={{ card: 200 }} />
 </div>
 <Toaster />

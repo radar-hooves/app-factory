@@ -34,6 +34,7 @@
 	let {
 		surface,
 		components,
+		phoneHeights,
 		/** The request function; the app's own where its API client stamps every call. */
 		fetch: send,
 		endpoint = '/api/dashboards',
@@ -45,6 +46,8 @@
 		surface: string;
 		/** Component key to the Svelte component that renders that card. */
 		components: Record<string, DashboardCard>;
+		/** Total card heights in pixels by component key on phones. Other cards fit their content. */
+		phoneHeights?: Record<string, number>;
 		fetch?: typeof fetch;
 		endpoint?: string;
 		onunauthorized?: () => void;
@@ -349,6 +352,7 @@
 		<DashboardGrid
 			{items}
 			{components}
+			{phoneHeights}
 			{constraints}
 			{titles}
 			cols={COLS}

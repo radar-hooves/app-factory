@@ -5,7 +5,7 @@
 	 * counts its effect runs (2 after settling) and `__fetches` its loads, so a
 	 * gesture that re-renders or refetches any card shows up as a number.
 	 */
-	let { config }: { config: { n: number } } = $props();
+	let { config }: { config: { n: number; mode?: 'text' | 'chart' } } = $props();
 
 	const w = window as unknown as { __renders: number; __fetches: number };
 	let series = $state<number[]>([]);
@@ -32,11 +32,17 @@
 	const path = $derived(series.map((v, i) => `${i ? 'L' : 'M'}${(i * 300) / 199},${100 - v}`).join(''));
 </script>
 
-<div class="flex h-full min-h-0 flex-col gap-1" bind:clientHeight={height}>
-	<span class={['leading-none font-semibold tabular-nums', short ? 'text-base' : 'text-2xl']}>{config.n * 137 + 400}</span>
-	{#if !short}
-		<svg viewBox="0 0 300 100" preserveAspectRatio="none" class="text-primary min-h-0 w-full flex-1">
-			<path d={path} fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke" />
-		</svg>
-	{/if}
-</div>
+{#if config.mode === 'text'}
+	<p data-phone-text class="text-sm">A short note.</p>
+{:else}
+	<div class="flex h-full min-h-0 flex-col gap-1" bind:clientHeight={height}>
+		{#if config.mode !== 'chart'}
+			<span class={['leading-none font-semibold tabular-nums', short ? 'text-base' : 'text-2xl']}>{config.n * 137 + 400}</span>
+		{/if}
+		{#if !short || config.mode === 'chart'}
+			<svg viewBox="0 0 300 100" preserveAspectRatio="none" class="text-primary min-h-0 w-full flex-1">
+				<path d={path} fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke" />
+			</svg>
+		{/if}
+	</div>
+{/if}
