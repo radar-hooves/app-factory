@@ -433,7 +433,7 @@ function deterministic(path: string, origin: string, shots: Shot[]): string[] {
 	const out: string[] = [];
 	// A route may name a fragment (`/budgets/1#hours`, never landed on) and a query
 	// (`/budget?view=review`), whose parameters the page must land with.
-	const [route, search = ''] = path.split('#')[0].split('?');
+	const [route, search = ''] = (path.split('#')[0] ?? path).split('?');
 	const wanted = [...new URLSearchParams(search)];
 	for (const x of shots) {
 		const at = `${x.width} px: `;
