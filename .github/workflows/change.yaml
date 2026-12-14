@@ -631,9 +631,28 @@ jobs:
       # Before the verdict, so a red run names it too: the commits since main's last green run.
       - name: 'tested ${{ needs.plan.outputs.base }}..${{ needs.plan.outputs.head }}'
         run: 'true'
+      # Results only: a wide plan makes the whole `needs` context (every leg's outputs) past the
+      # kernel's per-string exec limit (E2BIG), so the step never receives it.
       - name: Every leg succeeded or was skipped
         env:
-          NEEDS: ${{ toJSON(needs) }}
+          R_plan: ${{ needs.plan.result }}
+          R_member: ${{ needs.member.result }}
+          R_group: ${{ needs.group.result }}
+          R_carrier: ${{ needs.carrier.result }}
+          R_carrier_group: ${{ needs.carrier-group.result }}
+          R_library: ${{ needs.library.result }}
+          R_sweep: ${{ needs.sweep.result }}
+          R_repo: ${{ needs.repo.result }}
+          R_precommit: ${{ needs.precommit.result }}
+          R_build: ${{ needs.build.result }}
+          R_deploy: ${{ needs.deploy.result }}
+          R_publish_library: ${{ needs.publish-library.result }}
+          R_publish: ${{ needs.publish.result }}
         run: |
-          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
-          jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<<"$NEEDS" >/dev/null
+          bad=0
+          for v in $(compgen -v R_); do
+            r=${!v}
+            echo "${v#R_}: $r"
+            [ "$r" = success ] || [ "$r" = skipped ] || bad=1
+          done
+          exit $bad
