@@ -25,7 +25,7 @@
 	import { toast } from 'svelte-sonner';
 	import * as AlertDialog from '@poodle64/ui/alert-dialog';
 	import { AppDialog } from '@poodle64/ui/app-dialog';
-	import { PageAside } from '@poodle64/ui/app-shell';
+	import { PageAside, type PageColumnState } from '@poodle64/ui/app-shell';
 	import { Badge } from '@poodle64/ui/badge';
 	import { Button } from '@poodle64/ui/button';
 	import { EmptyState } from '@poodle64/ui/empty-state';
@@ -292,12 +292,21 @@
 		</ul>
 	</Panel>
 
-	<PageAside label="This {noun}" icon={Users}>
+	<PageAside label="This {noun}" icon={Users} body={membersAside} />
+	{#snippet membersAside(aside: PageColumnState)}
 		<div class="space-y-6">
 			<Panel title={workspace.name} subtitle="You are {auth.activeRole ?? 'a member'}">
 				{#snippet action()}
 					{#if isOwner}
-						<Button variant="ghost" size="sm" onclick={openRename} data-testid="workspace-rename">
+						<Button
+							variant="ghost"
+							size="sm"
+							onclick={() => {
+								aside.close();
+								openRename();
+							}}
+							data-testid="workspace-rename"
+						>
 							<Pencil />Rename
 						</Button>
 					{/if}
@@ -399,7 +408,7 @@
 				{/if}
 			</Panel>
 		</div>
-	</PageAside>
+	{/snippet}
 {/if}
 
 <AppDialog bind:open={renameOpen} title="Rename {noun}" size="xs">

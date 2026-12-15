@@ -1,7 +1,11 @@
 import { z } from 'zod';
 
 export const workspaceNameSchema = z.object({
-	name: z.string().trim().min(1, 'Name is required').max(255, 'Use 255 characters or fewer')
+	name: z
+		.string()
+		.trim()
+		.min(1, 'Name is required')
+		.refine((name) => Array.from(name).length <= 255, 'Use 255 characters or fewer')
 });
 
 export const workspaceInvitationSchema = z.object({

@@ -215,6 +215,7 @@ test('a person granted a seat chooses the shared workspace, and every request ca
 	expect(
 		(await memberships(page.request)).find((m) => m.workspace.id === own.id)?.workspace.name
 	).toBe(renamed);
+	if (await showAside.isVisible()) await showAside.click();
 	await page.getByTestId('workspace-rename').click();
 	await name.fill(own.name);
 	await rename.click();
