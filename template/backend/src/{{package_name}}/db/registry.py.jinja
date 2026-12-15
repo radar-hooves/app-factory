@@ -34,6 +34,7 @@ from {{ package_name }}.api.users.models import User
 from {{ package_name }}.api.workspaces.models import Workspace, WorkspaceMembership
 from {{ package_name }}.db.base import Base
 from {{ package_name }}.db.environment import DeploymentEnvironmentMarker
+from {{ package_name }}.rate_limit_storage import RateLimitCounter
 
 # Models that legitimately carry no workspace column at all, each with the reason
 # it does not. Three kinds qualify and no fourth
@@ -68,6 +69,7 @@ from {{ package_name }}.db.environment import DeploymentEnvironmentMarker
 # a bare integer and a discriminator that takes referential integrity off the
 # ledger. Neither is worth a tidier table list.
 WORKSPACE_EXEMPT: dict[type, str] = {
+    RateLimitCounter: "no per-workspace division: deployment-wide caller/route quotas, enforced before identity or workspace resolution",
     User: "identity — a user exists before any workspace, and membership is resolved from this table",
     Workspace: "the workspace itself — rows are scoped TO it",
     WorkspaceMembership: "the grant that resolution reads; scoping it by workspace would be circular",

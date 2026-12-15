@@ -48,6 +48,7 @@ from {{ package_name }}.api.chores.models import (
 from {{ package_name }}.config import get_settings
 from {{ package_name }}.db.session import get_engine, get_session_factory
 from {{ package_name }}.exceptions import ConflictError, NotFoundError
+from {{ package_name }}.rate_limit_storage import CHORES as RATE_LIMIT_CHORES
 
 logger = logging.getLogger(__name__)
 
@@ -97,7 +98,8 @@ def declared() -> tuple[Chore, ...]:
     Raises:
         RuntimeError: a declaration is malformed, duplicated, or has no positive period.
     """
-    chores = (*_FACTORY_CHORES, *getattr(app_hooks, "CHORES", ()))
+    rate_limit_chores = RATE_LIMIT_CHORES if get_settings().security.rate_limit_enabled else ()
+    chores = (*_FACTORY_CHORES, *rate_limit_chores, *getattr(app_hooks, "CHORES", ()))
     validate(chores)
     return chores
 

@@ -1,0 +1,131 @@
+"""PostgreSQL fixed-window counters for the app's one limits strategy."""
+
+from collections.abc import Generator
+from contextlib import contextmanager
+from datetime import datetime, timedelta
+from typing import ClassVar
+
+from limits.storage import Storage
+from sqlalchemy import BigInteger, DateTime, Text, text
+from sqlalchemy.engine import Connection
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Mapped, mapped_column
+
+from {{ package_name }}.api.chores.declaration import Chore
+from {{ package_name }}.db.base import Base
+from {{ package_name }}.db.session import get_engine
+from {{ package_name }}.exceptions import BusyError
+
+_SCHEME = "household-postgres"
+STORAGE_URI = f"{_SCHEME}://"
+
+
+class RateLimitCounter(Base):
+    __tablename__ = "rate_limit_counters"
+
+    key: Mapped[str] = mapped_column(Text, primary_key=True)
+    count: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+
+
+class RateLimitStorageUnavailable(BusyError):
+    error_code = "service_unavailable"
+
+    def __init__(self) -> None:
+        super().__init__("Rate limit storage is unavailable. Please retry later.", retry_after=1)
+
+
+@contextmanager
+def _transaction() -> Generator[Connection]:
+    # Independent of the request's transaction: a failed handler still spent its quota.
+    try:
+        with get_engine().begin() as connection:
+            connection.execute(text("SET LOCAL statement_timeout = '1000ms'"))
+            yield connection
+    except SQLAlchemyError:
+        # Driver exceptions may contain credentials or bound caller keys.
+        raise RateLimitStorageUnavailable() from None
+
+
+_INCREMENT = text("""
+    INSERT INTO rate_limit_counters AS counter (key, count, expires_at)
+    VALUES (:key, :amount, statement_timestamp() + make_interval(secs => :expiry))
+    ON CONFLICT (key) DO UPDATE SET
+        count = CASE WHEN counter.expires_at <= statement_timestamp()
+                     THEN EXCLUDED.count ELSE counter.count + EXCLUDED.count END,
+        expires_at = CASE WHEN counter.expires_at <= statement_timestamp()
+                          THEN statement_timestamp() + make_interval(secs => :expiry)
+                          ELSE counter.expires_at END
+    RETURNING count
+""")
+
+
+class PostgresStorage(Storage):
+    STORAGE_SCHEME: ClassVar[list[str]] = [_SCHEME]  # type: ignore[misc]
+
+    @property
+    def base_exceptions(self) -> type[Exception]:
+        return RateLimitStorageUnavailable
+
+    def incr(self, key: str, expiry: int, amount: int = 1) -> int:
+        with _transaction() as connection:
+            return int(connection.execute(_INCREMENT, {"key": key, "expiry": expiry, "amount": amount}).scalar_one())
+
+    def get(self, key: str) -> int:
+        with _transaction() as connection:
+            return int(
+                connection.execute(
+                    text(
+                        "SELECT count FROM rate_limit_counters WHERE key = :key AND expires_at > statement_timestamp()"
+                    ),
+                    {"key": key},
+                ).scalar_one_or_none()
+                or 0
+            )
+
+    def get_expiry(self, key: str) -> float:
+        with _transaction() as connection:
+            return float(
+                connection.execute(
+                    text(
+                        "SELECT extract(epoch FROM COALESCE("
+                        "(SELECT expires_at FROM rate_limit_counters WHERE key = :key AND expires_at > statement_timestamp()), "
+                        "statement_timestamp()))"
+                    ),
+                    {"key": key},
+                ).scalar_one()
+            )
+
+    def check(self) -> bool:
+        with _transaction() as connection:
+            connection.execute(text("SELECT 1 FROM rate_limit_counters LIMIT 1"))
+        return True
+
+    def reset(self) -> int:
+        with _transaction() as connection:
+            return connection.execute(text("DELETE FROM rate_limit_counters")).rowcount
+
+    def clear(self, key: str) -> None:
+        with _transaction() as connection:
+            connection.execute(text("DELETE FROM rate_limit_counters WHERE key = :key"), {"key": key})
+
+
+def _prune() -> str:
+    with _transaction() as connection:
+        deleted = connection.execute(
+            text("DELETE FROM rate_limit_counters WHERE expires_at <= statement_timestamp()")
+        ).rowcount
+    return f"deleted {deleted} expired rate-limit counter(s)"
+
+
+CHORES = (
+    Chore(
+        name="rate-limit-retention",
+        run_once=_prune,
+        period=timedelta(minutes=5),
+        purpose="Delete expired rate-limit buckets so inactive callers leave no counters behind.",
+        kind="operational",
+        acts=True,
+        autonomy="R2",
+    ),
+)
