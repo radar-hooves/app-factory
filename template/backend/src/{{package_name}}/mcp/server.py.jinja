@@ -45,6 +45,7 @@ from {{ package_name }}.mcp.dispatchers.dashboards import register_dashboard_too
 {%- if 'feedback' not in omitted_slices %}
 from {{ package_name }}.mcp.dispatchers.feedback import register_feedback_tools
 {%- endif %}
+from {{ package_name }}.mcp.errors import TypedErrorMiddleware
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +69,7 @@ def create_mcp_server() -> FastMCP:
     # on call and on list; an undeclared tool is closed to a person. A machine is
     # untouched (actors.yaml is its gate).
     mcp.add_middleware(AuthMiddleware(auth=person_may))
+    mcp.add_middleware(TypedErrorMiddleware())
 
     # The feedback, alerts, chores and dashboards tools come from the factory, same as
     # their HTTP routers (api/main.py). Register this app's own domain dispatchers

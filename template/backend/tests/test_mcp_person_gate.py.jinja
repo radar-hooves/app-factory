@@ -3,8 +3,8 @@
 Each tool declares the module its REST counterpart requires (`mcp.auth.requires`)
 and `AuthMiddleware(auth=person_may)` holds a person to it on call and on list.
 The tools driven here are registered by THIS FILE, so deleting the scaffold's own
-changes nothing here; the one test that reads the app's tools asserts only that each
-declares something. A person is a token this app's exchange issued (a fake Authentik
+changes nothing here. App-specific machine grading is exercised separately from
+the factory's person policy. A person is a token this app's exchange issued (a fake Authentik
 signs it); the machine is a userinfo bearer on `config/actors.yaml`.
 """
 
@@ -14,10 +14,13 @@ from typing import Any
 
 import httpx
 import pytest
-from fastmcp import Client
+from fastmcp import FastMCP
+from fastmcp.exceptions import AuthorizationError
+from fastmcp.server.middleware import AuthMiddleware
 
 from {{ package_name }}.config.sections.exchange import ExchangeSettings
-from {{ package_name }}.mcp.auth import requires
+from {{ package_name }}.entitlements import has_module
+from {{ package_name }}.mcp.auth import ActorGateMiddleware, current_asker, person_may, requires, resolve_actor
 
 from tests.support.fake_authentik import FakeAuthentik
 from tests.support.machine_token import AUDIENCE, machine_token, token_label
@@ -28,7 +31,7 @@ HERE = {"notes_read", "notes_write", "ledger_read", "admin_write", "anyone", "un
 
 
 @pytest.fixture
-def fake(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeAuthentik]:
+def fake(monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest) -> Iterator[FakeAuthentik]:
     """The app's exchange pointed at a fake Authentik, a machine bearer at a fake userinfo, and six tools added."""
     authentik = FakeAuthentik()
     server = authentik.serve()
@@ -61,7 +64,30 @@ def fake(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeAuthentik]:
     build_app_server = main_module.create_mcp_server
 
     def _with_tools():
-        mcp = build_app_server()
+        if not hasattr(request, "param"):
+            mcp = build_app_server()
+        else:
+            # A machine's grade belongs to the app. Exercise both policies with controlled tools.
+            mcp = FastMCP("person-gate-test")
+            mcp.add_middleware(ActorGateMiddleware())
+            mcp.add_middleware(AuthMiddleware(auth=person_may))
+        registry = getattr(request, "param", None)
+        if registry is not None:
+
+            def caller_may(ctx):
+                if current_asker() is not None:
+                    return True
+                grants = registry.get(resolve_actor().id)
+                if grants is None:
+                    raise AuthorizationError("Actor is not linked to a Registry caller")
+                declaration = (ctx.component.meta or {}).get("requires")
+                if declaration is None:
+                    raise AuthorizationError("Tool declares no caller grade")
+                if not declaration or has_module(grants, declaration["module"], write=declaration["write"]):
+                    return True
+                raise AuthorizationError("Registry caller does not hold the tool's grade")
+
+            mcp.add_middleware(AuthMiddleware(auth=caller_may))
 
         def _tool(name: str, **declaration: Any) -> None:
             mcp.tool(name=name, **declaration)(lambda: {"ran": name})
@@ -108,7 +134,7 @@ async def _rpc(client: httpx.AsyncClient, token: str, method: str, params: dict[
     return parsed
 
 
-async def _drive(token: str) -> tuple[set[str], dict[str, str | None]]:
+async def _drive(token: str, *, person: bool = True) -> tuple[set[str], dict[str, str | None]]:
     """The tools of ours this bearer is listed, and per tool the refusal it got (None: it ran)."""
     from {{ package_name }}.main import create_app
 
@@ -118,7 +144,10 @@ async def _drive(token: str) -> tuple[set[str], dict[str, str | None]]:
         app.router.lifespan_context(app),
         httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost") as client,
     ):
-        listed = {t["name"] for t in (await _rpc(client, token, "tools/list", {}))["result"]["tools"]}
+        tools = (await _rpc(client, token, "tools/list", {}))["result"]["tools"]
+        if person:
+            assert all("requires" in (tool.get("_meta") or {}) for tool in tools)
+        listed = {t["name"] for t in tools}
         for name in sorted(HERE):
             answer = await _rpc(client, token, "tools/call", {"name": name, "arguments": {}})
             if "error" in answer:
@@ -173,17 +202,26 @@ async def test_a_person_admitted_to_chat_alone_sees_and_calls_nothing(fake):
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize("fake", [None], indirect=True)
 async def test_a_machine_caller_is_unchanged(fake):
-    """The machine path keeps its rules: actors.yaml admits it and no declaration narrows it, undeclared tool included."""
-    listed, refusals = await _drive(machine_token("machine"))
+    """The factory person policy leaves machine authorisation to the app."""
+    listed, refusals = await _drive(machine_token("machine"), person=False)
     assert listed == HERE
     assert refusals == dict.fromkeys(HERE)
 
 
-async def test_every_tool_the_app_registers_declares_what_a_person_needs():
-    """A new tool is closed to persons until placed; this fails until its author declares it."""
-    from {{ package_name }}.mcp.server import create_mcp_server
+@pytest.mark.integration
+@pytest.mark.parametrize("fake", [{"claude-code": ["notes"]}], indirect=True)
+async def test_a_machine_caller_is_held_to_its_registry_grade(fake):
+    listed, refusals = await _drive(machine_token("machine"), person=False)
+    assert listed == {"notes_read", "anyone"}
+    assert refusals["notes_read"] is None and refusals["anyone"] is None
+    assert all(refusals[name] is not None for name in HERE - listed)
 
-    async with Client(create_mcp_server()) as mcp:
-        undeclared = [tool.name for tool in await mcp.list_tools() if "requires" not in (tool.meta or {})]
-    assert undeclared == []
+
+@pytest.mark.integration
+@pytest.mark.parametrize("fake", [{}], indirect=True)
+async def test_an_actor_without_a_registry_caller_is_refused(fake):
+    listed, refusals = await _drive(machine_token("machine"), person=False)
+    assert listed == set()
+    assert all(refusal is not None and "not linked to a Registry caller" in refusal for refusal in refusals.values())

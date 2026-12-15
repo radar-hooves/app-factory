@@ -1,0 +1,47 @@
+"""Assert what an MCP caller receives, rather than the exception inside a dispatcher."""
+
+import json
+
+import pytest
+from fastmcp import Client
+
+from {{ package_name }}.exceptions import BadRequestError, ForbiddenError, UpstreamServiceError
+from {{ package_name }}.mcp.server import create_mcp_server
+
+
+@pytest.mark.parametrize(
+    ("error_type", "details"),
+    [
+        (BadRequestError, {"actions": ["read", "write"]}),
+        (BadRequestError, {"workspaces": [{"id": "workspace-one", "name": "Example"}]}),
+        (ForbiddenError, {"workspace": "caller-supplied-workspace"}),
+    ],
+)
+async def test_typed_details_reach_the_mcp_caller(error_type, details):
+    mcp = create_mcp_server()
+
+    @mcp.tool()
+    def refused() -> str:
+        raise error_type("Choose an allowed value", details=details, context={"private": "internal-context"})
+
+    async with Client(mcp) as client:
+        answer = await client.call_tool("refused", {}, raise_on_error=False)
+    assert answer.is_error
+    body = json.loads(answer.content[0].text)
+    assert body == {"error": error_type.error_code, "message": "Choose an allowed value", "details": details}
+
+
+async def test_production_mcp_errors_hide_internal_details(monkeypatch):
+    from {{ package_name }} import exceptions
+
+    monkeypatch.setattr(exceptions, "_debug", lambda: False)
+    mcp = create_mcp_server()
+
+    @mcp.tool()
+    def failed() -> str:
+        raise UpstreamServiceError("Unavailable", details={"sql": "private-query"}, context={"host": "private-host"})
+
+    async with Client(mcp) as client:
+        answer = await client.call_tool("failed", {}, raise_on_error=False)
+    assert answer.is_error
+    assert json.loads(answer.content[0].text) == {"error": "upstream_service_error", "message": "Unavailable"}

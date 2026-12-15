@@ -1,0 +1,25 @@
+"""Carry the HTTP error body's public fields across the MCP boundary."""
+
+import mcp.types as mt
+from fastmcp.exceptions import ToolError
+from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
+from fastmcp.tools.base import ToolResult
+
+from {{ package_name }}.exceptions import BackendBaseException, _build_error_response
+
+
+class TypedErrorMiddleware(Middleware):
+    async def on_call_tool(
+        self,
+        context: MiddlewareContext[mt.CallToolRequestParams],
+        call_next: CallNext[mt.CallToolRequestParams, ToolResult],
+    ) -> ToolResult:
+        try:
+            return await call_next(context)
+        except (ToolError, BackendBaseException) as exc:
+            # FastMCP wraps errors inside its tool runner, before middleware sees them.
+            domain = exc if isinstance(exc, BackendBaseException) else exc.__cause__
+            if not isinstance(domain, BackendBaseException):
+                raise
+            # Reuse HTTP's policy: context stays private and production 5xx details stay hidden.
+            raise ToolError(bytes(_build_error_response(domain).body).decode()) from domain

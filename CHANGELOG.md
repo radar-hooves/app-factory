@@ -6,6 +6,10 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+MCP callers receive the public error code, message and permitted details. Person-gate tests check the app’s listed tools while allowing apps to grade machines independently (consumer: library, #245).
+
+Consumer must change: take the Copier update and refresh `.template-parity.json`. Library can drop its person-gate test exception after checking its Registry policy.
+
 A cancelled request no longer strands a chore. A second lock session protects each active run against one lost connection, and a changed failure raises a fresh alert. Fresh stamps omit the API types for omitted routes (consumer: master-project, #238).
 
 Consumer must change: allow two database connections per concurrent chore in addition to its own work. Update with Copier, regenerate frontend types against the app and refresh `.template-parity.json`.
