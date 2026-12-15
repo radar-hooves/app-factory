@@ -2,6 +2,10 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.19] - 2026-12-16
+
+A tool page's content stops at 84rem when an aside stands beside it, and the pair is centred on ultrawide windows, so a short page reads as one region (portcullis, radar-hooves/master-project#567).
+
 ## [2026.12.18] - 2026-12-15
 
 RecordList keeps actions reachable on phones, condenses flags and lets narrow lists scroll to every selected column. Toolbar chips wrap (godswood and wordhoard, #241).

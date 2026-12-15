@@ -370,6 +370,7 @@
 	--ds-page-reading: 44rem;
 	--ds-page-aside: 20rem;
 	--ds-page-aside-tool: clamp(20rem, 24cqi, 28rem);
+	--ds-page-tool-main: 84rem;
 	--ds-page-aside-gap: 3rem;
 	--ds-page-pane: var(--ds-shell-rail-width);
 	--ds-page-pane-folded: var(--ds-shell-rail-width-collapsed);
@@ -1435,6 +1436,18 @@
 			calc(100% - var(--ds-page-aside-tool)),
 			calc(var(--ds-page-panel) + 2 * var(--ds-page-gutter))
 		);
+	}
+
+	/* On an ultrawide frame a tool's content stops at --ds-page-tool-main and
+	   the aside stands against it, the pair centred, so a short page reads as
+	   one region and not two at opposite edges. Below that width the content
+	   fills the frame as before. */
+	.ds-page[data-page='tool'][data-aside='column'] {
+		justify-content: center;
+	}
+
+	.ds-page[data-page='tool'][data-aside='column'] > .ds-page-main {
+		max-width: var(--ds-page-tool-main);
 	}
 
 	/* The pane: flush against the rail, as wide as the rail and folded as

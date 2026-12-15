@@ -6,6 +6,10 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+On an ultrawide window a tool page's content stops at 84rem and its aside stands against it, the pair centred, so a short page reads as one region and no app needs a width wrapper (consumer: portcullis, radar-hooves/master-project#567).
+
+Consumer must change: take `@poodle64/ui` 2026.12.19 or newer, update the stamp and lockfile and refresh `.template-parity.json`.
+
 The stamped Python type check runs in the change pipeline. The duplicate local mypy hook is removed. Lint, formatting, PII and parity still run on commit (consumer: master-project, #181 and radar-hooves/master-project#543).
 
 Consumer must change: take the Copier update and refresh `.template-parity.json`.

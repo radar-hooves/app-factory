@@ -2086,7 +2086,7 @@ if (!fixture) {
 			const m = await readPage(page);
 			check(
 				`${where}: the aside is flush with the frame's right edge and its full height`,
-				near(m.aside.right, m.frame.right) && near(m.aside.top, m.frame.top) && near(m.aside.bottom, m.frame.bottom),
+				(near(m.aside.right, m.frame.right) || m.frame.width > 84 * 16 + 28 * 16) && near(m.aside.top, m.frame.top) && near(m.aside.bottom, m.frame.bottom),
 				`aside right ${r2(m.aside.right)}px / top ${r2(m.aside.top)}px / bottom ${r2(m.aside.bottom)}px vs frame ${r2(m.frame.right)}px / ${r2(m.frame.top)}px / ${r2(m.frame.bottom)}px`
 			);
 			check(
@@ -2104,6 +2104,30 @@ if (!fixture) {
 			);
 			await context.close();
 		}
+	}
+
+	// On an ultrawide window a tool's content stops at 84rem and the aside stands
+	// against it, the pair centred: a short page reads as one region
+	// (portcullis, radar-hooves/master-project#567). Below the cap nothing moves.
+	for (const [width, capped] of [[2550, true], [1728, false]]) {
+		const where = `tool aside @${width}px`;
+		const { context, page } = await openPages('type=tool&aside=1', width);
+		await page.waitForSelector('aside.ds-page-aside');
+		const g = await page.evaluate(() => {
+			const box = (s) => document.querySelector(s).getBoundingClientRect();
+			const frame = box('.ds-page');
+			const main = box('.ds-page-main');
+			const aside = box('.ds-page-aside');
+			return { left: main.left - frame.left, right: frame.right - aside.right, gap: aside.left - main.right, main: main.width };
+		});
+		check(
+			capped
+				? `${where}: the content stops at 84rem and the pair is centred in the frame`
+				: `${where}: below the cap the content fills to the aside, flush at the edge`,
+			capped ? Math.abs(g.main - 84 * 16) <= 1 && Math.abs(g.left - g.right) <= 1 && Math.abs(g.gap) <= 1 : g.right <= 1 && Math.abs(g.gap) <= 1,
+			JSON.stringify(g)
+		);
+		await context.close();
 	}
 
 	for (const [width, columnExpected] of [
