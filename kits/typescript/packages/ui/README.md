@@ -223,9 +223,9 @@ a second row of the bar below that:
 ```
 
 A page's own actions (a download, an export) register with `ShellActions`.
-From `sm` each is a labelled button in the bar's trailing group; below it they
-fold into one "More actions" (`⋯`) menu listing each with its icon and name,
-and the status stands down. An action takes `disabled` (a refresh in flight). The shell's own icons stay as they are.
+From `sm` each has a labelled button. Below it the primary action stays visible,
+secondary actions move into "More actions" (`⋯`) and the status hides.
+An action takes `disabled` (a refresh in flight). The shell's own icons stay as they are.
 
 ```svelte
 <ShellActions

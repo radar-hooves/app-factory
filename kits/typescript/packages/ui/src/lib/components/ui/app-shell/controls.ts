@@ -27,8 +27,8 @@ export function getShellControls(): ShellControlsSlot | undefined {
 
 /**
  * One of the page's own actions in the top bar: a download, an export, a
- * "new". From `sm` up the shell draws each as a labelled button; below it they
- * fold into one "More actions" menu, so they never take the title's room.
+ * "new". From `sm` up the shell draws each as a labelled button. Below it only
+ * secondary actions fold into the "More actions" menu.
  */
 export interface BarAction {
 	label: string;

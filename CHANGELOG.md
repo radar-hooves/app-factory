@@ -6,6 +6,10 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+The phone shell keeps its primary action and last two breadcrumbs visible, wraps controls and keeps toasts clear of the header (consumers: godswood and eight, #240).
+
+Consumer must change: take `@poodle64/ui` 2026.12.17 or newer, update the stamp and lockfile, remove the local breadcrumb override and refresh `.template-parity.json`.
+
 The stamped navigation mock handles Superforms’ `invalidateAll` on a successful save (consumer: godswood, #85).
 
 Consumer must change: update with Copier, refresh `.template-parity.json` and remove any `invalidateAll: false` used only to work around the mock.

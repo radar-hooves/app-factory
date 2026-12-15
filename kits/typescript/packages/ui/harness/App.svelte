@@ -88,6 +88,7 @@
 	import { ReportWidget } from '../dist/components/feedback/index.js';
 	import Ledger from '../dist/components/ui/ledger/ledger.svelte';
 	import Records from './Records.svelte';
+	import Phone from './Phone.svelte';
 	import Figures from './Figures.svelte';
 	import Graph from './Graph.svelte';
 	import DashboardSurface from './Dashboard.svelte';
@@ -928,7 +929,9 @@
 	<Button size="sm">Mark reviewed</Button>
 {/snippet}
 
-{#if surface === 'graph'}
+{#if surface === 'phone'}
+	<Phone />
+{:else if surface === 'graph'}
 	<Graph />
 {:else if surface === 'dashboard'}
 	<DashboardSurface />

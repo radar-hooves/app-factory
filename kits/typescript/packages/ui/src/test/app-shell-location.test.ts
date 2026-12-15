@@ -107,7 +107,7 @@ describe('AppShell — location row', () => {
 });
 
 describe('AppShell — page actions', () => {
-	it('draws labelled buttons wide and folds them into one More menu below sm', async () => {
+	it('keeps the primary action labelled and folds secondary actions into More below sm', async () => {
 		render(Harness, { currentPath: '/overview', withActions: true });
 		const bar = await waitFor(() => screen.getByTestId('ds-shell-page-actions'));
 		expect(bar).toHaveTextContent('Draft 0.1');
@@ -117,8 +117,7 @@ describe('AppShell — page actions', () => {
 		expect(more).toHaveAccessibleName('More actions');
 		await fireEvent.click(more);
 		const items = await waitFor(() => screen.getAllByRole('menuitem'));
-		expect(items.map((i) => i.textContent?.trim())).toEqual(['Brand guide', 'Export']);
-		expect(items[0]).toHaveAttribute('href', '/guide.pdf');
+		expect(items.map((i) => i.textContent?.trim())).toEqual(['Export']);
 	});
 
 	it('withdraws on unmount and draws nothing when a page registers none', async () => {

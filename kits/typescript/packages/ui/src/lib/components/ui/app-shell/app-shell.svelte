@@ -906,7 +906,7 @@
 					{#if context}<div class="min-w-0">{@render context()}</div>{/if}
 					{#if controls.content}
 						<div
-							class="flex min-w-0 items-center gap-2 max-sm:order-last max-sm:basis-full sm:gap-3"
+							class="flex min-w-0 flex-wrap items-center gap-2 max-sm:order-last max-sm:basis-full sm:gap-3"
 							data-testid="ds-shell-controls"
 						>
 							{@render controls.content()}
@@ -915,7 +915,13 @@
 				</div>
 			{/if}
 
-			<div class="ml-auto flex flex-none items-center gap-2 sm:gap-3">
+			{#if pageBar.current}
+				<div class="max-sm:order-last max-sm:basis-full sm:ml-auto">
+					<BarActions bar={pageBar.current} />
+				</div>
+			{/if}
+
+			<div class="ml-auto flex max-w-full flex-none flex-wrap items-center gap-2 sm:gap-3">
 				<!-- The page's own columns where they do not fit beside it: the pane
 				     and the aside open as sheets from here, before everything the bar
 				     carries on every page. -->
@@ -950,10 +956,6 @@
 					</button>
 				{/if}
 
-				{#if pageBar.current}
-					<BarActions bar={pageBar.current} />
-					<span class="bg-border hidden h-6 w-px flex-none sm:block" aria-hidden="true"></span>
-				{/if}
 
 				{#if onSearch}
 					{@render searchButton(

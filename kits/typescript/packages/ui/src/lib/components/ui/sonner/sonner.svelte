@@ -23,7 +23,7 @@
 
 <Sonner
 	theme={mode.current}
-	position="top-right"
+	position="bottom-right"
 	closeButton
 	richColors={false}
 	toastOptions={options}

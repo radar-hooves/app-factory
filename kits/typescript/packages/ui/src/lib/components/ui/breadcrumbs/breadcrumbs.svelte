@@ -14,7 +14,8 @@
 	 * package with no router of its own can still render the app's routes, as
 	 * AppNav does for `NavItem.href`.
 	 *
-	 * The trail never wraps. Each step truncates instead: an ancestor at 40% of
+	 * On a phone only the final two steps show. The trail never wraps. Each step
+	 * truncates instead: an ancestor at 40% of
 	 * its container (the viewport when there is none) up to 32rem, and three
 	 * times as readily as where you are, so on a phone one long collection name
 	 * gives way while short steps and the current one stay whole, and on a
@@ -48,9 +49,15 @@
 	<ol class="flex min-w-0 items-center gap-1.5">
 		{#each items as item, i (i)}
 			{@const last = i === items.length - 1}
-			<li class={cn('flex min-w-0 items-center gap-1.5', !last && 'max-w-[min(40cqi,32rem)] shrink-[3]')}>
+			<li class={cn(
+				'flex min-w-0 items-center gap-1.5',
+				!last && 'max-w-[min(40cqi,32rem)] shrink-[3]',
+				i < items.length - 2 && 'max-sm:hidden'
+			)}>
 				{#if i > 0}
-					<ChevronRight class="size-3.5 shrink-0 opacity-60" aria-hidden="true" />
+					<span class={i === items.length - 2 ? 'max-sm:hidden' : undefined} aria-hidden="true">
+						<ChevronRight class="size-3.5 shrink-0 opacity-60" aria-hidden="true" />
+					</span>
 				{/if}
 				{#if item.href}
 					<a

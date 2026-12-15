@@ -1,18 +1,19 @@
 <script lang="ts">
-	/** The page's actions in the bar: buttons from `sm`, one "More actions" menu below it. */
+	/** The primary action stays labelled on a phone; secondary actions fold into More. */
 	import Ellipsis from '#lib/icons/dots-three.svelte';
 	import { Button } from '../button/index.js';
 	import * as DropdownMenu from '../dropdown-menu/index.js';
 	import type { BarActionsSlot } from './controls.js';
 
 	let { bar }: { bar: BarActionsSlot } = $props();
+	const secondary = $derived(bar.actions.filter((action) => !action.primary));
 </script>
 
 <div class="flex items-center gap-2" data-testid="ds-shell-page-actions">
 	{#if bar.status}
 		<span class="text-muted-foreground hidden text-sm tabular-nums sm:inline">{bar.status}</span>
 	{/if}
-	<div class="hidden items-center gap-2 sm:flex">
+	<div class="flex flex-wrap items-center gap-2">
 		{#each bar.actions as action (action.label)}
 			<Button
 				size="sm"
@@ -22,14 +23,14 @@
 				onclick={action.onclick}
 				disabled={action.disabled}
 				title={action.detail}
-				class="pointer-coarse:h-11"
+				class={action.primary ? 'pointer-coarse:h-11' : 'hidden pointer-coarse:h-11 sm:inline-flex'}
 			>
 				<action.icon class="size-4" />
 				{action.label}
 			</Button>
 		{/each}
 	</div>
-	{#if bar.actions.length > 0}
+	{#if secondary.length > 0}
 		<div class="sm:hidden">
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger
@@ -40,7 +41,7 @@
 					<Ellipsis class="size-4" />
 				</DropdownMenu.Trigger>
 				<DropdownMenu.Content align="end" class="min-w-48">
-					{#each bar.actions as action (action.label)}
+					{#each secondary as action (action.label)}
 						{#if action.href}
 							<DropdownMenu.Item class="pointer-coarse:min-h-11 pointer-coarse:text-base">
 								{#snippet child({ props })}

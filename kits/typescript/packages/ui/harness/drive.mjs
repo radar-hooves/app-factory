@@ -33,6 +33,7 @@
  *       -v "$R:$R" -w "$PWD" mcr.microsoft.com/playwright:v1.62.0-noble node harness/drive.mjs
  */
 import { chromium, webkit, devices } from 'playwright';
+import { checkPhone } from './phone.mjs';
 import { createServer } from 'node:http';
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { join, extname, dirname } from 'node:path';
@@ -42,6 +43,8 @@ import { createRequire } from 'node:module';
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, 'dist');
 const PORT = 4181;
+const fixture = process.argv[2];
+if (fixture && !['phone'].includes(fixture)) throw new Error(`Unknown fixture: ${fixture}`);
 
 const MIME = {
 	'.html': 'text/html; charset=utf-8',
@@ -97,7 +100,7 @@ async function open(query, viewport = { width: 1440, height: 900 }, colorScheme 
 // A second engine, launched only for the WebKit-specific gate below: WebKit's
 // own table-layout/sticky quirks (and Mobile Safari's touch dispatch) are not
 // something Chromium can stand in for.
-const webkitBrowser = await webkit.launch();
+const webkitBrowser = fixture ? undefined : await webkit.launch();
 
 /** Same contract as `open`, but on WebKit with a real phone's viewport, DPR
  *  and touch input — `device` defaults to `playwright.devices['iPhone 13']`. */
@@ -188,6 +191,7 @@ window.__probe = { composite, stack, contrast, inkRatio, fillRatio };
 })();
 `;
 
+if (!fixture) {
 // ── The overlay transitions (#6) ────────────────────────────────────────────
 // A class-name assertion passes today while the transition is dead, and jsdom
 // resolves no animation at all, so the claim is the RESOLVED animation-name on
@@ -5903,8 +5907,11 @@ for (const surface of ['page-kit', 'document-reader']) {
 	}
 }
 
+}
+if (!fixture || fixture === 'phone') await checkPhone({ browser, check, baseURL: `http://127.0.0.1:${PORT}` });
+
 await browser.close();
-await webkitBrowser.close();
+await webkitBrowser?.close();
 server.close();
 
 for (const { name, ok, detail } of checks) {

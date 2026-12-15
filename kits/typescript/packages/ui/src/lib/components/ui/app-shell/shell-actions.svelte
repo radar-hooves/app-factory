@@ -6,8 +6,8 @@
 	 *     <ShellActions status="Draft 0.1" actions={[{ label: 'Brand guide', icon: Download, href, download: true, primary: true }]} />
 	 *
 	 * Wide, each action is a labelled button beside the bar's own icons. On a
-	 * phone the status stands down and the actions fold into one "More actions"
-	 * menu, so the title keeps the row. One registration at a time; a later one
+	 * phone the primary action stays labelled and the secondary actions fold
+	 * into one "More actions" menu. One registration at a time; a later one
 	 * replaces an earlier one.
 	 */
 	import { getShellActions, type BarAction } from './controls.js';
