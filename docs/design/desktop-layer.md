@@ -49,8 +49,6 @@ App Factory #208 extends the existing kit and tag-triggered release matrix. The 
 
 Bragi's build script, developer/settings commands, download handling and network code keep their platform branches with their respective asset, settings and playback owners. Thoth's `build.rs`, `commands/mod.rs`, `config.rs`, `database/transcription.rs`, `storage.rs`, `sound.rs`, `tray.rs` and transcription readiness/idle tests keep domain defaults, storage, cue playback and test branches. Delete any duplicated startup, regular shortcut and updater code after adopting the existing plugins. Keep manual branches for modifier-only shortcuts and foreground text insertion.
 
-Rust platform-marker lines before and after this change: Factory **33 → 30**, Bragi `bf19a697` **36 → 36**, Thoth `a1baf283` **215 → 215**. Count one line per tracked `.rs` or `.rs.jinja` containing `target_os` or `target_family` assignment, direct `cfg(windows)` or `cfg(unix)`, `std::os::windows` or `std::os::unix`, or `env::consts::OS`. Exclude comment-only lines. The factory scope is `skeletons/desktop` and `kits/rust`, and app scope is `src-tauri`. Bundle declarations, manifests and release rows are inventoried separately above.
-
 | Owner | Shared behaviour | App-owned input |
 | --- | --- | --- |
 | `desktop-shell` | Existing centred traffic lights and guarded tray setup | Window/header dimensions and domain tray actions |
@@ -65,6 +63,18 @@ Rust platform-marker lines before and after this change: Factory **33 → 30**, 
 Typed settings, constraints, current/default/reset values remain each app's Rust contract. No generic native settings service and no frontend copy of defaults. Preserve Thoth's already-landed `get_default_config` repair and Australian-spelling regression. Preference reset never erases recordings, credentials or OS grants.
 
 Search is its own destination. Query/filter/sort state belongs in the URL; selection and scroll use SvelteKit snapshots. Query edits replace the current search entry rather than fill history per keystroke. Back from a result restores its results entry; Back again restores the previous view, selection and scroll. Never re-sort relevance by the preceding library sort. The shared layer does not decide what music or transcription search means.
+
+### Windows acceptance (#247)
+
+On 15 December 2026 the factory had three fewer Rust platform-marker lines. Each app had thirteen more. The app counts add the net change in matching lines from the `src-tauri` patches to the recorded baselines.
+
+| Repository | Before | After | Revision measured |
+| --- | ---: | ---: | --- |
+| App Factory | 33 | 30 | `7d3434fc` |
+| Bragi | 36 at `bf19a697` | 49 | `b1d8d07b` |
+| Thoth | 215 at `a1baf283` | 228 | `962e2af4` |
+
+Count one line per tracked `.rs` or `.rs.jinja` containing `target_os` or `target_family` assignment, direct `cfg(windows)` or `cfg(unix)`, `std::os::windows` or `std::os::unix`, or `env::consts::OS`. Exclude comment-only lines. The factory scope is `skeletons/desktop` and `kits/rust`, and app scope is `src-tauri`. Bundle declarations, manifests and release rows are inventoried separately above.
 
 ## Settings and presentation
 
