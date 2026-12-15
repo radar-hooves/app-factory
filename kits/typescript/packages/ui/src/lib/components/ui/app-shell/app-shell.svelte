@@ -921,7 +921,7 @@
 				</div>
 			{/if}
 
-			<div class="ml-auto flex max-w-full flex-none flex-wrap items-center gap-2 sm:gap-3">
+			<div class="ml-auto flex max-w-full flex-none items-center gap-2 max-sm:flex-wrap sm:gap-3">
 				<!-- The page's own columns where they do not fit beside it: the pane
 				     and the aside open as sheets from here, before everything the bar
 				     carries on every page. -->

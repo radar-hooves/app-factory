@@ -5368,7 +5368,7 @@ for (const width of [360, 390, 411, 1728, 2550]) {
 				title: ((el) => (el ? [...el.querySelectorAll('li')].map((li) => li.innerText.trim()).join(' › ') : null))(title),
 				titleShown: !!titleBox && titleBox.width > 0,
 				titleInside: !!titleBox && titleBox.right <= innerWidth && titleBox.left >= 0,
-				ellipsis: title ? getComputedStyle(title.querySelector('li:last-child > span') ?? title).textOverflow : null,
+				ellipsis: title ? getComputedStyle(title.querySelector('li:last-child > span[aria-current]') ?? title).textOverflow : null,
 				settingsRow: !!document.querySelector('.ds-shell-rail a[href$="/settings"], .ds-shell-rail-foot a'),
 				floating: [...document.querySelectorAll('body *')].filter((el) => getComputedStyle(el).position === 'fixed' && el.getBoundingClientRect().width > 0 && !el.closest('[role="dialog"]') && !el.matches('.ds-shell-rail, .ds-shell-rail *, [aria-label="Dismiss menu"]')).map((el) => el.tagName),
 				overflow: document.documentElement.scrollWidth - innerWidth,
