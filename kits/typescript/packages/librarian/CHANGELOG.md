@@ -2,6 +2,14 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.1] - 2026-12-15
+
+Need: validate saved data entry in shared kit forms (consumer: stamped apps, radar-hooves/master-project#567).
+
+Validate answer annotations and conversation titles through Superforms. Optional validation callbacks preserve structured 422 field errors while existing boolean action callbacks remain supported.
+
+Consumer must change: provide the Superforms and Formsnap peers when using these controls; pass the optional validation callback to Chat.rename/mark and preserve transport 422 details.
+
 ## [2026.11.2] - 2026-11-21
 
 Need: every household app reads to the operator as AI-generated ("our icons are shit", 21/11/2026), because the kit wore shadcn's stock look, the one the AI app builders generate (radar-hooves/app-factory#171). Consumer: eight, relayed by master-project's orchestrator; every stamped app takes it by version bump.

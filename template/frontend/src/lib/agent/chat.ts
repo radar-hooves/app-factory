@@ -125,6 +125,9 @@ async function data<T>(
 	call: Promise<{ data?: unknown; error?: unknown; response: Response }>
 ): Promise<T> {
 	const { data, error, response } = await call;
+	if (response.status === 422 && error && typeof error === 'object' && 'detail' in error) {
+		throw Object.assign(new Error('HTTP 422'), { status: 422, detail: error.detail });
+	}
 	if (error !== undefined || !response.ok) throw new Error(`HTTP ${response.status}`);
 	return data as T;
 }

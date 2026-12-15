@@ -4,6 +4,7 @@ import { resolve } from 'path';
 
 export default defineConfig({
 	plugins: [svelte()],
+	ssr: { noExternal: ['formsnap', 'sveltekit-superforms', 'bits-ui'] },
 	test: {
 		globals: true,
 		environment: 'jsdom',

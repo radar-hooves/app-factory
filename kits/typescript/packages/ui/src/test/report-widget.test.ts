@@ -81,15 +81,14 @@ describe('ReportWidget — the trigger and the dialogue', () => {
 		expect(screen.queryByText(/household/i)).toBeNull();
 	});
 
-	it('does not offer to send while the message is empty', async () => {
+	it('explains an empty message without posting it', async () => {
 		const fetchMock = okFetch();
 		vi.stubGlobal('fetch', fetchMock);
 		render(ReportWidget);
 		await fireEvent.click(screen.getByRole('button', { name: 'Report a problem' }));
 
-		// The guard is the disabled control itself: an empty report cannot be
-		// submitted, so no POST can leave the page with no message in it.
-		expect(screen.getByRole('button', { name: 'Send report' })).toBeDisabled();
+		await fireEvent.click(screen.getByRole('button', { name: 'Send report' }));
+		expect(await screen.findByText('Describe what happened.')).toBeInTheDocument();
 		expect(fetchMock).not.toHaveBeenCalled();
 	});
 });
@@ -259,4 +258,23 @@ describe('ReportWidget: feedback has one home', () => {
 			'report-reserve'
 		);
 	});
+});
+
+it.each([
+	['message', 'What happened?', 'Add the steps to reproduce.'],
+	['screenshot', 'Include a screenshot of this page', 'The image is too large.']
+])('keeps the draft and labels a server error on %s', async (field, label, message) => {
+	vi.stubGlobal(
+		'fetch',
+		vi.fn().mockResolvedValue({
+			ok: false,
+			status: 422,
+			json: async () => ({ detail: [{ loc: ['body', field], msg: message }] })
+		})
+	);
+	const draft = await openAndType('The draft survives');
+	await fireEvent.click(screen.getByRole('button', { name: 'Send report' }));
+	expect(await screen.findByText(message)).toBeInTheDocument();
+	expect(draft).toHaveValue('The draft survives');
+	expect(screen.getByLabelText(label)).toHaveAccessibleDescription(message);
 });

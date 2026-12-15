@@ -2,6 +2,14 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.16] - 2026-12-15
+
+Need: validate saved data entry in shared kit forms (consumer: stamped apps, radar-hooves/master-project#567).
+
+Report feedback through Superforms with a Zod schema and inline server validation, retaining unsent drafts and retry.
+
+Consumer must change: provide the Formsnap and Superforms peers when mounting the feedback widget.
+
 ## [2026.12.15] - 2026-12-15
 
 Phone dashboard cards fit their content so godswood Spending can show its chart sooner (radar-hooves/app-factory#253). Pass `phoneHeights={{ waterfall: 240 }}` to `Dashboard` or `DashboardGrid` to set a 240 px total card height for the `waterfall` component on phones.

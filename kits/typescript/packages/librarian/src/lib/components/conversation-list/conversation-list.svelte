@@ -17,6 +17,10 @@
   a thumb on a phone reaches all of it.
 -->
 <script lang="ts">
+	import { defaults, superForm, setError } from 'sveltekit-superforms';
+	import { zod4 } from 'sveltekit-superforms/adapters';
+	import * as Form from '@poodle64/ui/form';
+	import { conversationTitleSchema } from '../../schemas/conversation-title';
 	import DownloadIcon from '@poodle64/ui/icons/download-simple';
 	import MessageSquareIcon from '@poodle64/ui/icons/chat';
 	import MoreHorizontalIcon from '@poodle64/ui/icons/dots-three';
@@ -25,7 +29,7 @@
 	import PlusIcon from '@poodle64/ui/icons/plus';
 	import TrashIcon from '@poodle64/ui/icons/trash';
 	import XIcon from '@poodle64/ui/icons/x';
-	import type { ConversationSummary } from '../../chat.svelte';
+	import type { OnValidation, ConversationSummary } from '../../chat.svelte';
 	import { DEFAULT_PERSONA, resolveCopy, type ChatCopy } from '../../copy';
 
 	interface Props {
@@ -46,7 +50,7 @@
 		/** Folds the list to its edge, for a host that keeps it as a column. */
 		oncollapse?: () => void;
 		/** Each act offered only when given; each resolves true once done. */
-		onrename?: (id: string, title: string) => Promise<boolean>;
+		onrename?: (id: string, title: string, onValidation?: OnValidation) => Promise<boolean>;
 		ondownload?: (id: string) => Promise<boolean>;
 		ondelete?: (id: string) => Promise<boolean>;
 		/** Who is answering, for the line on a conversation still being answered. */
@@ -107,7 +111,38 @@
 	let opened = $state<string | null>(null);
 	let renaming = $state<string | null>(null);
 	let deleting = $state<string | null>(null);
-	let title = $state('');
+	const renameForm = superForm(defaults(zod4(conversationTitleSchema)), {
+		SPA: true,
+		applyAction: false,
+		invalidateAll: false,
+		validators: zod4(conversationTitleSchema),
+		resetForm: false,
+		onUpdate: async ({ form }) => {
+			const save = onrename;
+			if (!form.valid || !renaming || !save) return;
+			const id = renaming;
+			await run(
+				() =>
+					save(id, form.data.title, (detail) => {
+						if (!Array.isArray(detail)) return;
+						for (const issue of detail as unknown[]) {
+							if (
+								typeof issue === 'object' &&
+								issue !== null &&
+								'loc' in issue &&
+								Array.isArray(issue.loc) &&
+								issue.loc.at(-1) === 'title' &&
+								'msg' in issue &&
+								typeof issue.msg === 'string'
+							)
+								setError(form, 'title', issue.msg);
+						}
+					}),
+				words.renameFailed
+			);
+		}
+	});
+	const { form: renameData, enhance, reset: resetRename } = renameForm;
 	let problem = $state('');
 	let busy = $state(false);
 	let field = $state<HTMLInputElement | null>(null);
@@ -142,15 +177,8 @@
 
 	function startRename(conversation: ConversationSummary) {
 		renaming = conversation.id;
-		title = conversation.title;
+		resetRename({ data: { title: conversation.title } });
 		problem = '';
-	}
-
-	function submitRename(event: SubmitEvent, id: string) {
-		event.preventDefault();
-		const next = title.trim();
-		if (!next || !onrename) return;
-		void run(() => onrename(id, next), words.renameFailed);
 	}
 </script>
 
@@ -199,18 +227,25 @@
 				{@const id = conversation.id}
 				<li class="ds-lib-list-item" class:is-current={id === current}>
 					{#if renaming === id}
-						<form class="ds-lib-list-rename" onsubmit={(event) => submitRename(event, id)}>
-							<input
-								bind:this={field}
-								bind:value={title}
-								maxlength={120}
-								aria-label={words.rename}
-								class="ds-lib-list-input"
-								onkeydown={(event) => {
-									if (event.key === 'Escape') renaming = null;
-								}}
-							/>
-							<button type="submit" class="ds-lib-list-act" disabled={!title.trim() || busy}>
+						<form class="ds-lib-list-rename" use:enhance>
+							<Form.Field form={renameForm} name="title" class="ds-lib-list-field">
+								<Form.Control>
+									{#snippet children({ props })}
+										<input
+											{...props}
+											bind:this={field}
+											bind:value={$renameData.title}
+											aria-label={words.rename}
+											class="ds-lib-list-input"
+											onkeydown={(event) => {
+												if (event.key === 'Escape') renaming = null;
+											}}
+										/>
+									{/snippet}
+								</Form.Control>
+								<Form.FieldErrors />
+							</Form.Field>
+							<button type="submit" class="ds-lib-list-act" disabled={busy}>
 								{words.save}
 							</button>
 							<button type="button" class="ds-lib-list-act" onclick={() => (renaming = null)}>
@@ -583,9 +618,13 @@
 		padding: 0.375rem;
 	}
 
-	.ds-lib-list-input {
+	.ds-lib-list-rename :global(.ds-lib-list-field) {
 		min-width: 0;
 		flex: 1;
+	}
+
+	.ds-lib-list-input {
+		width: 100%;
 		border: 1px solid var(--ds-color-border);
 		border-radius: var(--ds-radius-md);
 		background: var(--ds-color-surface-1);

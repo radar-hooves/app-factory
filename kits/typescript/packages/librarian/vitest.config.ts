@@ -1,8 +1,10 @@
+import { resolve } from 'node:path';
 import { defineConfig } from 'vitest/config';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 
 export default defineConfig({
 	plugins: [svelte()],
+	ssr: { noExternal: ['formsnap', 'sveltekit-superforms', 'bits-ui'] },
 	test: {
 		globals: true,
 		environment: 'jsdom',
@@ -14,6 +16,11 @@ export default defineConfig({
 		include: ['src/**/*.{test,spec}.{js,ts}']
 	},
 	resolve: {
-		conditions: ['browser']
+		conditions: ['browser'],
+		alias: {
+			'$app/state': resolve(import.meta.dirname, '../ui/src/test/stubs/app-state.ts'),
+			'$app/navigation': resolve(import.meta.dirname, '../ui/src/test/stubs/app-navigation.ts'),
+			'$app/forms': resolve(import.meta.dirname, '../ui/src/test/stubs/app-forms.ts')
+		}
 	}
 });

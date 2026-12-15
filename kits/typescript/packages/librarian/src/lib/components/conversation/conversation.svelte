@@ -18,7 +18,7 @@
 	import type { Snippet } from 'svelte';
 	import ArrowDownIcon from '@poodle64/ui/icons/arrow-down';
 	import type { DescribeTool, Turn } from '../../transcript.svelte';
-	import type { Verdict } from '../../chat.svelte';
+	import type { OnValidation, Verdict } from '../../chat.svelte';
 	import type { Citation, LoadDocument } from '../../citations';
 	import {
 		newestPerName,
@@ -73,7 +73,7 @@
 		onregenerate?: () => void;
 		/** Records a verdict on an answer. Offered on the last answer only, as
 		 *  asking again is; without it no mark renders. */
-		onmark?: (turn: Turn, verdict: Verdict) => Promise<boolean>;
+		onmark?: (turn: Turn, verdict: Verdict, onValidation?: OnValidation) => Promise<boolean>;
 		/** Shares an answer read-only, or stops sharing it (`Chat.share`).
 		 *  Offered on every settled answer; without it nothing is shareable. */
 		onshare?: (turn: Turn, share: boolean) => Promise<boolean>;
@@ -414,7 +414,7 @@
 								oncite: oncite || loadDocument ? cite : undefined,
 								onregenerate: last && !running ? onregenerate : undefined,
 								onmark:
-									last && !running && onmark ? (verdict: Verdict) => onmark(turn, verdict) : undefined,
+									last && !running && onmark ? (verdict: Verdict, onValidation?: OnValidation) => onValidation ? onmark(turn, verdict, onValidation) : onmark(turn, verdict) : undefined,
 								shared: turn.shared,
 								onshare:
 									onshare && !(last && running) ? (share: boolean) => onshare(turn, share) : undefined

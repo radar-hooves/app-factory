@@ -41,7 +41,7 @@
 	import { newestPerName, writtenKey, type Written, type WrittenUrl } from '../../written';
 	import { activityNow } from '../../steps';
 	import type { Visual } from '../../visuals';
-	import type { Verdict } from '../../chat.svelte';
+	import type { OnValidation, Verdict } from '../../chat.svelte';
 	import AnswerMark from '../answer-mark/answer-mark.svelte';
 	import AnswerShare from '../answer-share/answer-share.svelte';
 	import Working from '../working/working.svelte';
@@ -106,7 +106,7 @@
 		answering?: number;
 		/** Records a verdict on this answer. Omit and no mark renders: a
 		 *  control that records nothing is worse than none. */
-		onmark?: (verdict: Verdict) => Promise<boolean>;
+		onmark?: (verdict: Verdict, onValidation?: OnValidation) => Promise<boolean>;
 		/** Where this answer's read-only view lives while it is shared, as the
 		 *  host's own address. */
 		shared?: string;

@@ -45,7 +45,11 @@
 	import { Button, buttonVariants } from '@poodle64/ui/button';
 	import * as DropdownMenu from '@poodle64/ui/dropdown-menu';
 	import { Input } from '@poodle64/ui/input';
-	import { Label } from '@poodle64/ui/label';
+	import * as Form from '@poodle64/ui/form';
+	import { superForm, defaults, setError, type SuperValidated } from 'sveltekit-superforms';
+	import { zod4, zod4Client } from 'sveltekit-superforms/adapters';
+	import { workspaceNameSchema } from '#lib/schemas/workspaces.js';
+	import { apiValidationErrors } from '#lib/api/validation.js';
 	import { api, toastApiError } from '#lib/api/index.js';
 	import { auth } from '#lib/auth.svelte.js';
 	import { cn } from '@poodle64/ui/utils';
@@ -54,6 +58,7 @@
 		label = 'Workspace',
 		membersHref = '/settings/members'
 	}: { label?: string; membersHref?: string } = $props();
+	const instanceId = $props.id();
 
 	const noun = $derived(label.toLowerCase());
 	// The only reason this ever renders: something to switch between.
@@ -62,28 +67,42 @@
 	const activeValue = $derived(auth.activeWorkspace?.id ?? '');
 
 	let createOpen = $state(false);
-	let newName = $state('');
+	const createForm = superForm(defaults(zod4(workspaceNameSchema)), {
+		SPA: true,
+		applyAction: false,
+		invalidateAll: false,
+		resetForm: false,
+		id: `create-workspace-${instanceId}`,
+		validators: zod4Client(workspaceNameSchema),
+		onUpdate: async ({ form }) => {
+			if (form.valid) await createWorkspace(form);
+		}
+	});
+	const { form: createData, enhance: enhanceCreate, reset: resetCreate } = createForm;
 	let creating = $state(false);
 
 	// Reset on open: a name typed and then cancelled must not reappear.
 	function openCreate() {
-		newName = '';
+		resetCreate();
 		createOpen = true;
 	}
 
-	async function createWorkspace(event: SubmitEvent) {
-		event.preventDefault();
-		const name = newName.trim();
-		if (!name) return;
+	async function createWorkspace(form: SuperValidated<{ name: string }>) {
+		const name = form.data.name.trim();
 		creating = true;
-		const { data, error } = await api.POST('/api/workspaces/', { body: { name } });
+		const { data, error, response } = await api.POST('/api/workspaces/', { body: { name } });
 		creating = false;
 		if (error) {
+			if (response.status === 422) {
+				for (const issue of apiValidationErrors(error)) {
+					if (issue.field === 'name') setError(form, 'name', issue.message);
+				}
+			}
 			toastApiError(error, `Could not create the ${noun}`);
 			return;
 		}
 		createOpen = false;
-		newName = '';
+		resetCreate();
 		await auth.refreshWorkspaces();
 		auth.setActiveWorkspace(data.workspace.id);
 		toast.success(`${label} created`, {
@@ -141,22 +160,28 @@
 	subtitle="You will be its owner, and its only member until you add someone."
 	size="xs"
 >
-	<form id="create-workspace" class="space-y-2" onsubmit={createWorkspace}>
-		<Label for="create-workspace-name">Name</Label>
-		<Input
-			id="create-workspace-name"
-			bind:value={newName}
-			placeholder="Household"
-			required
-			data-testid="workspace-create-name"
-		/>
+	<form id="create-workspace" class="space-y-2" method="POST" use:enhanceCreate novalidate>
+		<Form.Field form={createForm} name="name">
+			<Form.Control>
+				{#snippet children({ props })}
+					<Form.Label>Name</Form.Label>
+					<Input
+						{...props}
+						bind:value={$createData.name}
+						placeholder="Household"
+						data-testid="workspace-create-name"
+					/>
+				{/snippet}
+			</Form.Control>
+			<Form.FieldErrors />
+		</Form.Field>
 	</form>
 	{#snippet footer()}
 		<Button variant="outline" onclick={() => (createOpen = false)}>Cancel</Button>
 		<Button
 			type="submit"
 			form="create-workspace"
-			disabled={creating || !newName.trim()}
+			disabled={creating}
 			data-testid="workspace-create-submit"
 		>
 			Create

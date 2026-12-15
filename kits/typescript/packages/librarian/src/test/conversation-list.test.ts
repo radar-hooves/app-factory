@@ -99,7 +99,7 @@ describe('ConversationList', () => {
 		expect(field).toHaveValue('Leave on posting');
 		await fireEvent.input(field, { target: { value: 'Leave when I post' } });
 		await fireEvent.submit(field.closest('form')!);
-		expect(onrename).toHaveBeenCalledWith('a', 'Leave when I post');
+		await vi.waitFor(() => expect(onrename).toHaveBeenCalledWith('a', 'Leave when I post', expect.any(Function)));
 		await vi.waitFor(() => expect(screen.queryByRole('textbox')).not.toBeInTheDocument());
 	});
 
@@ -111,6 +111,22 @@ describe('ConversationList', () => {
 		await fireEvent.submit(screen.getByRole('textbox').closest('form')!);
 		expect(await screen.findByText("That conversation couldn't be renamed.")).toBeInTheDocument();
 		expect(screen.getByRole('textbox')).toBeInTheDocument();
+	});
+
+	it('keeps a rejected title and associates the server error with its field', async () => {
+		const onrename = vi.fn(async (_id: string, _title: string, validation?: (detail: unknown) => void) => {
+			validation?.([{ loc: ['body', 'title'], msg: 'Choose another title.' }]);
+			return false;
+		});
+		list({ onrename });
+		await fireEvent.click(screen.getByRole('button', { name: 'More: Leave on posting' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
+		const field = screen.getByRole('textbox', { name: 'Rename' });
+		await fireEvent.input(field, { target: { value: 'My saved draft' } });
+		await fireEvent.submit(field.closest('form')!);
+		expect(await screen.findByText('Choose another title.')).toBeInTheDocument();
+		expect(field).toHaveValue('My saved draft');
+		expect(field).toHaveAttribute('aria-invalid', 'true');
 	});
 
 	it('asks before it deletes', async () => {

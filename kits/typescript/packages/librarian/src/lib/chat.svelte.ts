@@ -112,6 +112,9 @@ export interface AskRequest {
 	edit?: number;
 }
 
+/** FastAPI field errors from a transport rejection carrying `{ status: 422, detail }`. */
+export type OnValidation = (detail: unknown) => void;
+
 /**
  * A persona's chat routes, as the host's own client reaches them. Every
  * method but `ask` may reject; the controller says what failed.
@@ -439,12 +442,21 @@ export class Chat {
 		}
 	}
 
-	async rename(id: string, title: string): Promise<boolean> {
+	async rename(id: string, title: string, onValidation?: OnValidation): Promise<boolean> {
 		const name = title.trim();
 		if (!name || !this.#chat) return false;
 		try {
 			await this.#chat.rename(id, name);
-		} catch {
+		} catch (error) {
+			if (
+				typeof error === 'object' &&
+				error !== null &&
+				'status' in error &&
+				error.status === 422 &&
+				'detail' in error
+			) {
+				onValidation?.(error.detail);
+			}
 			return false;
 		}
 		const row = this.conversations?.find((c) => c.id === id);
@@ -501,13 +513,22 @@ export class Chat {
 	}
 
 	/** Mark an answer the agent holds. False when it could not be recorded. */
-	async mark(turn: Turn, verdict: Verdict): Promise<boolean> {
+	async mark(turn: Turn, verdict: Verdict, onValidation?: OnValidation): Promise<boolean> {
 		const id = this.conversationId;
 		if (!id || !this.#chat?.mark || !this.#held.has(turn.id)) return false;
 		try {
 			await this.#chat.mark(id, this.#position(turn), verdict);
 			return true;
-		} catch {
+		} catch (error) {
+			if (
+				typeof error === 'object' &&
+				error !== null &&
+				'status' in error &&
+				error.status === 422 &&
+				'detail' in error
+			) {
+				onValidation?.(error.detail);
+			}
 			return false;
 		}
 	}
@@ -689,7 +710,8 @@ export class Chat {
 			// waiting for the agent is not there yet.
 			const inFlight = last && (asked !== null ? asked >= since : !last.answer.trim());
 			if (inFlight) Object.assign(turns[turns.length - 1], { blocks: [], citations: [] });
-			else turns.push({ id: `${read.id}:${turns.length}`, question: '', blocks: [], outcome: null });
+			else
+				turns.push({ id: `${read.id}:${turns.length}`, question: '', blocks: [], outcome: null });
 			this.#poll = setTimeout(() => void this.#settle(read.id, mine), this.#pollMs);
 		}
 		this.answering = since;

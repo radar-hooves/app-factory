@@ -7,6 +7,16 @@
 </script>
 
 <script lang="ts">
+	import {
+		defaults,
+		superForm,
+		setError,
+		type SuperValidated,
+		type Infer
+	} from 'sveltekit-superforms';
+	import { zod4 } from 'sveltekit-superforms/adapters';
+	import * as Form from '../ui/form/index.js';
+	import { feedbackSchema } from '#lib/schemas/feedback.js';
 	import { toPng } from 'html-to-image';
 	import Check from '#lib/icons/check.svelte';
 	import CircleAlert from '#lib/icons/warning-circle.svelte';
@@ -14,7 +24,6 @@
 	import AppDialog from '../ui/app-dialog/app-dialog.svelte';
 	import { Button } from '../ui/button/index.js';
 	import { Checkbox } from '../ui/checkbox/index.js';
-	import { Label } from '../ui/label/index.js';
 	import Textarea from '../ui/textarea/textarea.svelte';
 	import { shellReport } from '../ui/app-shell/report.svelte.js';
 	import { getSessionId } from '#lib/telemetry.js';
@@ -44,17 +53,22 @@
 	} = $props();
 
 	let open = $state(false);
-	let message = $state('');
-	let includeScreenshot = $state(true);
+	const reportForm = superForm(defaults(zod4(feedbackSchema)), {
+		SPA: true,
+		applyAction: false,
+		invalidateAll: false,
+		validators: zod4(feedbackSchema),
+		resetForm: false,
+		onUpdate: async ({ form }) => {
+			if (form.valid && phase !== 'submitting') await submit(form);
+		}
+	});
+	const { form: reportData, enhance } = reportForm;
 	let phase: WidgetState = $state('idle');
 	let submittedId: string | null = $state(null);
 
-	// Instance-scoped element ids: a label's `for` has to reach its control,
-	// and a page that mounts two widgets must not cross-wire their fields.
 	const uid = Math.random().toString(36).slice(2, 10);
 	const formId = `feedback-form-${uid}`;
-	const messageId = `feedback-message-${uid}`;
-	const screenshotId = `feedback-screenshot-${uid}`;
 
 	$effect(() => {
 		const opener = () => (open = true);
@@ -64,14 +78,14 @@
 		};
 	});
 
-	async function submit() {
+	async function submit(form: SuperValidated<Infer<typeof feedbackSchema>>) {
 		phase = 'submitting';
 
 		// A screenshot the page cannot produce (canvas-tainted content, a
 		// browser without the API) is tolerated silently: the report still
 		// sends, with a null image rather than no report at all.
 		let screenshot: string | null = null;
-		if (includeScreenshot) {
+		if (form.data.includeScreenshot) {
 			screenshot = await toPng(document.body).catch(() => null);
 		}
 
@@ -80,7 +94,7 @@
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({
-					message,
+					message: form.data.message,
 					route: location.pathname,
 					user_agent: navigator.userAgent,
 					viewport: { width: window.innerWidth, height: window.innerHeight },
@@ -88,6 +102,41 @@
 					screenshot
 				})
 			});
+
+			if (response.status === 422) {
+				const body: unknown = await response.json();
+				let mapped = false;
+				if (
+					typeof body === 'object' &&
+					body !== null &&
+					'detail' in body &&
+					Array.isArray(body.detail)
+				) {
+					for (const issue of body.detail as unknown[]) {
+						if (
+							typeof issue !== 'object' ||
+							issue === null ||
+							!('loc' in issue) ||
+							!Array.isArray(issue.loc) ||
+							!('msg' in issue) ||
+							typeof issue.msg !== 'string'
+						)
+							continue;
+						const field = issue.loc.at(-1);
+						if (field === 'message') {
+							setError(form, 'message', issue.msg);
+							mapped = true;
+						} else if (field === 'screenshot') {
+							setError(form, 'includeScreenshot', issue.msg);
+							mapped = true;
+						}
+					}
+				}
+				if (mapped) {
+					phase = 'idle';
+					return;
+				}
+			}
 
 			if (!response.ok) throw new Error(`the feedback endpoint answered ${response.status}`);
 
@@ -107,7 +156,7 @@
 		// A sent report clears the dialogue for the next one; an abandoned
 		// draft is kept, so an accidental close is not lost work.
 		if (phase === 'done') {
-			message = '';
+			$reportData.message = '';
 			submittedId = null;
 		}
 		phase = 'idle';
@@ -128,26 +177,43 @@
 			</span>
 			<p class="font-medium">Thank you — your report was received.</p>
 			<p class="text-muted-foreground text-sm">
-				Its reference is <span class="text-foreground font-medium" data-testid="feedback-id">{submittedId}</span
-				>. Quote it if you follow it up.
+				Its reference is <span class="text-foreground font-medium" data-testid="feedback-id">
+					{submittedId}
+				</span>. Quote it if you follow it up.
 			</p>
 		</div>
 	{:else}
-		<form id={formId} onsubmit={(e) => { e.preventDefault(); submit(); }}>
-			<div class="space-y-2">
-				<Label for={messageId}>What happened?</Label>
-				<Textarea
-					id={messageId}
-					bind:value={message}
-					placeholder="What did you see, and what did you expect?"
-				/>
-			</div>
-			<div class="mt-4 flex items-center gap-2">
-				<Checkbox id={screenshotId} bind:checked={includeScreenshot} />
-				<Label for={screenshotId}>Include a screenshot of this page</Label>
-			</div>
+		<form id={formId} use:enhance>
+			<Form.Field form={reportForm} name="message">
+				<Form.Control>
+					{#snippet children({ props })}
+						<Form.Label>What happened?</Form.Label>
+						<Textarea
+							{...props}
+							bind:value={$reportData.message}
+							placeholder="What did you see, and what did you expect?"
+						/>
+					{/snippet}
+				</Form.Control>
+				<Form.FieldErrors />
+			</Form.Field>
+			<Form.Field form={reportForm} name="includeScreenshot" class="mt-4">
+				<Form.Control>
+					{#snippet children({ props })}
+						<div class="flex items-center gap-2">
+							<Checkbox {...props} bind:checked={$reportData.includeScreenshot} />
+							<Form.Label>Include a screenshot of this page</Form.Label>
+						</div>
+					{/snippet}
+				</Form.Control>
+				<Form.FieldErrors />
+			</Form.Field>
 			{#if phase === 'error'}
-				<p class="text-destructive mt-4 flex items-center gap-2 text-sm" role="alert" data-testid="feedback-error">
+				<p
+					class="text-destructive mt-4 flex items-center gap-2 text-sm"
+					role="alert"
+					data-testid="feedback-error"
+				>
 					<CircleAlert class="size-4 flex-none" />
 					Your report could not be sent. Check your connection and try again.
 				</p>
@@ -160,12 +226,12 @@
 			<Button variant="outline" onclick={() => (open = false)}>Close</Button>
 		{:else if phase === 'error'}
 			<Button variant="outline" onclick={() => (open = false)}>Cancel</Button>
-			<Button type="submit" form={formId} disabled={!message.trim()}>Retry</Button>
+			<Button type="submit" form={formId}>Retry</Button>
 		{:else}
 			<Button variant="outline" disabled={phase === 'submitting'} onclick={() => (open = false)}>
 				Cancel
 			</Button>
-			<Button type="submit" form={formId} disabled={phase === 'submitting' || !message.trim()}>
+			<Button type="submit" form={formId} disabled={phase === 'submitting'}>
 				{#if phase === 'submitting'}
 					<LoaderCircle class="size-4 animate-spin" />
 				{/if}

@@ -338,7 +338,7 @@
 		onexample={(question) => (c.draft = question)}
 		{scope}
 		onregenerate={() => void c.again()}
-		onmark={(turn, verdict) => c.mark(turn, verdict)}
+		onmark={(turn, verdict, onValidation) => c.mark(turn, verdict, onValidation)}
 		onshare={(turn, share) => c.share(turn, share)}
 		onedit={(position, text) => c.edit(position, text)}
 		loadWritten={(name, version) => c.loadArtefact(name, version)}
@@ -436,7 +436,7 @@
 		}}
 		onclose={state.mode === 'sheet' ? state.close : undefined}
 		oncollapse={state.mode === 'column' ? state.fold : undefined}
-		onrename={(id, title) => c.rename(id, title)}
+		onrename={(id, title, onValidation) => c.rename(id, title, onValidation)}
 		ondownload={(id) => c.download(id)}
 		ondelete={remove}
 		name={who}

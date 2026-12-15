@@ -60,7 +60,7 @@ describe('AnswerMark', () => {
 
 		await fireEvent.input(note, { target: { value: 'Spot on' } });
 		await fireEvent.submit(note.closest('form')!);
-		expect(onmark).toHaveBeenLastCalledWith({ helpful: true, note: 'Spot on' });
+		await vi.waitFor(() => expect(onmark).toHaveBeenLastCalledWith({ helpful: true, note: 'Spot on' }, expect.any(Function)));
 		expect(await screen.findByText('Thanks, noted.')).toBeInTheDocument();
 		expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
 	});

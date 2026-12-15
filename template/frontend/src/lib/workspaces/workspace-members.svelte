@@ -31,7 +31,11 @@
 	import { EmptyState } from '@poodle64/ui/empty-state';
 	import { ErrorState } from '@poodle64/ui/error-state';
 	import { Input } from '@poodle64/ui/input';
-	import { Label } from '@poodle64/ui/label';
+	import * as Form from '@poodle64/ui/form';
+	import { superForm, defaults, setError, type SuperValidated } from 'sveltekit-superforms';
+	import { zod4, zod4Client } from 'sveltekit-superforms/adapters';
+	import { workspaceNameSchema, workspaceInvitationSchema } from '#lib/schemas/workspaces.js';
+	import { apiValidationErrors } from '#lib/api/validation.js';
 	import { LoadingState } from '@poodle64/ui/loading-state';
 	import { Panel } from '@poodle64/ui/panel';
 	import * as Select from '@poodle64/ui/select';
@@ -41,6 +45,7 @@
 
 	let { label = 'Workspace' }: { label?: string } = $props();
 	const noun = $derived(label.toLowerCase());
+	const instanceId = $props.id();
 
 	type Person = { id: string; username: string; display_name: string | null };
 	type Member = { user: Person; role: 'owner' | 'member'; status: 'pending' | 'accepted' };
@@ -85,29 +90,46 @@
 	onMount(load);
 
 	// ── Invite ──────────────────────────────────────────────────────────────
-	let chosenUserId = $state('');
-	let chosenRole = $state('member');
+	const inviteForm = superForm(
+		defaults({ user_id: '', role: 'member' }, zod4(workspaceInvitationSchema)),
+		{
+			SPA: true,
+			applyAction: false,
+			invalidateAll: false,
+			resetForm: false,
+			id: `invite-workspace-member-${instanceId}`,
+			validators: zod4Client(workspaceInvitationSchema),
+			onUpdate: async ({ form }) => {
+				if (form.valid) await addMember(form);
+			}
+		}
+	);
+	const { form: inviteData, enhance: enhanceInvite } = inviteForm;
 	let adding = $state(false);
-	const chosenPerson = $derived(candidates.find((p) => p.id === chosenUserId));
+	const chosenPerson = $derived(candidates.find((p) => p.id === $inviteData.user_id));
 
-	async function addMember(event: SubmitEvent) {
-		event.preventDefault();
-		if (!workspace || !chosenUserId) return;
+	async function addMember(form: SuperValidated<{ user_id: string; role: 'member' | 'owner' }>) {
+		if (!workspace) return;
 		adding = true;
-		const { error } = await api.POST('/api/workspaces/{workspace_id}/members', {
+		const { error, response } = await api.POST('/api/workspaces/{workspace_id}/members', {
 			params: { path: { workspace_id: workspace.id } },
-			body: { user_id: chosenUserId, role: chosenRole as Member['role'] }
+			body: form.data
 		});
 		adding = false;
 		if (error) {
+			if (response.status === 422) {
+				for (const issue of apiValidationErrors(error)) {
+					if (issue.field === 'user_id' || issue.field === 'role')
+						setError(form, issue.field, issue.message);
+				}
+			}
 			toastApiError(error, 'Could not send the invitation');
 			return;
 		}
 		toast.success('Invitation sent', {
 			description: `${chosenPerson ? displayName(chosenPerson) : 'They'} can see ${workspace.name} once they accept.`
 		});
-		chosenUserId = '';
-		chosenRole = 'member';
+		form.data = { user_id: '', role: 'member' };
 		await load();
 	}
 
@@ -167,25 +189,40 @@
 
 	// ── Rename ─────────────────────────────────────────────────────────────
 	let renameOpen = $state(false);
-	let newName = $state('');
+	const renameForm = superForm(defaults(zod4(workspaceNameSchema)), {
+		SPA: true,
+		applyAction: false,
+		invalidateAll: false,
+		resetForm: false,
+		id: `rename-workspace-${instanceId}`,
+		validators: zod4Client(workspaceNameSchema),
+		onUpdate: async ({ form }) => {
+			if (form.valid) await rename(form);
+		}
+	});
+	const { form: renameData, enhance: enhanceRename, reset: resetRename } = renameForm;
 	let renaming = $state(false);
 
 	function openRename() {
-		newName = workspace?.name ?? '';
+		resetRename({ data: { name: workspace?.name ?? '' } });
 		renameOpen = true;
 	}
 
-	async function rename(event: SubmitEvent) {
-		event.preventDefault();
-		const name = newName.trim();
-		if (!workspace || !name) return;
+	async function rename(form: SuperValidated<{ name: string }>) {
+		const name = form.data.name.trim();
+		if (!workspace) return;
 		renaming = true;
-		const { error } = await api.PATCH('/api/workspaces/{workspace_id}', {
+		const { error, response } = await api.PATCH('/api/workspaces/{workspace_id}', {
 			params: { path: { workspace_id: workspace.id } },
 			body: { name }
 		});
 		renaming = false;
 		if (error) {
+			if (response.status === 422) {
+				for (const issue of apiValidationErrors(error)) {
+					if (issue.field === 'name') setError(form, 'name', issue.message);
+				}
+			}
 			toastApiError(error, `Could not rename the ${noun}`);
 			return;
 		}
@@ -277,52 +314,50 @@
 							No one else has signed in to this app yet, so there is no one to invite.
 						</p>
 					{:else}
-						<form class="space-y-4" onsubmit={addMember}>
-							<div class="space-y-2">
-								<Label for="add-member-person">Person</Label>
-								<Select.Root type="single" bind:value={chosenUserId}>
-									<Select.Trigger
-										id="add-member-person"
-										class="w-full"
-										data-testid="workspace-add-person"
-									>
-										{chosenPerson ? displayName(chosenPerson) : 'Choose someone'}
-									</Select.Trigger>
-									<Select.Content>
-										{#each candidates as person (person.id)}
-											<Select.Item value={person.id} label={displayName(person)} />
-										{/each}
-									</Select.Content>
-								</Select.Root>
+						<form class="space-y-4" method="POST" use:enhanceInvite novalidate>
+							<Form.Field form={inviteForm} name="user_id" class="space-y-2">
+								<Form.Control>
+									{#snippet children({ props })}
+										<Form.Label>Person</Form.Label>
+										<Select.Root type="single" name="user_id" bind:value={$inviteData.user_id}>
+											<Select.Trigger {...props} class="w-full" data-testid="workspace-add-person">
+												{chosenPerson ? displayName(chosenPerson) : 'Choose someone'}
+											</Select.Trigger>
+											<Select.Content>
+												{#each candidates as person (person.id)}
+													<Select.Item value={person.id} label={displayName(person)} />
+												{/each}
+											</Select.Content>
+										</Select.Root>
+									{/snippet}
+								</Form.Control>
+								<Form.FieldErrors />
 								<p class="text-muted-foreground text-xs">
 									Only someone who has signed in to this app at least once can be invited.
 								</p>
-							</div>
-							<div class="space-y-2">
-								<Label for="add-member-role">Role</Label>
-								<Select.Root type="single" bind:value={chosenRole}>
-									<Select.Trigger
-										id="add-member-role"
-										class="w-full"
-										data-testid="workspace-add-role"
-									>
-										{chosenRole}
-									</Select.Trigger>
-									<Select.Content>
-										<Select.Item value="member" label="member" />
-										<Select.Item value="owner" label="owner" />
-									</Select.Content>
-								</Select.Root>
+							</Form.Field>
+							<Form.Field form={inviteForm} name="role" class="space-y-2">
+								<Form.Control>
+									{#snippet children({ props })}
+										<Form.Label>Role</Form.Label>
+										<Select.Root type="single" name="role" bind:value={$inviteData.role}>
+											<Select.Trigger {...props} class="w-full" data-testid="workspace-add-role">
+												{$inviteData.role}
+											</Select.Trigger>
+											<Select.Content>
+												<Select.Item value="member" label="member" />
+												<Select.Item value="owner" label="owner" />
+											</Select.Content>
+										</Select.Root>
+									{/snippet}
+								</Form.Control>
+								<Form.FieldErrors />
 								<p class="text-muted-foreground text-xs">
 									An owner may invite and remove members and rename the {noun}; that is all the role
 									decides.
 								</p>
-							</div>
-							<Button
-								type="submit"
-								disabled={adding || !chosenUserId}
-								data-testid="workspace-add-member"
-							>
+							</Form.Field>
+							<Button type="submit" disabled={adding} data-testid="workspace-add-member">
 								Invite
 							</Button>
 						</form>
@@ -368,21 +403,23 @@
 {/if}
 
 <AppDialog bind:open={renameOpen} title="Rename {noun}" size="xs">
-	<form id="rename-workspace" class="space-y-2" onsubmit={rename}>
-		<Label for="rename-workspace-name">Name</Label>
-		<Input
-			id="rename-workspace-name"
-			bind:value={newName}
-			required
-			data-testid="workspace-rename-name"
-		/>
+	<form id="rename-workspace" class="space-y-2" method="POST" use:enhanceRename novalidate>
+		<Form.Field form={renameForm} name="name">
+			<Form.Control>
+				{#snippet children({ props })}
+					<Form.Label>Name</Form.Label>
+					<Input {...props} bind:value={$renameData.name} data-testid="workspace-rename-name" />
+				{/snippet}
+			</Form.Control>
+			<Form.FieldErrors />
+		</Form.Field>
 	</form>
 	{#snippet footer()}
 		<Button variant="outline" onclick={() => (renameOpen = false)}>Cancel</Button>
 		<Button
 			type="submit"
 			form="rename-workspace"
-			disabled={renaming || !newName.trim()}
+			disabled={renaming}
 			data-testid="workspace-rename-submit"
 		>
 			Rename

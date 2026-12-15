@@ -1,4 +1,4 @@
-import { expect, request, test, type APIRequestContext } from '@playwright/test';
+import { expect, request, test, type APIRequestContext, type Page } from '@playwright/test';
 
 import { ok, readJson } from './api';
 
@@ -35,6 +35,26 @@ let partner: APIRequestContext;
 
 const memberships = (ctx: APIRequestContext) =>
 	readJson<Membership[]>(ctx.get('/api/workspaces/me'));
+
+async function rejectNextField(
+	page: Page,
+	path: string,
+	field: string,
+	value: unknown
+): Promise<void> {
+	await page.route(
+		path,
+		async (route) => {
+			// Keep the input valid in the browser and let FastAPI reject the request body.
+			const response = await route.fetch({
+				postData: { ...route.request().postDataJSON(), [field]: value }
+			});
+			expect(response.status()).toBe(422);
+			await route.fulfill({ response });
+		},
+		{ times: 1 }
+	);
+}
 
 test.beforeAll(async () => {
 	partner = await request.newContext({ baseURL: BACKEND, extraHTTPHeaders: PARTNER });
@@ -145,13 +165,22 @@ test('a person granted a seat chooses the shared workspace, and every request ca
 	await page.getByTestId('workspace-menu').click();
 	await page.getByTestId('workspace-menu-option').filter({ hasText: own.name }).click();
 	await expect(page.getByTestId('workspace-menu-name')).toHaveText(own.name);
-	await expect(page.getByTestId('workspace-add-member')).toBeVisible();
 	await expect(rows).toHaveCount(1);
+	const showAside = page.getByTestId('ds-page-aside-open');
+	if (await showAside.isVisible()) await showAside.click();
+	await expect(page.getByTestId('workspace-add-member')).toBeVisible();
 
 	// The invitation, from the screen: pick the partner from the people the app knows.
-	await page.getByTestId('workspace-add-person').click();
+	const person = page.getByTestId('workspace-add-person');
+	const invite = page.getByTestId('workspace-add-member');
+	await invite.click();
+	await expect(person).toHaveAccessibleDescription(/Choose someone/);
+	await person.click();
 	await page.getByRole('option', { name: 'e2e-partner' }).click();
-	await page.getByTestId('workspace-add-member').click();
+	await rejectNextField(page, `**/api/workspaces/${own.id}/members`, 'user_id', 'invalid');
+	await invite.click();
+	await expect(person).toHaveAccessibleDescription(/valid UUID/);
+	await invite.click();
 	await expect(rows).toHaveCount(2);
 	await expect(page.getByTestId('workspace-member-pending')).toHaveCount(1);
 	expect((await memberships(partner)).map((m) => m.workspace.id)).not.toContain(own.id);
@@ -159,6 +188,9 @@ test('a person granted a seat chooses the shared workspace, and every request ca
 	expect((await memberships(partner)).map((m) => m.workspace.id)).toContain(own.id);
 
 	// And retracted, confirmed. The partner's own view agrees.
+	if ((await showAside.isVisible()) && (await showAside.getAttribute('aria-expanded')) === 'true') {
+		await page.keyboard.press('Escape');
+	}
 	await rows.filter({ hasText: 'e2e-partner' }).getByTestId('workspace-remove-member').click();
 	await page.getByTestId('workspace-remove-confirm').click();
 	await expect(rows).toHaveCount(1);
@@ -166,14 +198,53 @@ test('a person granted a seat chooses the shared workspace, and every request ca
 
 	// Rename follows through to the menu, then is put back.
 	const renamed = `${own.name} (renamed)`;
+	if (await showAside.isVisible()) await showAside.click();
+	await expect(person).toHaveText('Choose someone');
 	await page.getByTestId('workspace-rename').click();
-	await page.getByTestId('workspace-rename-name').fill(renamed);
-	await page.getByTestId('workspace-rename-submit').click();
+	const name = page.getByTestId('workspace-rename-name');
+	const rename = page.getByTestId('workspace-rename-submit');
+	await name.fill(' ');
+	await rename.click();
+	await expect(name).toHaveAccessibleDescription('Name is required');
+	await name.fill(renamed);
+	await rejectNextField(page, `**/api/workspaces/${own.id}`, 'name', '');
+	await rename.click();
+	await expect(name).toHaveAccessibleDescription(/at least 1 character/);
+	await rename.click();
 	await expect(page.getByTestId('workspace-menu-name')).toHaveText(renamed);
+	expect(
+		(await memberships(page.request)).find((m) => m.workspace.id === own.id)?.workspace.name
+	).toBe(renamed);
 	await page.getByTestId('workspace-rename').click();
-	await page.getByTestId('workspace-rename-name').fill(own.name);
-	await page.getByTestId('workspace-rename-submit').click();
+	await name.fill(own.name);
+	await rename.click();
 	await expect(page.getByTestId('workspace-menu-name')).toHaveText(own.name);
+{% if factory_selftest %}
+
+	// The factory scratch database is discarded, including the workspace created here.
+	await page.goto('/');
+	const newWorkspace = `Created ${Date.now()}`;
+	await page.getByTestId('workspace-menu').click();
+	await page.getByTestId('workspace-menu-create').click();
+	const newName = page.getByTestId('workspace-create-name');
+	const create = page.getByTestId('workspace-create-submit');
+	await create.click();
+	await expect(newName).toHaveAccessibleDescription('Name is required');
+	await newName.fill(newWorkspace);
+	await rejectNextField(page, '**/api/workspaces/', 'name', '');
+	await create.click();
+	await expect(newName).toHaveAccessibleDescription(/at least 1 character/);
+	await create.click();
+	await expect(page.getByTestId('workspace-menu-name')).toHaveText(newWorkspace);
+	expect(await memberships(page.request)).toEqual(
+		expect.arrayContaining([
+			expect.objectContaining({
+				role: 'owner',
+				workspace: expect.objectContaining({ name: newWorkspace })
+			})
+		])
+	);
+{% endif %}
 
 	// Retract the seat the partner granted at the top of the test. Left in
 	// place, this identity carries two memberships for the rest of the run —

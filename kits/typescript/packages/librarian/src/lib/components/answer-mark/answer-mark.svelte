@@ -15,15 +15,19 @@
   note says "noted" only once the far side confirms it.
 -->
 <script lang="ts">
+	import { defaults, superForm, setError } from 'sveltekit-superforms';
+	import { zod4 } from 'sveltekit-superforms/adapters';
+	import * as Form from '@poodle64/ui/form';
+	import { answerMarkSchema } from '../../schemas/answer-mark';
 	import ThumbsDownIcon from '@poodle64/ui/icons/thumbs-down';
 	import ThumbsUpIcon from '@poodle64/ui/icons/thumbs-up';
-	import type { Verdict } from '../../chat.svelte';
+	import type { OnValidation, Verdict } from '../../chat.svelte';
 	import { resolveCopy, type ChatCopy } from '../../copy';
 
 	interface Props {
 		/** Records a verdict, replacing any before it. Resolves true once it is
 		 *  recorded. */
-		onmark: (verdict: Verdict) => Promise<boolean>;
+		onmark: (verdict: Verdict, onValidation?: OnValidation) => Promise<boolean>;
 		copy?: Partial<ChatCopy>;
 	}
 
@@ -32,7 +36,35 @@
 	const words = $derived(resolveCopy(copy));
 
 	let helpful = $state<boolean | null>(null);
-	let note = $state('');
+	const noteForm = superForm(defaults(zod4(answerMarkSchema)), {
+		SPA: true,
+		applyAction: false,
+		invalidateAll: false,
+		validators: zod4(answerMarkSchema),
+		resetForm: false,
+		onUpdate: async ({ form }) => {
+			if (!form.valid || helpful === null || saving) return;
+			if (
+				await send({ helpful, note: form.data.note }, (detail) => {
+					if (!Array.isArray(detail)) return;
+					for (const issue of detail as unknown[]) {
+						if (
+							typeof issue === 'object' &&
+							issue !== null &&
+							'loc' in issue &&
+							Array.isArray(issue.loc) &&
+							issue.loc.at(-1) === 'note' &&
+							'msg' in issue &&
+							typeof issue.msg === 'string'
+						)
+							setError(form, 'note', issue.msg);
+					}
+				})
+			)
+				recorded = form.data.note;
+		}
+	});
+	const { form: noteData, enhance } = noteForm;
 	/** The note last recorded, sent again when the verdict flips: the far side
 	 *  replaces the whole mark. */
 	let recorded = $state<string | null>(null);
@@ -47,11 +79,11 @@
 		form?.scrollIntoView({ block: 'nearest' });
 	});
 
-	async function send(verdict: Verdict): Promise<boolean> {
+	async function send(verdict: Verdict, onValidation?: OnValidation): Promise<boolean> {
 		saving = true;
 		failed = false;
 		try {
-			const ok = await onmark(verdict);
+			const ok = await (onValidation ? onmark(verdict, onValidation) : onmark(verdict));
 			failed = !ok;
 			return ok;
 		} finally {
@@ -64,13 +96,6 @@
 		const previous = helpful;
 		helpful = next;
 		if (!(await send({ helpful: next, note: recorded }))) helpful = previous;
-	}
-
-	async function submitNote(event: SubmitEvent) {
-		event.preventDefault();
-		const text = note.trim();
-		if (!text || helpful === null || saving) return;
-		if (await send({ helpful, note: text })) recorded = text;
 	}
 </script>
 
@@ -103,15 +128,22 @@
 {#if recorded !== null && !failed}
 	<p class="ds-lib-mark-line" role="status">{words.markNoted}</p>
 {:else if helpful !== null}
-	<form bind:this={form} class="ds-lib-mark-line ds-lib-mark-form" onsubmit={submitNote}>
-		<input
-			bind:value={note}
-			maxlength={500}
-			placeholder={words.markNote}
-			aria-label={words.markNote}
-			class="ds-lib-mark-input"
-		/>
-		<button type="submit" class="ds-lib-mark-send" disabled={!note.trim() || saving}>
+	<form bind:this={form} class="ds-lib-mark-line ds-lib-mark-form" use:enhance>
+		<Form.Field form={noteForm} name="note" class="ds-lib-mark-field">
+			<Form.Control>
+				{#snippet children({ props })}
+					<input
+						{...props}
+						bind:value={$noteData.note}
+						placeholder={words.markNote}
+						aria-label={words.markNote}
+						class="ds-lib-mark-input"
+					/>
+				{/snippet}
+			</Form.Control>
+			<Form.FieldErrors />
+		</Form.Field>
+		<button type="submit" class="ds-lib-mark-send" disabled={saving}>
 			{words.markSend}
 		</button>
 	</form>
@@ -183,9 +215,13 @@
 		gap: 0.5rem;
 	}
 
-	.ds-lib-mark-input {
+	.ds-lib-mark-form :global(.ds-lib-mark-field) {
 		min-width: 0;
 		flex: 1;
+	}
+
+	.ds-lib-mark-input {
+		width: 100%;
 		border: 1px solid var(--ds-color-border);
 		border-radius: var(--ds-radius-md);
 		background: var(--ds-color-surface-1);
