@@ -1,15 +1,7 @@
 """The app's one rate limiter.
 
-Built on slowapi (the Starlette/FastAPI binding for the `limits` library) so
-storage is a deployment choice rather than an architectural one: set a Redis
-URL and counters are shared across workers and processes; leave it empty and
-they are in-memory. That is `security-standards.md`'s "Redis-backed counters
-with in-memory fallback" satisfied by the library, which is why an app without
-Redis does not need one and an app with Redis needs no extra code.
-
-Do NOT hand-roll a second limiter beside this one. Per-route limits and an
-`app_hooks.rate_limit_key` are the supported ways to differ; a parallel
-implementation is not.
+Built on slowapi with PostgreSQL counters shared by every worker.
+Per-route decorators and `app_hooks.rate_limit_key` use the same fixed-window store.
 
 Usage:
 
@@ -23,17 +15,9 @@ Usage:
 The `request` parameter is required on a decorated route — slowapi reads the
 key from it.
 
-The DEFAULT limit (`rate_limit_default`) binds through `enforce_default_rate_limit`,
-wired as a dependency on the API router in `main.py` — NOT through slowapi's
-`SlowAPIMiddleware`. slowapi's middleware finds the route handler by scanning the
-app's top-level routes for one exposing an `.endpoint`; an `include_router()`
-call is a single opaque `_IncludedRouter` route with no `.endpoint`, so the
-scan returns nothing, the middleware treats every included
-route as exempt, and the default silently never fires. The dependency runs
-AFTER FastAPI has resolved the route, reads the real endpoint from
-`request.scope["endpoint"]`, and applies the default unless that endpoint carries
-its own `@limiter.limit()` or `@limiter.exempt`. Per-route decorators are
-unaffected: they enforce themselves at call time, independently of any middleware.
+The API router runs `enforce_default_rate_limit` after FastAPI resolves the
+endpoint. SlowAPI's middleware only sees top-level routes, so it misses
+handlers mounted through `include_router()`.
 """
 
 from __future__ import annotations
@@ -48,6 +32,7 @@ from starlette.responses import JSONResponse
 
 from {{ package_name }}.config import get_settings
 from {{ package_name }}.proxy_trust import client_ip
+from {{ package_name }}.rate_limit_storage import STORAGE_URI
 
 if TYPE_CHECKING:
     from starlette.responses import Response
@@ -90,59 +75,44 @@ def _key_func(request: Request) -> str:
     return rate_limit_key(request) if hook is None else str(hook(request))
 
 
+class _ConfiguredLimiter(Limiter):
+    def get_app_config[T](self, key: str, default_value: T | None = None) -> T | None:  # type: ignore[override]
+        """Use the factory settings alone, including its fail-closed storage policy."""
+        return default_value
+
+
 def build_limiter() -> Limiter:
     """Construct the app limiter from settings."""
     settings = get_settings()
-    storage_uri = settings.security.rate_limit_storage_uri
-    return Limiter(
+    return _ConfiguredLimiter(
         key_func=_key_func,
         default_limits=[settings.security.rate_limit_default],
         enabled=settings.security.rate_limit_enabled,
-        # slowapi falls back to in-memory when this is None; an unreachable
-        # Redis must never silently DISABLE the limit, which is why the fallback
-        # is storage-level rather than an `enabled = False` on error.
-        #
-        # BEFORE YOU SET THIS to a Redis URL, read on. That fallback covers
-        # "no URL configured", NOT "URL configured and Redis dies mid-request" —
-        # in which case slowapi raises and the request 500s, so the limiter takes
-        # the app down with it. No household app sets this today, which is the
-        # only reason the gap is unreached. The first app that wants shared
-        # counters across workers has to solve degrade-to-in-memory-on-error
-        # HERE, in the factory, for every app at once; a per-app fallback flag is
-        # exactly the divergence one shared factory exists to end.
-        storage_uri=storage_uri or None,
+        storage_uri=STORAGE_URI,
+        strategy="fixed-window",
+        swallow_errors=False,
+        in_memory_fallback_enabled=False,
     )
 
 
 limiter = build_limiter()
 
 
-async def enforce_default_rate_limit(request: Request) -> None:
-    """Apply the configured default limit to a route that has not opted out.
-
-    Wired as a dependency on the API router (`main.py`) rather than left to
-    slowapi's `SlowAPIMiddleware`, which cannot see routes mounted through
-    FastAPI's `include_router()` and so applies the default to nothing. This runs
-    after FastAPI has resolved the route, so the real endpoint is on the scope
-    and the default genuinely binds.
-
-    Defers to any per-route opt-out so the route is limited once, not twice:
-    a `@limiter.limit()` decorator (static -> ``_route_limits``, dynamic ->
-    ``_dynamic_route_limits``) enforces itself at call time, and `@limiter.exempt`
-    (``_exempt_routes``) means the route is deliberately unlimited. Raising
-    `RateLimitExceeded` here is caught by the handler registered in the factory.
-    """
+def enforce_default_rate_limit(request: Request) -> None:
+    """Check SlowAPI limits in a worker thread, including for async routes."""
     if not limiter.enabled:
         return
     endpoint = request.scope.get("endpoint")
     if endpoint is None:
         return
     name = f"{endpoint.__module__}.{endpoint.__name__}"
-    if name in limiter._route_limits or name in limiter._dynamic_route_limits or name in limiter._exempt_routes:
+    if name in limiter._exempt_routes:
         return
-    # in_middleware=True is slowapi's "apply the application/default limits"
-    # mode; it raises RateLimitExceeded when the caller is over the default.
-    limiter._check_request_limit(request, endpoint, True)
+    decorated = name in limiter._route_limits or name in limiter._dynamic_route_limits
+    limiter._check_request_limit(request, endpoint, not decorated)
+    if decorated:
+        # SlowAPI's decorator sees this flag and skips its inline storage check.
+        request.state._rate_limiting_complete = True
 
 
 def rate_limit_handler(request: Request, exc: Exception) -> Response:

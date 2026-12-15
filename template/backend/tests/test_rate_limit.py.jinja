@@ -1,34 +1,28 @@
-"""Tests for the app's one rate limiter and its trusted-proxy boundary.
-
-Covers a 429 carrying Retry-After, the counter keyed on the forwarded client
-address rather than the proxy's, and in-memory storage engaging rather than the
-limit silently disabling.
-
-The trust tests matter more than they look. A limiter keyed on the wrong field
-fails in one of two ways, and both are silent: key on the proxy and every
-caller shares one bucket (a self-inflicted denial of service), or believe an
-untrusted X-Forwarded-For and any caller can move itself to a fresh bucket at
-will, which is the limiter not existing.
-
-`TestDefaultLimitBinds` asserts that the default limit actually 429s a route
-carrying no `@limiter.limit()`, DRIVEN through a real app rather than asserted
-against the wiring. Keep that distinction: a unit test can prove the wiring
-while the limit fires against nothing in production.
-"""
+"""Trusted proxy keys, shared PostgreSQL ceilings and fail-closed recovery."""
 
 from __future__ import annotations
 
+import json
+import os
+import select
+import subprocess
+import sys
+from collections.abc import Generator
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
-from fastapi import APIRouter, Depends, FastAPI, Request
-from httpx import ASGITransport, AsyncClient
-from slowapi import Limiter
+from fastapi import Request
+from sqlalchemy import create_engine, text
+from sqlalchemy.orm import Session
 
 import {{ package_name }}.app_hooks as app_hooks
 import {{ package_name }}.rate_limit as rate_limit
+from {{ package_name }}.config import get_settings
 from {{ package_name }}.proxy_trust import client_ip, client_ip_from_scope, peer_is_trusted
-from {{ package_name }}.rate_limit import RateLimitExceeded, build_limiter, rate_limit_handler, rate_limit_key
+from {{ package_name }}.rate_limit import rate_limit_handler, rate_limit_key
 
 from tests.support.api import API
 
@@ -58,15 +52,12 @@ def _request(peer: str | None, headers: dict[str, str] | None = None) -> Request
     )
 
 
-def _settings(networks: str = "", storage: str = "", default: str = "100/minute") -> object:
+def _settings(networks: str = "") -> object:
     return SimpleNamespace(
         security=SimpleNamespace(
             trusted_proxy_network_list=[
                 __import__("ipaddress").ip_network(n.strip(), strict=False) for n in networks.split(",") if n.strip()
             ],
-            rate_limit_storage_uri=storage,
-            rate_limit_default=default,
-            rate_limit_enabled=True,
         )
     )
 
@@ -153,23 +144,6 @@ class TestKeyFunction:
         assert any(r.__dict__.get("client_key") == "account:7" for r in caplog.records)
 
 
-class TestStorageFallback:
-    def test_empty_storage_uri_builds_an_in_memory_limiter_still_enabled(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """No Redis must mean in-memory counters, NEVER a disabled limit."""
-        import {{ package_name }}.rate_limit as module
-
-        monkeypatch.setattr(module, "get_settings", lambda: _settings(storage=""))
-        limiter = build_limiter()
-        assert limiter.enabled is True
-
-    def test_redis_uri_is_passed_through_to_storage(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        import {{ package_name }}.rate_limit as module
-
-        monkeypatch.setattr(module, "get_settings", lambda: _settings(storage="memory://"))
-        limiter = build_limiter()
-        assert limiter.enabled is True
-
-
 class TestRateLimitResponse:
     def test_429_carries_retry_after(self) -> None:
         """security-standards.md requires Retry-After on every 429."""
@@ -191,90 +165,206 @@ class TestRateLimitResponse:
         assert any(r.message == "Rate limit exceeded" for r in caplog.records)
 
 
-class TestDefaultLimitBinds:
-    """The default limit must bind on a route carrying no decorator.
+# Each worker imports its own production limiter and app. Only PG shares state.
+_WORKER = """
+import asyncio
+import json
+import os
+import sys
+import threading
 
-    Driven, not asserted against the wiring. `enforce_default_rate_limit` reads
-    the module-global `limiter`, so each test swaps in a fresh low-limit one via
-    monkeypatch; the suite's own limiter is disabled in conftest so these are the
-    only tests that throttle.
-    """
+from fastapi import APIRouter, Depends, Request
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import Engine, event
 
-    @pytest.mark.integration
-    async def test_default_429s_a_route_carrying_no_limiter_decorator(
-        self, client: AsyncClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """/api/system/health has no `@limiter.limit()`. Under a 3/minute default,
-        the 4th request in a window must be a 429 — the exact case that returned
-        200 to 140 requests against the live app.
-        """
-        monkeypatch.setattr(
-            rate_limit,
-            "limiter",
-            Limiter(key_func=rate_limit_key, default_limits=["3/minute"], enabled=True),
+from {{ package_name }} import app_hooks, rate_limit
+
+app_hooks.rate_limit_key = lambda request: os.environ["RATE_LIMIT_TEST_KEY"]
+rate_limit.limiter = rate_limit.build_limiter()
+from {{ package_name }}.main import create_app
+app = create_app()
+router = APIRouter()
+
+@event.listens_for(Engine, "before_cursor_execute")
+def check_counter_thread(connection, cursor, statement, parameters, context, executemany):
+    if statement.lstrip().startswith("INSERT INTO rate_limit_counters"):
+        assert threading.current_thread() is not threading.main_thread(), "counter write ran on the request event loop"
+
+@router.get("/plain")
+async def plain():
+    return {"ok": True}
+
+@router.get("/cheap")
+@rate_limit.limiter.limit("2/hour")
+async def cheap(request: Request):
+    return {"ok": True}
+
+@router.get("/exempt")
+@rate_limit.limiter.exempt
+async def exempt():
+    return {"ok": True}
+
+app.include_router(router, prefix="/rate-limit-test", dependencies=[Depends(rate_limit.enforce_default_rate_limit)])
+
+async def run():
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        for line in sys.stdin:
+            results = []
+            for path in json.loads(line):
+                response = await client.get(path)
+                results.append([response.status_code, response.headers.get("retry-after")])
+            print("RATE_LIMIT_RESULT " + json.dumps([os.getpid(), results]), flush=True)
+
+asyncio.run(run())
+"""
+
+
+class _Worker:
+    def __init__(self, key: str, *, enabled: bool = True) -> None:
+        env = os.environ.copy()
+        env.update(
+            {
+                "RATE_LIMIT_TEST_KEY": key,
+                "{{ project_name | upper | replace('-', '_') }}_RATE_LIMIT_ENABLED": str(enabled).lower(),
+                "{{ project_name | upper | replace('-', '_') }}_RATE_LIMIT_DEFAULT": "3/hour",
+                # Ambient SlowAPI knobs must not weaken the factory policy.
+                "RATELIMIT_STORAGE_URL": "memory://",
+                "RATELIMIT_SWALLOW_ERRORS": "true",
+                "RATELIMIT_IN_MEMORY_FALLBACK_ENABLED": "true",
+            }
         )
-
-        codes = [(await client.get(f"{API}/system/health")).status_code for _ in range(6)]
-
-        assert codes.count(200) == 3, f"default limit did not bind: {codes}"
-        assert codes.count(429) == 3, f"default limit did not bind: {codes}"
-
-    @pytest.mark.integration
-    async def test_disabled_limiter_never_throttles(self, client: AsyncClient, monkeypatch: pytest.MonkeyPatch) -> None:
-        """A disabled limiter must let every request through — the dependency
-        returns before touching the counter, so `rate_limit_enabled=False` is a
-        real off switch, not merely a high ceiling.
-        """
-        monkeypatch.setattr(
-            rate_limit,
-            "limiter",
-            Limiter(key_func=rate_limit_key, default_limits=["3/minute"], enabled=False),
+        self.process = subprocess.Popen(
+            [sys.executable, "-u", "-c", _WORKER],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            # Driver errors may contain connection detail; keep them out of
+            # assertion reports and the runner's transcript.
+            stderr=subprocess.DEVNULL,
+            bufsize=0,
+            env=env,
         )
+        self.pid = self.process.pid
 
-        codes = [(await client.get(f"{API}/system/health")).status_code for _ in range(6)]
+    def request(self, paths: list[str]) -> list[list[int | str | None]]:
+        assert self.process.stdin is not None
+        assert self.process.stdout is not None
+        self.process.stdin.write((json.dumps(paths) + "\n").encode())
+        self.process.stdin.flush()
+        pending = b""
+        while True:
+            assert select.select([self.process.stdout], [], [], 30)[0], "rate limiter worker timed out"
+            chunk = os.read(self.process.stdout.fileno(), 65536)
+            assert chunk, "rate limiter worker exited before responding"
+            pending += chunk
+            while b"\n" in pending:
+                line, pending = pending.split(b"\n", 1)
+                if line.startswith(b"RATE_LIMIT_RESULT "):
+                    pid, results = json.loads(line.removeprefix(b"RATE_LIMIT_RESULT "))
+                    assert pid == self.pid
+                    return results
 
-        assert codes == [200] * 6
+    def close(self) -> None:
+        self.process.terminate()
+        try:
+            self.process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+            self.process.wait(timeout=5)
+        if self.process.stdin is not None:
+            self.process.stdin.close()
+        if self.process.stdout is not None:
+            self.process.stdout.close()
 
-    async def test_per_route_and_exempt_coexist_with_the_default(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """The default binds, a `@limiter.limit()` route uses its OWN limit (not
-        also the default), and a `@limiter.exempt` route is never limited — all
-        through the real `enforce_default_rate_limit` dependency on one app.
 
-        This guards the per-route path the same way #286 guards the default: a
-        change that silently stopped `@limiter.limit()` from firing would look
-        exactly like the bug that shipped.
-        """
-        test_limiter = Limiter(key_func=lambda request: "one-bucket", default_limits=["3/minute"], enabled=True)
-        monkeypatch.setattr(rate_limit, "limiter", test_limiter)
+@pytest.fixture
+def limiter_workers(session: Session) -> Generator[tuple[list[_Worker], str]]:
+    # session binds the suite's ephemeral migrated PG before children inherit
+    # its credentials. Each test has a distinct persisted bucket key.
+    key = f"rate-limit-test-{uuid4().hex}"
+    workers = []
+    with ExitStack() as stack:
+        for _ in range(2):
+            worker = _Worker(key)
+            stack.callback(worker.close)
+            workers.append(worker)
+        assert len({worker.pid for worker in workers}) == 2
+        yield workers, key
+    engine = create_engine(get_settings().database.database_url)
+    try:
+        with engine.begin() as connection:
+            connection.execute(text("DELETE FROM rate_limit_counters WHERE key LIKE :key"), {"key": f"%{key}%"})
+    finally:
+        engine.dispose()
 
-        app = FastAPI()
-        app.state.limiter = test_limiter
-        app.add_exception_handler(RateLimitExceeded, rate_limit_handler)
 
-        router = APIRouter()
+@pytest.mark.integration
+class TestSharedPostgresLimit:
+    @pytest.mark.parametrize(("path", "ceiling"), [("plain", 3), ("cheap", 2)])
+    def test_one_ceiling_across_actual_processes_and_window_rollover(self, limiter_workers, path, ceiling) -> None:
+        workers, key = limiter_workers
+        paths = [f"/rate-limit-test/{path}"] * 5
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda worker: worker.request(paths), workers))
+        codes = [row[0] for result in results for row in result]
+        assert codes.count(200) == ceiling, codes
+        assert codes.count(429) == 10 - ceiling, codes
+        assert all(int(row[1]) > 0 for result in results for row in result if row[0] == 429)
 
-        @router.get("/plain")
-        async def plain() -> dict[str, bool]:  # no decorator -> inherits the default
-            return {"ok": True}
+        # Expire the persisted window without sleeping. The same processes
+        # must observe expiry rather than retain local counters.
+        engine = create_engine(get_settings().database.database_url)
+        try:
+            with engine.begin() as connection:
+                changed = connection.execute(
+                    text(
+                        "UPDATE rate_limit_counters SET expires_at = statement_timestamp() - interval '1 second' "
+                        "WHERE key LIKE :key"
+                    ),
+                    {"key": f"%{key}%"},
+                )
+                assert changed.rowcount > 0
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                results = list(pool.map(lambda worker: worker.request(paths), workers))
+            codes = [row[0] for result in results for row in result]
+            assert codes.count(200) == ceiling, codes
+            assert codes.count(429) == 10 - ceiling, codes
+        finally:
+            engine.dispose()
 
-        @router.get("/cheap")
-        @test_limiter.limit("2/minute")  # its own limit, tighter than the default
-        async def cheap(request: Request) -> dict[str, bool]:
-            return {"ok": True}
+    def test_counter_outage_is_503_health_survives_and_shared_ceiling_recovers(self, limiter_workers) -> None:
+        workers, _ = limiter_workers
+        path = "/rate-limit-test/plain"
+        assert workers[0].request([path])[0][0] == 200
+        engine = create_engine(get_settings().database.database_url)
+        try:
+            with engine.begin() as connection:
+                connection.execute(text("ALTER TABLE rate_limit_counters RENAME TO rate_limit_counters_unavailable"))
+            try:
+                for worker in workers:
+                    results = worker.request([path, "/rate-limit-test/cheap", f"{API}/system/health"])
+                    assert [row[0] for row in results] == [503, 503, 200], results
+                    assert all(int(row[1]) > 0 for row in results[:2])
+            finally:
+                with engine.begin() as connection:
+                    connection.execute(
+                        text("ALTER TABLE rate_limit_counters_unavailable RENAME TO rate_limit_counters")
+                    )
+            # The first hit remains counted; neither worker gained a fresh
+            # in-memory allowance during the outage or after recovery.
+            codes = [row[0] for worker in workers for row in worker.request([path] * 3)]
+            assert codes.count(200) == 2, codes
+            assert codes.count(429) == 4, codes
+            assert [row[0] for row in workers[0].request([f"{API}/system/health"] * 6)] == [200] * 6
+        finally:
+            engine.dispose()
 
-        @router.get("/status")
-        @test_limiter.exempt  # deliberately unlimited
-        async def status() -> dict[str, bool]:
-            return {"ok": True}
+    def test_explicit_exemption_bypasses_default(self, limiter_workers) -> None:
+        workers, _ = limiter_workers
+        assert [row[0] for worker in workers for row in worker.request(["/rate-limit-test/exempt"] * 5)] == [200] * 10
 
-        app.include_router(router, prefix=API, dependencies=[Depends(rate_limit.enforce_default_rate_limit)])
-
-        transport = ASGITransport(app=app)
-        async with AsyncClient(transport=transport, base_url="http://test") as ac:
-            plain_codes = [(await ac.get(f"{API}/plain")).status_code for _ in range(6)]
-            cheap_codes = [(await ac.get(f"{API}/cheap")).status_code for _ in range(6)]
-            status_codes = [(await ac.get(f"{API}/status")).status_code for _ in range(6)]
-
-        assert plain_codes.count(200) == 3, f"default did not bind on an undecorated route: {plain_codes}"
-        assert cheap_codes.count(200) == 2, f"per-route limit not honoured (or double-counted): {cheap_codes}"
-        assert status_codes == [200] * 6, f"exempt route was throttled: {status_codes}"
+    def test_disabled_limiter_never_throttles(self, session: Session) -> None:
+        worker = _Worker(f"rate-limit-disabled-{uuid4().hex}", enabled=False)
+        try:
+            assert [row[0] for row in worker.request(["/rate-limit-test/plain"] * 6)] == [200] * 6
+        finally:
+            worker.close()

@@ -6,6 +6,10 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+The app's SlowAPI limits use one PostgreSQL counter per bucket across every worker (consumer: godswood, radar-hooves/master-project#540). A counter write failure returns 503 with `Retry-After`; the health endpoint checks database availability independently.
+
+Consumer must change: take the Copier update, regenerate `.template-parity.json`, and apply the factory migration with `alembic upgrade heads` before serving the updated code. Standard container startup runs the migration. No new service or setting is needed. Remove `<APP>_RATE_LIMIT_STORAGE_URI` if present.
+
 Workspace creation, renaming and invitations use Superforms and the kit's accessible form fields. The feedback report, answer note and conversation rename use the same pattern, with field-level server errors shown beside their inputs (consumer: master-project, radar-hooves/master-project#567). The standalone browser harness resolves Superforms through the kit's SvelteKit test stubs.
 
 Consumer must change: `copier update` and take `@poodle64/ui` 2026.12.16 and `@poodle64/librarian` 2026.12.1 where installed. Add any missing frontend dependencies from `formsnap ^2.1.0`, `sveltekit-superforms ^3.1.0` and `zod ^4.6.7`. Commit the refreshed frontend lockfile and regenerated `.template-parity.json` with the stamp.
