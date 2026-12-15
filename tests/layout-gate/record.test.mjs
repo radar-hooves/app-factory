@@ -713,3 +713,13 @@ test('re-review retains the original blocking findings across unsuccessful attem
 	assert.equal(recorded()['/a'].verdict, 'ship');
 	assert.equal(recorded()['/a'].findings, undefined);
 });
+
+test('a route recorded as redirecting stands, and --prune drops a route no page matches', () => {
+	put('src/routes/a/+page.svelte', '<p>a, redrawn again</p>\n');
+	assert.equal(judge({ '/a': 'redirect', '/gone': 'fix' }).status, 0);
+	assert.equal(check().status, 0);
+	const r = sh('node', ['scripts/layout-gate.mjs', '--prune']);
+	assert.match(r.stdout, /pruned \/gone\./);
+	const routes = JSON.parse(readFileSync(path.join(fe, RECORD), 'utf8')).routes;
+	assert.ok(routes['/a'] && !routes['/gone']);
+});

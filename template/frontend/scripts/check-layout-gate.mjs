@@ -39,6 +39,8 @@ const STORE = process.env.LAYOUT_GATE_STORE ?? '/var/lib/github-runner-home/shar
 const KEY_FILE = process.env.LAYOUT_GATE_KEY_FILE ?? '/etc/litellm/layout-gate';
 const GATEWAY = process.env.LAYOUT_GATE_URL ?? 'http://172.38.0.8:4000';
 
+// A route that lands on another page stands as recorded; only a judged fix is a failure.
+const standing = (r) => r.verdict === 'ship' || r.verdict === 'redirect';
 const ask = (routes) =>
 	`run \`pnpm layout-gate ${routes.join(' ') || '<the routes that show it>'}\` and commit ${RECORD}`;
 const list = (routes) => `${routes.join(', ')} ${routes.length > 1 ? 'judge' : 'judges'}`;
@@ -113,7 +115,7 @@ export function refusal(now, was, record, { update = false, before = null } = {}
 		const fix = need.filter((p) => {
 			const now = record.routes[p];
 			const was = before?.routes?.[p];
-			if (now.verdict === 'ship') return false;
+			if (standing(now)) return false;
 			// A page this change redrew itself ships, whatever it judged before.
 			if (want.includes(p)) return true;
 			// A route already at fix by the same judge is the backlog's, not this change's, whatever
@@ -124,7 +126,7 @@ export function refusal(now, was, record, { update = false, before = null } = {}
 			return `${list(fix)} fix on this tree, and an app's own redraw lands only when every route it shows on ships or already judged fix before it, by the same judge; the record names each sample's call.`;
 		return null;
 	}
-	const fix = judged.filter((p) => record.routes[p].verdict !== 'ship');
+	const fix = judged.filter((p) => !standing(record.routes[p]));
 	const fell = fix.filter((p) => {
 		const was = before?.routes?.[p];
 		const now = record.routes[p];

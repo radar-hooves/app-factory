@@ -6,6 +6,10 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+A route that redirects to another page no longer holds the change pipeline red. `pnpm layout-gate` records it as `verdict: redirect` with where it lands (`to`), judged for nothing, and the checker lets it stand; a route whose redirect is its only failure is the case, any other failure stays a `fix`. A redirecting route reports only the redirect, not the target page's layout findings. `pnpm layout-gate --prune` drops record entries for routes no page matches (consumer: pebblestone, app-factory#250 follow-up).
+
+Consumer must change: take the Copier update and refresh `.template-parity.json`; re-run `pnpm layout-gate <each route that redirects>` (no judge is asked) and `pnpm layout-gate --prune`, and commit `.layout-gate-record.json`.
+
 A page with a pane beside an aside no longer overflows its frame at any width, and the pane stays flush against the rail (consumer: godswood, radar-hooves/master-project#567).
 
 Consumer must change: take `@poodle64/ui` 2026.12.20 or newer, update the stamp and lockfile and refresh `.template-parity.json`.

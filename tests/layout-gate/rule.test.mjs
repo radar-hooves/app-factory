@@ -63,6 +63,12 @@ test('a route with a query is judged on its pathname and its parameters', async 
 	assert.match(redirects(d(route, 'http://app', [shot('/login?view=review')]))[0], /redirected to \/login/);
 });
 
+test('a route that lands on another page reports the redirect and nothing of that page', async () => {
+	const d = await deterministic();
+	const out = d('/pay-bands', 'http://app', [{ ...shot('/people/workers'), layoutFindings: ['capped text in p#note (400 px short of its container)'] }]);
+	assert.deepEqual(out, ['411 px: redirected to /people/workers']);
+});
+
 test('DOM findings fail the route with the viewport width', async () => {
 	const d = await deterministic();
 	const out = d('/library', 'http://app', [{ ...shot('/library'), layoutFindings: ['capped text in p#note (400 px short of its container)'] }]);

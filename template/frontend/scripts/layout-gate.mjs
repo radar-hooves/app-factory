@@ -180,14 +180,8 @@ function target(files, spec, from) {
 	return null;
 }
 
-/**
- * The drawn files a route renders: the closure of its page, its layouts, the app shell files
- * and every import (a route's URL is matched to its page directories, all that match are
- * taken; a URL that matches no page renders only the shell). Anything the read cannot follow
- * (an unresolved alias, a computed import, a glob) is the whole drawn tree.
- */
-export function renders(files, route) {
-	const read = files.read ?? (() => '');
+/** The page directories a route's URL matches. */
+function pagesFor(files, route) {
 	const segs = route.split(/[?#]/)[0].split('/').filter(Boolean);
 	const pageDirs = new Set();
 	for (const p of files.keys()) {
@@ -200,6 +194,19 @@ export function renders(files, route) {
 			.map(segment);
 		if (matches(own, segs)) pageDirs.add(m[1]);
 	}
+	return pageDirs;
+}
+const hasPage = (files, route) => pagesFor(files, route).size > 0;
+
+/**
+ * The drawn files a route renders: the closure of its page, its layouts, the app shell files
+ * and every import (a route's URL is matched to its page directories, all that match are
+ * taken; a URL that matches no page renders only the shell). Anything the read cannot follow
+ * (an unresolved alias, a computed import, a glob) is the whole drawn tree.
+ */
+export function renders(files, route) {
+	const read = files.read ?? (() => '');
+	const pageDirs = pagesFor(files, route);
 	const seen = new Set();
 	const queue = [];
 	const add = (p) => {
@@ -329,6 +336,12 @@ function writeRecord(files, base) {
 			};
 			continue;
 		}
+		// A route that only ever lands on another page is recorded as where it goes, not judged.
+		const landed = r.failures.map((f) => /^\d+ px: redirected to (\S+)$/.exec(f)?.[1]);
+		if (r.failures.length && landed.every(Boolean)) {
+			record.routes[r.path] = { tree, judged, verdict: 'redirect', to: [...new Set(landed)].sort() };
+			continue;
+		}
 		const review = Array.isArray(r.review) && r.review.length ? r.review : null;
 		const prev = record.routes?.[r.path];
 		const unchangedFix =
@@ -395,7 +408,21 @@ function changedFiles() {
 	return [...new Set([...tracked, ...fresh])];
 }
 
+/** Drop the record's entries for routes no page matches any more; a redirecting page is a route and stays. */
+export function prune(record, files) {
+	const gone = Object.keys(record.routes ?? {}).filter((p) => !hasPage(files, p));
+	for (const p of gone) delete record.routes[p];
+	return gone;
+}
+
 function main(argv) {
+	if (argv.includes('--prune')) {
+		const record = existsSync(RECORD) ? JSON.parse(readFileSync(RECORD, 'utf8')) : { routes: {} };
+		const gone = prune(record, drawnFiles());
+		if (gone.length) writeFileSync(RECORD, `${JSON.stringify(record, null, '\t')}\n`);
+		console.log(`layout-gate: pruned ${gone.length ? gone.join(', ') : 'nothing'}.`);
+		return 0;
+	}
 	const all = argv.includes('--all');
 	const list = argv.includes('--list');
 	const named = argv.filter((a) => a.startsWith('/'));

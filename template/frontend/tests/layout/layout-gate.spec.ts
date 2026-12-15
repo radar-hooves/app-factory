@@ -446,13 +446,19 @@ function deterministic(path: string, origin: string, shots: Shot[]): string[] {
 	const wanted = [...new URLSearchParams(search)];
 	for (const x of shots) {
 		const at = `${x.width} px: `;
+		const redirected =
+			x.landedOrigin === origin &&
+			((route !== '/' && x.landedPath !== route && !x.landedPath.startsWith(`${route}/`)) ||
+				wanted.some(
+					([k, v]) => !new URLSearchParams(x.landed.split('?')[1]).getAll(k).includes(v)
+				));
+		// A route that lands on another page is not judged for that page's layout; the record keeps where it went.
+		if (redirected) {
+			out.push(`${at}redirected to ${wanted.length ? x.landed : x.landedPath}`);
+			continue;
+		}
 		for (const finding of x.layoutFindings ?? []) out.push(`${at}${finding}`);
 		if (x.landedOrigin !== origin) out.push(`${at}left the app for ${x.landedOrigin}`);
-		else if (
-			(route !== '/' && x.landedPath !== route && !x.landedPath.startsWith(`${route}/`)) ||
-			wanted.some(([k, v]) => !new URLSearchParams(x.landed.split('?')[1]).getAll(k).includes(v))
-		)
-			out.push(`${at}redirected to ${wanted.length ? x.landed : x.landedPath}`);
 		// Home may stand outside the shell (a landing); every other route is a signed-in page.
 		else if (!x.shell && path !== '/')
 			out.push(`${at}no shell (not signed in, or the route left the app)`);
