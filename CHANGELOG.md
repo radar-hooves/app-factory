@@ -6,6 +6,10 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+The stamped Python type check runs in the change pipeline. The duplicate local mypy hook is removed. Lint, formatting, PII and parity still run on commit (consumer: master-project, #181 and radar-hooves/master-project#543).
+
+Consumer must change: take the Copier update and refresh `.template-parity.json`.
+
 RecordList keeps row actions on phones, condenses flags and scrolls to columns wider than the card. Table filters wrap within the viewport (consumers: godswood and wordhoard, #241).
 
 Consumer must change: take `@poodle64/ui` 2026.12.18 or newer and refresh the lockfile and template parity. Use the column’s `actions` snippet for buttons needed on phones.
