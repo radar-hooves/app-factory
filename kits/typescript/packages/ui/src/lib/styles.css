@@ -1438,6 +1438,20 @@
 		);
 	}
 
+	/* A pane stands flush against the rail, so it takes its width out of what
+	   the content may claim, and the content and aside follow it left-aligned
+	   rather than the three centring as one and shoving the pane off its edge. */
+	.ds-page[data-page='panel'][data-aside='column']:not([data-fill]):has(> .ds-page-pane) {
+		justify-content: flex-start;
+	}
+
+	.ds-page[data-page='panel'][data-aside='column']:not([data-fill]) > .ds-page-pane + .ds-page-main {
+		min-width: min(
+			calc(100% - var(--ds-page-pane) - var(--ds-page-aside-tool)),
+			calc(var(--ds-page-panel) + 2 * var(--ds-page-gutter))
+		);
+	}
+
 	/* On an ultrawide frame a tool's content stops at --ds-page-tool-main and
 	   the aside stands against it, the pair centred, so a short page reads as
 	   one region and not two at opposite edges. Below that width the content

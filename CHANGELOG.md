@@ -6,6 +6,10 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+A page with a pane beside an aside no longer overflows its frame at any width, and the pane stays flush against the rail (consumer: godswood, radar-hooves/master-project#567).
+
+Consumer must change: take `@poodle64/ui` 2026.12.20 or newer, update the stamp and lockfile and refresh `.template-parity.json`.
+
 On an ultrawide window a tool page's content stops at 84rem and its aside stands against it, the pair centred, so a short page reads as one region and no app needs a width wrapper (consumer: portcullis, radar-hooves/master-project#567).
 
 Consumer must change: take `@poodle64/ui` 2026.12.19 or newer, update the stamp and lockfile and refresh `.template-parity.json`.

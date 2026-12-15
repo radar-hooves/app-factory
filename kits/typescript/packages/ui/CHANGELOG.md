@@ -2,6 +2,10 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.20] - 2026-12-16
+
+A panel page with a pane beside an aside no longer overflows its frame: the content's minimum width now leaves room for the pane, the pane stays flush against the rail, and the content and aside follow it (godswood, radar-hooves/master-project#567).
+
 ## [2026.12.19] - 2026-12-16
 
 A tool page's content stops at 84rem when an aside stands beside it, and the pair is centred on ultrawide windows, so a short page reads as one region (portcullis, radar-hooves/master-project#567).

@@ -2130,6 +2130,48 @@ if (!fixture) {
 		await context.close();
 	}
 
+	// A pane beside an aside: the pane is flush against the rail, the content
+	// between the two never claims the pane's width, and nothing overflows the
+	// frame, wherever the layout gate judges (godswood, radar-hooves/master-project#567).
+	for (const width of [2550, 1728, 411]) {
+		const where = `panel pane + aside @${width}px`;
+		const { context, page } = await openPages('type=panel&pane=1&aside=1', width, width === 411 ? 844 : 900);
+		const g = await page.evaluate(() => {
+			const box = (s) => document.querySelector(s)?.getBoundingClientRect();
+			const frame = box('.ds-page');
+			const main = box('.ds-page-main');
+			const pane = box('.ds-page-pane');
+			const aside = box('aside.ds-page-aside');
+			const el = document.querySelector('.ds-page-main');
+			return {
+				frame: [frame.left, frame.right],
+				pane: pane && [pane.left, pane.right],
+				main: [main.left, main.right],
+				aside: aside && [aside.left, aside.right],
+				mainOverflow: el.scrollWidth - el.clientWidth,
+				documentOverflow: document.documentElement.scrollWidth - innerWidth
+			};
+		});
+		const columns = g.pane !== null && g.aside !== null;
+		check(
+			`${where}: no sideways scroll on the content or the document`,
+			g.mainOverflow <= 0 && g.documentOverflow <= 0,
+			JSON.stringify(g)
+		);
+		if (width >= 1280) {
+			check(
+				`${where}: pane flush with the frame's left edge, content between pane and aside, aside inside the frame`,
+				columns &&
+					near(g.pane[0], g.frame[0]) &&
+					g.main[0] >= g.pane[1] - 1 &&
+					g.aside[0] >= g.main[1] - 1 &&
+					g.aside[1] <= g.frame[1] + 1,
+				JSON.stringify(g)
+			);
+		}
+		await context.close();
+	}
+
 	for (const [width, columnExpected] of [
 		[1280, true],
 		[1279, false],
