@@ -79,9 +79,20 @@ function topLevelTags(markup) {
 	/** @type {{ name: string, attrs: string }[]} */
 	const out = [];
 	let depth = 0;
+	let snippetDepth = 0;
 	for (const m of markup.matchAll(
-		/<(\/?)([A-Za-z][\w:.-]*)((?:"[^"]*"|'[^']*'|\{[^}]*\}|[^>"'{])*)>/g
+		/\{[#/]snippet\b[^}]*\}|<(\/?)([A-Za-z][\w:.-]*)((?:"[^"]*"|'[^']*'|\{[^}]*\}|[^>"'{])*)>/g
 	)) {
+		// A snippet declares content rendered elsewhere, not a page root.
+		if (m[0].startsWith('{#snippet')) {
+			snippetDepth += 1;
+			continue;
+		}
+		if (m[0].startsWith('{/snippet')) {
+			snippetDepth -= 1;
+			continue;
+		}
+		if (snippetDepth > 0) continue;
 		const closing = m[1] === '/';
 		const name = (m[2] ?? '').toLowerCase();
 		const attrs = m[3] ?? '';

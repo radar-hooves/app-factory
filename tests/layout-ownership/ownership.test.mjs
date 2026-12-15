@@ -120,3 +120,19 @@ test('tests are not scanned', () => {
 	});
 	assert.deepEqual(rules(root), []);
 });
+
+test('snippet cells and dropdowns are content, with nested snippets and conditionals', () => {
+	const fixture = path.resolve('tests/layout-ownership/fixtures/snippets');
+	assert.deepEqual(rules(fixture), []);
+});
+
+test('a page frame after a snippet or inside a conditional is still refused', () => {
+	for (const markup of [
+		'{#snippet cell()}<span class="max-w-40">Cell</span>{/snippet}<div class="max-w-3xl">Page</div>',
+		'{#if ready}<div class="max-w-3xl">Page</div>{/if}'
+	]) {
+		assert.deepEqual(rules(app({ 'src/routes/x/+page.svelte': markup })), [
+			'own-page-frame src/routes/x/+page.svelte'
+		]);
+	}
+});

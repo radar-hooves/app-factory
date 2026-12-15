@@ -1,0 +1,57 @@
+<!doctype html>
+<meta charset="utf-8" />
+<style>
+	* {
+		box-sizing: border-box;
+	}
+	body {
+		margin: 0;
+		font: 16px/24px sans-serif;
+	}
+	.ds-page-main {
+		padding: 24px;
+	}
+	section {
+		padding: 16px;
+		background: #eee;
+		margin-bottom: 16px;
+	}
+	p {
+		margin: 0;
+	}
+	#capped {
+		max-width: 65%;
+	}
+	#clipped {
+		width: 120px;
+		overflow: hidden;
+		white-space: nowrap;
+	}
+	#short {
+		width: 65%;
+	}
+	#columns {
+		display: grid;
+		grid-template-columns: 1fr 2fr;
+		gap: 16px;
+	}
+</style>
+<main class="ds-page" data-page="panel">
+	<div class="ds-page-main">
+		<section id="wide">
+			<p id="capped">
+				This paragraph has enough words to wrap onto several lines even though its card leaves a
+				large empty band beside the prose. The text should fill the card's content box at every
+				width. A second sentence supplies realistic production length so that the measured paragraph
+				wraps even on the widest monitor. Additional details belong in this same paragraph and
+				should use the available card width instead of leaving an unused band beside each line.
+			</p>
+		</section>
+		<section id="short">A section that stops before its wider sibling.</section>
+		<section><p id="clipped">This text is hidden beyond its own box.</p></section>
+		<section id="columns">
+			<div>A narrow column</div>
+			<div>A wider column doing another job</div>
+		</section>
+	</div>
+</main>

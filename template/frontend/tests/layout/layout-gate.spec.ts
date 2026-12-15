@@ -37,6 +37,7 @@ import { join, resolve } from 'node:path';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
 import { VIEWPORTS as ANSWER } from './viewports';
+import { measureLayout } from '../../scripts/measure-layout.mjs';
 
 const OUT = 'test-results/layout-gate';
 const RECORD = '.layout-gate-record.json';
@@ -82,6 +83,7 @@ const AGY_TIMEOUT_MS = 300_000;
 const JUDGE_CONCURRENCY = 3;
 
 interface Metrics {
+	layoutFindings: string[];
 	pageType: string | null;
 	shell: boolean;
 	barTitle: string;
@@ -426,7 +428,14 @@ async function measure(page: Page, status: number): Promise<Metrics> {
 			identity: `${account ?? ''}|${workspace}`
 		};
 	});
-	return { ...metrics, status, landedOrigin, landedPath, landed };
+	return {
+		...metrics,
+		layoutFindings: await page.evaluate(measureLayout),
+		status,
+		landedOrigin,
+		landedPath,
+		landed
+	};
 }
 
 function deterministic(path: string, origin: string, shots: Shot[]): string[] {
@@ -437,6 +446,7 @@ function deterministic(path: string, origin: string, shots: Shot[]): string[] {
 	const wanted = [...new URLSearchParams(search)];
 	for (const x of shots) {
 		const at = `${x.width} px: `;
+		for (const finding of x.layoutFindings ?? []) out.push(`${at}${finding}`);
 		if (x.landedOrigin !== origin) out.push(`${at}left the app for ${x.landedOrigin}`);
 		else if (
 			(route !== '/' && x.landedPath !== route && !x.landedPath.startsWith(`${route}/`)) ||

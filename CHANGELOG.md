@@ -6,6 +6,10 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+The layout gate measures clipped or capped text and short sections at each viewport. Page ownership ignores snippet contents and still checks conditional page roots (consumers: eight and godswood, #243 and #85).
+
+Consumer must change: take the Copier update, refresh `.template-parity.json` and run the layout gate on the affected routes.
+
 MCP callers receive the public error code, message and permitted details. Person-gate tests check the app’s listed tools while allowing apps to grade machines independently (consumer: library, #245).
 
 Consumer must change: take the Copier update and refresh `.template-parity.json`. Library can drop its person-gate test exception after checking its Registry policy.
