@@ -11,7 +11,9 @@
 
 This repo is public, so this file carries the verdict, the answers and the decisions. Every figure's command and the checked findings (F1 to F22) are in [the evidence comment on #248](https://github.com/radar-hooves/app-factory/issues/248#issuecomment-7670551583).
 
-## Verdict: Refactor (thin in place), proposed
+## Verdict
+
+The operator ruled on 13 December 2026 to thin the factory in place. [Issue #248 ruling](https://github.com/radar-hooves/app-factory/issues/248#issuecomment-7672099315).
 
 **Is the factory still vanilla?** The apps are close to one shape. The factory around them is not.
 
@@ -40,15 +42,17 @@ Whether other apps use what those 103 commits added is unchecked, and so is the 
 
 Not retire: keeping the factory costs about 123 adoption merges a month. Retiring it hands 263,137 lines to the apps, plus up to 996 hand ports a month. Not rebuild: the stamp works, and the gate catches edits to owed files. The exceptions are pebblestone's 109 excepted lines and thoth, which no gate measures (F9).
 
-## Decisions that are his
+## Decisions ruled on 13 December 2026
 
-| Id | Decision | Choices and cost | State |
-| --- | --- | --- | --- |
-| D1 | The verdict | Refactor (thin in place) as above, or carry on. Carry on leaves the choice count where it is. | Open |
-| D2 | The rule for when a difference earns a copier answer | Today `P01:24` turns any app's right difference into an answer or a slice. That is how 0- and 1-app answers got in. **Recommended:** an answer only when a second app needs it or you rule it; otherwise the app falls in line, or raises it as it does today. Costs a PRD edit. | Open |
-| D3 | portcullis, which omits 9 slices and holds 20 variants (13 "ratified by master … for veto at the next sitting") | **Recommended:** govern it on its console only, as `canonical-app-shape.md` §Applicability already allows for "a repo whose product is something else". Its variants and the five declaration-only slice choices then go. The alternatives are ratifying the 20, or making it take slices a one-operator broker has no use for. | Open |
-| D4 | pebblestone (diegoseagull's), which holds 109 exception lines; 99 cite pebblestone#784 and roll every 30 days | **Recommended:** converge by a date set on #784, or stop claiming the stamp. Rolling re-dates are a fork with paperwork. | Open |
-| D5 | `headless`, your ask of 06/11 (#101), with no user among 12 apps | It costs 24 conditional blocks, two self-test renders and a latent update fault (F16), and #134 asks to add a no-database mode on top of it. **Recommended:** cut it, unless you name a service that needs it. A stateless proxy uses the shared libraries directly, not the stamp. | Open |
+| Id | Ruling |
+| --- | --- |
+| D1 | Thin the factory in place. |
+| D2 | A difference earns a Copier answer when a second app needs it or the operator rules it. Otherwise an app adopts the shared shape or raises the need with the factory. |
+| D3 | Apply the factory shape to portcullis's console and remove its 20 variants and five declaration-only slice choices. |
+| D4 | Pebblestone sets a convergence date on pebblestone#784 or stops claiming the stamp. End rolling 30-day extensions. |
+| D5 | Remove the unused `headless` answer. Revisit it when a service needs the render. |
+
+The factory implemented D2 and D5 and most of P1 in `46a90778`. The `healthcheck_path` fold needs a liveness design, and P2 remains on #243. [Implementation and remaining work](https://github.com/radar-hooves/app-factory/issues/248#issuecomment-7672307935).
 
 ## Answers to #248
 
