@@ -7,11 +7,15 @@
 	import { Input } from '@poodle64/ui/input';
 
 	const schema = z.object({ title: z.string().min(1, 'Title is required') });
+	let saved = $state(false);
 
 	const form = superForm(defaults({ title: 'x' }, zod4(schema)), {
 		SPA: true,
 		validators: zod4Client(schema),
-		id: 'field-form'
+		id: 'field-form',
+		onUpdated: ({ form }) => {
+			saved = form.valid;
+		}
 	});
 	const { form: formData, enhance } = form;
 </script>
@@ -28,3 +32,7 @@
 	</Form.Field>
 	<Form.Button>Save</Form.Button>
 </form>
+
+{#if saved}
+	<p role="status">Saved</p>
+{/if}

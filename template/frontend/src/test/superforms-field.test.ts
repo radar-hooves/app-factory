@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
+import { invalidateAll } from '$app/navigation';
 
 import SuperformsField from './superforms-field.svelte';
 
@@ -10,6 +11,13 @@ import SuperformsField from './superforms-field.svelte';
  * field error renders.
  */
 describe('the $app/state page mock with superforms 3', () => {
+	it('completes a valid submission through navigation invalidation', async () => {
+		render(SuperformsField);
+		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+		await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'));
+		expect(invalidateAll).toHaveBeenCalledOnce();
+	});
+
 	it('shows a field error after a failed client validation', async () => {
 		render(SuperformsField);
 		const input = screen.getByRole('textbox');

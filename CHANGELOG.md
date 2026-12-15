@@ -6,6 +6,10 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+The stamped navigation mock handles Superforms’ `invalidateAll` on a successful save (consumer: godswood, #85).
+
+Consumer must change: update with Copier, refresh `.template-parity.json` and remove any `invalidateAll: false` used only to work around the mock.
+
 The layout gate measures clipped or capped text and short sections at each viewport. Page ownership ignores snippet contents and still checks conditional page roots (consumers: eight and godswood, #243 and #85).
 
 Consumer must change: take the Copier update, refresh `.template-parity.json` and run the layout gate on the affected routes.
