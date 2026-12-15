@@ -2,6 +2,10 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.18] - 2026-12-15
+
+RecordList keeps actions reachable on phones, condenses flags and lets narrow lists scroll to every selected column. Toolbar chips wrap (godswood and wordhoard, #241).
+
 ## [2026.12.17] - 2026-12-15
 
 Phone headers show the last two breadcrumbs and the primary action. Shell controls wrap and toasts open below the header (godswood and eight, #240).

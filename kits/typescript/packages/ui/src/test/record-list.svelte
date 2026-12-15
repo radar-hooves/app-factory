@@ -25,6 +25,7 @@
 		linked = false,
 		opening = false,
 		withCell = false,
+		withActions = false,
 		figureCell = false,
 		mutable = false,
 		title = 'Owned properties'
@@ -41,6 +42,7 @@
 		linked?: boolean;
 		opening?: boolean;
 		withCell?: boolean;
+		withActions?: boolean;
 		figureCell?: boolean;
 		mutable?: boolean;
 		title?: string;
@@ -79,7 +81,9 @@
 
 <RecordList
 	rows={mutable ? live : rows}
-	columns={figureCell
+	columns={withActions
+		? [...DEFAULT, { key: 'run', label: 'Run', actions: run }]
+		: figureCell
 		? [...DEFAULT, { key: 'figure', label: 'Figure', cell: figure }]
 		: withCell
 			? [...DEFAULT, { key: 'run', label: 'Run', cell: run }]

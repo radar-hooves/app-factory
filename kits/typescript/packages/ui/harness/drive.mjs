@@ -34,6 +34,7 @@
  */
 import { chromium, webkit, devices } from 'playwright';
 import { checkPhone } from './phone.mjs';
+import { checkTables } from './tables.mjs';
 import { createServer } from 'node:http';
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { join, extname, dirname } from 'node:path';
@@ -44,7 +45,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, 'dist');
 const PORT = 4181;
 const fixture = process.argv[2];
-if (fixture && !['phone'].includes(fixture)) throw new Error(`Unknown fixture: ${fixture}`);
+if (fixture && !['phone', 'tables'].includes(fixture)) throw new Error(`Unknown fixture: ${fixture}`);
 
 const MIME = {
 	'.html': 'text/html; charset=utf-8',
@@ -5909,6 +5910,7 @@ for (const surface of ['page-kit', 'document-reader']) {
 
 }
 if (!fixture || fixture === 'phone') await checkPhone({ browser, check, baseURL: `http://127.0.0.1:${PORT}` });
+if (!fixture || fixture === 'tables') await checkTables({ browser, check, baseURL: `http://127.0.0.1:${PORT}` });
 
 await browser.close();
 await webkitBrowser?.close();

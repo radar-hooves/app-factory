@@ -313,12 +313,12 @@
 	{/if}
 {/snippet}
 
-{#snippet flags(r: R, all: boolean)}
+{#snippet flags(r: R)}
 	{@const fs = r.flags ?? []}
-	{#each all ? fs : fs.slice(0, 1) as f, i (i)}
+	{#each fs.slice(0, 1) as f, i (i)}
 		<StatusBadge status={f.status} label={f.label} class="flex-none" />
 	{/each}
-	{#if !all && fs.length > 1}
+	{#if fs.length > 1}
 		<span
 			class="pointer-events-auto flex-none whitespace-nowrap"
 			title={fs
@@ -342,7 +342,7 @@
 		<span class="truncate font-medium" data-slot="record-title">{r.title}</span>
 		{#if r.flags?.length || r.note}
 			<span class="text-muted-foreground flex min-w-0 items-center gap-2 overflow-hidden text-xs">
-				{@render flags(r, false)}
+				{@render flags(r)}
 				{#if r.note}<span class="min-w-0 truncate">{r.note}</span>{/if}
 			</span>
 		{/if}
@@ -397,8 +397,13 @@
 				</span>
 				{#if r.note}<span class="text-muted-foreground text-xs">{r.note}</span>{/if}
 				{#if r.flags?.length}
-					<span class="flex flex-wrap items-center gap-1.5">{@render flags(r, true)}</span>
+					<span class="flex flex-wrap items-center gap-1.5">{@render flags(r)}</span>
 				{/if}
+				{#each shown.filter((c) => c.actions) as c (c.key)}
+					<span class="pointer-events-auto flex flex-wrap items-center gap-2" data-slot="record-actions">
+						{@render c.actions?.(r)}
+					</span>
+				{/each}
 			</span>
 		</div>
 	{:else}
@@ -413,6 +418,7 @@
 				{#if c.key === 'title' && !c.cell}
 					<span class={cn('flex min-w-0 items-center gap-3 py-2.5 pr-2', FIRST, through)} {style}>
 						{@render titleCell(r)}
+						{#if c.actions}<span class="pointer-events-auto flex flex-wrap gap-2">{@render c.actions(r)}</span>{/if}
 					</span>
 				{:else}
 					<!-- A text cell stays a block so it ends in an ellipsis; a cell of the module's markup centres it. -->
@@ -429,6 +435,7 @@
 						{style}
 					>
 						{@render value(c, r)}
+						{#if c.actions}<span class="pointer-events-auto ml-2 flex flex-wrap gap-2">{@render c.actions(r)}</span>{/if}
 					</span>
 				{/if}
 			{/each}
@@ -509,7 +516,7 @@
 			data-slot="record-lanes"
 		>
 			{#each lanes as lane, li (li)}
-				<div class="min-w-0" data-slot="record-lane">
+				<div class="record-lane min-w-0" class:tracks={!PHONE} style:grid-template-columns={PHONE ? undefined : template} data-slot="record-lane">
 				{#if head && !PHONE}
 					<div class={HEAD_GROUND}>
 						<div
@@ -597,3 +604,13 @@
 		{@render footer?.()}
 	</div>
 </div>
+
+<style>
+	.record-lane.tracks {
+		display: grid;
+	}
+	.record-lane.tracks > :global(*) {
+		grid-column: 1 / -1;
+		min-width: 0;
+	}
+</style>

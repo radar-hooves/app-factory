@@ -1123,8 +1123,8 @@ stays for a dense grid of data; a module's own records are a RecordList.
 
 | Prop | Purpose |
 | --- | --- |
-| `rows` | `RecordListRow`s: `id`, `title`, `note`, `image` (a thumbnail), `icon` (a row's own tile, for a tool), `flags` (what wants the viewer: the first a chip on line two with "+N more" naming the rest, every one on a phone). |
-| `columns` | The module's columns after the title, the Ledger's `ListColumn` shape plus `total`. List `title` to rename, resize or draw it with `cell`. `on: 'wide'` ticks a column only on a wide list (1200px of list), so extra width shows more columns and the viewer can tick it back. |
+| `rows` | `RecordListRow`s: `id`, `title`, `note`, `image` (a thumbnail), `icon` (a row's own tile, for a tool), `flags` (what wants the viewer: the first a chip on line two with "+N more" naming the rest on all screen sizes). |
+| `columns` | The module's columns after the title, the Ledger's `ListColumn` shape plus `total` and `actions(row)`. Actions remain below the title on phones. Narrow lists scroll horizontally to reveal selected columns. List `title` to rename, resize or draw it with `cell`. `on: 'wide'` ticks a column only on a wide list (1200px of list), so extra width shows more columns and the viewer can tick it back. |
 | `preferences`, `onPreferencesChange`, `preferencesNote` | The viewer's `{ columns, group }` from the Columns menu, which the bar carries while the list has heads or offers groupings. Missing or stale fields take the module's defaults; `group` exists only where the list offers `groupings`. The list stores nothing. |
 | `title`, `meta`, `leading`, `toolbar`, `tools`, `action` | The `ListToolbar`. No title, no bar. |
 | `group` | A row's group label: groups show in the order their first rows come, each heading on the ground with its count and each column's `total` over its rows. A group that is a kind of thing returns `{ label, icon, tone }`: the kind's mark before its heading, in the accent's tone, or in a status ink where the kind means one (money in, money out). |

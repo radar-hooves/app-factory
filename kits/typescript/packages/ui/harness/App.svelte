@@ -89,6 +89,7 @@
 	import Ledger from '../dist/components/ui/ledger/ledger.svelte';
 	import Records from './Records.svelte';
 	import Phone from './Phone.svelte';
+	import Tables from './Tables.svelte';
 	import Figures from './Figures.svelte';
 	import Graph from './Graph.svelte';
 	import DashboardSurface from './Dashboard.svelte';
@@ -931,6 +932,8 @@
 
 {#if surface === 'phone'}
 	<Phone />
+{:else if surface === 'tables'}
+	<Tables {params} />
 {:else if surface === 'graph'}
 	<Graph />
 {:else if surface === 'dashboard'}

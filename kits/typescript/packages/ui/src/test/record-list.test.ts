@@ -286,10 +286,11 @@ describe('RecordList: a row’s second line', () => {
 		expect(more.querySelector('.sr-only')?.textContent).toBe(': No lease on the house');
 	});
 
-	it('shows every flag on a phone, with the first end-aligned column’s value by the title', () => {
+	it('collapses phone flags and keeps the first end-aligned value by the title', () => {
 		const { all } = mount({ layout: 'phone' });
 		const banksia = all('[data-slot="record-row"]')[1]!;
-		expect(banksia).toHaveTextContent('No lease on the house');
+		expect(banksia.querySelectorAll('.ds-chip')).toHaveLength(1);
+		expect(banksia.querySelector('[data-slot=record-more]')).toHaveTextContent('+1 more');
 		expect(banksia).toHaveTextContent('$575,000');
 		expect(all('[data-slot="record-head"]')).toHaveLength(0);
 	});
@@ -323,6 +324,13 @@ describe('RecordList: how a row opens', () => {
 		const { probe } = mount({ opening: true, withCell: true });
 		await fireEvent.click(screen.getByRole('button', { name: 'Run 3. Ashgrove' }));
 		expect(probe('ran')).toBe('3');
+	});
+
+	it('keeps row actions operable on a phone without opening the row', async () => {
+		const { probe } = mount({ layout: 'phone', opening: true, withActions: true });
+		await fireEvent.click(screen.getByRole('button', { name: 'Run 3. Ashgrove' }));
+		expect(probe('ran')).toBe('3');
+		expect(screen.getByRole('button', { name: 'Open 3. Ashgrove' })).not.toHaveAttribute('aria-current');
 	});
 
 	it('says so when there are no rows', () => {

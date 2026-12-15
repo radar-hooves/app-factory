@@ -1,3 +1,4 @@
+import type { Snippet } from 'svelte';
 import type { IconComponent } from '../app-shell/types.js';
 import type { ListColumn } from '../ledger/types.js';
 import type { Status } from '../status/index.js';
@@ -21,7 +22,7 @@ export interface RecordListRow {
 	icon?: IconComponent;
 	/**
 	 * What wants the viewer, first first. Line two shows the first as a chip
-	 * and "+N more" naming the rest on hover; a phone's row shows every one.
+	 * and "+N more" naming the rest on hover and for screen readers.
 	 */
 	flags?: readonly RecordFlag[] | null;
 }
@@ -33,6 +34,8 @@ export interface RecordListRow {
  * key is the module's, in its order.
  */
 export interface RecordListColumn<R extends RecordListRow = RecordListRow> extends ListColumn<R> {
+	/** Controls beside this column, retained below the title on a phone. */
+	actions?: Snippet<[R]>;
 	/** The column's total over some rows: each group's on its label, all rows' in the total card. */
 	total?: (rows: readonly R[]) => string;
 }

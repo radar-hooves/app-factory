@@ -77,7 +77,7 @@
 
 	<!-- Chip groups -->
 	{#each chipGroups as group (group.columnId)}
-		<div class="flex items-center gap-1.5">
+		<div class="flex min-w-0 flex-wrap items-center gap-1.5">
 			{#each group.chips as chip (chip.value)}
 				<button
 					type="button"

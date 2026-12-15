@@ -6,6 +6,10 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+RecordList keeps row actions on phones, condenses flags and scrolls to columns wider than the card. Table filters wrap within the viewport (consumers: godswood and wordhoard, #241).
+
+Consumer must change: take `@poodle64/ui` 2026.12.18 or newer and refresh the lockfile and template parity. Use the column’s `actions` snippet for buttons needed on phones.
+
 The phone shell keeps its primary action and last two breadcrumbs visible, wraps controls and keeps toasts clear of the header (consumers: godswood and eight, #240).
 
 Consumer must change: take `@poodle64/ui` 2026.12.17 or newer, update the stamp and lockfile, remove the local breadcrumb override and refresh `.template-parity.json`.
