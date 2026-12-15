@@ -220,7 +220,7 @@ test('a person granted a seat chooses the shared workspace, and every request ca
 	await name.fill(own.name);
 	await rename.click();
 	await expect(page.getByTestId('workspace-menu-name')).toHaveText(own.name);
-{% if factory_selftest %}
+{%- if factory_selftest %}
 
 	// The factory scratch database is discarded, including the workspace created here.
 	await page.goto('/');
@@ -245,7 +245,7 @@ test('a person granted a seat chooses the shared workspace, and every request ca
 			})
 		])
 	);
-{% endif %}
+{%- endif %}
 
 	// Retract the seat the partner granted at the top of the test. Left in
 	// place, this identity carries two memberships for the rest of the run —

@@ -6,7 +6,7 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
-Workspace creation, renaming and invitations use Superforms and the kit's accessible form fields. The feedback report, answer note and conversation rename use the same pattern, with field-level server errors shown beside their inputs (consumer: master-project, radar-hooves/master-project#567).
+Workspace creation, renaming and invitations use Superforms and the kit's accessible form fields. The feedback report, answer note and conversation rename use the same pattern, with field-level server errors shown beside their inputs (consumer: master-project, radar-hooves/master-project#567). The standalone browser harness resolves Superforms through the kit's SvelteKit test stubs.
 
 Consumer must change: `copier update` and take `@poodle64/ui` 2026.12.16 and `@poodle64/librarian` 2026.12.1 where installed. Add any missing frontend dependencies from `formsnap ^2.1.0`, `sveltekit-superforms ^3.1.0` and `zod ^4.6.7`. Commit the refreshed frontend lockfile and regenerated `.template-parity.json` with the stamp.
 

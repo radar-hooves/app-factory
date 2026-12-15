@@ -20,8 +20,15 @@ const fake = vi.hoisted(() => ({
 	DELETE: vi.fn()
 }));
 
-vi.mock('$app/state', async () => ({ page: (await import('./page-state.svelte')).nav }));
-vi.mock('$app/navigation', () => ({ goto: fake.goto, preloadCode: vi.fn(async () => undefined) }));
+vi.mock('$app/state', async (importOriginal) => ({
+	...(await importOriginal<Record<string, unknown>>()),
+	page: (await import('./page-state.svelte')).nav
+}));
+vi.mock('$app/navigation', async (importOriginal) => ({
+	...(await importOriginal<Record<string, unknown>>()),
+	goto: fake.goto,
+	preloadCode: vi.fn(async () => undefined)
+}));
 vi.mock('#lib/api/index.js', () => ({
 	api: { GET: fake.GET, POST: vi.fn(), PATCH: vi.fn(), PUT: fake.PUT, DELETE: fake.DELETE },
 	// The page's ask goes through the global fetch the tests stub.

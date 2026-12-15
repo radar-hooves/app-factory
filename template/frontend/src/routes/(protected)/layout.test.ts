@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import Layout from './+layout.svelte';
 import LoadingArt from '../../test/art/LoadingArt.svelte';
+import { page as route } from '../../test/mocks/app-state.svelte';
 
 // The signed-in app's layout, rendered with the factory's own stamped frame:
 // what every route under (protected)/ gets, which is the reason a route the factory
@@ -19,14 +20,6 @@ vi.mock('#lib/api/client.js', () => ({
 	setActiveWorkspaceId: vi.fn(),
 	getActiveWorkspaceId: vi.fn(() => null)
 }));
-
-const route = vi.hoisted(() => ({
-	url: new URL('http://localhost/settings/application?tab=models'),
-	params: {},
-	data: {} as Record<string, unknown>
-}));
-
-vi.mock('$app/state', () => ({ page: route }));
 
 const art = vi.hoisted(() => ({ LoadingArt: undefined as unknown }));
 
@@ -100,7 +93,7 @@ beforeEach(() => {
 		workspaces: [],
 		activeWorkspace: null
 	});
-	route.data = {};
+	route.url = new URL('http://localhost/settings/application?tab=models');
 	art.LoadingArt = undefined;
 });
 

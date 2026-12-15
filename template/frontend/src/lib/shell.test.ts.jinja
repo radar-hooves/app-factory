@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PAGE_TYPES } from '@poodle64/ui/app-shell';
 
 import Layout from '../routes/(protected)/+layout.svelte';
+import { page as route } from '../test/mocks/app-state.svelte';
 import TitledPage from '../test/stubs/titled-page.svelte';
 import { shell } from './shell.js';
 
@@ -42,13 +43,6 @@ const chatModules = import.meta.glob('./agent/chat.ts');
 
 vi.mock('#lib/alerts/admin-alert-bell.svelte', () => import('../test/stubs/alert-bell.svelte'));
 
-const route = vi.hoisted(() => ({
-	url: new URL('http://localhost/'),
-	params: {},
-	data: {} as Record<string, unknown>
-}));
-vi.mock('$app/state', () => ({ page: route }));
-
 vi.mock('#lib/auth.svelte.js', () => {
 	const workspace = { id: '7', slug: 'personal-1', name: 'personal-1' };
 	return {
@@ -84,8 +78,6 @@ const follows = (a: Element, b: Element) =>
 
 beforeEach(() => {
 	localStorage.clear();
-	route.url = new URL('http://localhost/');
-	route.data = {};
 });
 
 describe('the app declares its shell as data', () => {
