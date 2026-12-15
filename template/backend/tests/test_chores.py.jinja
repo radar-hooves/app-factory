@@ -12,7 +12,6 @@ import json
 {%- endif %}
 import threading
 from collections.abc import Callable, Generator
-from types import SimpleNamespace
 from typing import Any
 
 {% if 'chores' not in omitted_slices %}import httpx
@@ -259,6 +258,43 @@ async def test_a_hand_run_is_refused_while_another_process_runs_the_chore(declar
     assert _load() == []
 
 
+async def test_cancelling_a_hand_request_mid_claim_still_executes_and_releases_the_run(
+    declare: Declare, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    claiming = threading.Event()
+    proceed = threading.Event()
+    completed = threading.Event()
+    begin = runner._begin
+
+    def _blocked_begin(*args: Any) -> ChoreRun | None:
+        claiming.set()
+        assert proceed.wait(10)
+        try:
+            return begin(*args)
+        finally:
+            completed.set()
+
+    monkeypatch.setattr(runner, "_begin", _blocked_begin)
+    declare(_chore())
+    request = asyncio.create_task(runner.run_by_hand("probe", "someone"))
+    try:
+        assert await asyncio.to_thread(claiming.wait, 10)
+        request.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await request
+    finally:
+        proceed.set()
+        assert await asyncio.to_thread(completed.wait, 10)
+
+    [run] = await _settled()
+    assert (run.outcome, run.note) == (SUCCEEDED, "did it")
+    if runner._tasks:
+        await asyncio.wait(runner._tasks)
+    assert "probe" not in runner._held
+    await runner.run_by_hand("probe", "someone")
+    assert [run.outcome for run in await _settled()] == [SUCCEEDED, SUCCEEDED]
+
+
 async def test_a_hand_run_is_refused_while_this_process_runs_it(declare: Declare) -> None:
     release = asyncio.Event()
 
@@ -278,6 +314,56 @@ async def test_a_hand_run_is_refused_while_this_process_runs_it(declare: Declare
 # ── Dead processes ───────────────────────────────────────────────────────────
 
 
+@pytest.mark.parametrize("connection_name", ["connection", "witness"])
+async def test_a_dropped_lock_connection_does_not_orphan_a_live_run(declare: Declare, connection_name: str) -> None:
+    release = asyncio.Event()
+
+    async def _wait() -> str:
+        await release.wait()
+        return "still alive"
+
+    chore = declare(_chore(run_once=_wait))
+    await runner.run_by_hand("probe", "someone")
+    held = runner._held.pop("probe")
+    try:
+        dropped = getattr(held, connection_name)
+        pid = dropped.execute(text("SELECT pg_backend_pid()")).scalar_one()
+        dropped.commit()
+        with get_engine().begin() as connection:
+            assert connection.execute(text("SELECT pg_terminate_backend(:pid)"), {"pid": pid}).scalar_one()
+        # With this worker's in-memory guard removed, claim exactly as a second worker does.
+        assert runner._begin(chore, HAND, "someone-else") is None
+        [run] = _load()
+        assert run.outcome == RUNNING
+{%- if 'alerts' not in omitted_slices %}
+        assert _alert() is None
+{%- endif %}
+    finally:
+        runner._unlock("probe")
+        runner._held["probe"] = held
+        release.set()
+        if runner._tasks:
+            await asyncio.wait(runner._tasks)
+
+    [run] = _load()
+    assert (run.outcome, run.note) == (SUCCEEDED, "still alive")
+    await runner.run_by_hand("probe", "someone")
+    assert [run.outcome for run in await _settled()] == [SUCCEEDED, SUCCEEDED]
+
+
+def test_a_failed_witness_claim_releases_the_primary_lock(chore_tables: None) -> None:
+    with get_engine().connect() as witness:
+        assert witness.execute(runner._LOCK, {"class_id": runner.WITNESS_CLASS, "name": "probe"}).scalar_one()
+        witness.commit()
+        try:
+            assert runner._begin(_chore(), HAND, "someone") is None
+            assert "probe" not in runner._held
+            primary = _foreign_lock("probe")
+            runner._release_connection(primary, "probe")
+        finally:
+            runner._release_connection(witness, "probe", runner.WITNESS_CLASS)
+
+
 def test_a_run_left_running_is_settled_failed_by_the_next_claimer(chore_tables: None) -> None:
     with get_engine().begin() as connection:
         connection.execute(
@@ -294,6 +380,44 @@ def test_a_run_left_running_is_settled_failed_by_the_next_claimer(chore_tables: 
     assert (orphan.outcome, orphan.note) == (FAILED, runner.ORPHANED)
     assert orphan.ended_at is not None
     assert current.outcome == RUNNING
+
+
+async def test_shutdown_waits_for_a_cancelled_requests_pending_claim(
+    declare: Declare, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    claiming = threading.Event()
+    proceed = threading.Event()
+    begin = runner._begin
+
+    def _blocked_begin(*args: Any) -> ChoreRun | None:
+        claiming.set()
+        assert proceed.wait(10)
+        return begin(*args)
+
+    async def _wait() -> None:
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(runner, "_begin", _blocked_begin)
+    declare(_chore(run_once=_wait))
+    request = asyncio.create_task(runner.run_by_hand("probe", "someone"))
+    try:
+        assert await asyncio.to_thread(claiming.wait, 10)
+        request.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await request
+        stopping = asyncio.create_task(runner.shutdown())
+        await asyncio.sleep(0)
+        assert not stopping.done()
+    finally:
+        proceed.set()
+
+    await asyncio.wait_for(stopping, timeout=10)
+    [run] = _load()
+    assert (run.outcome, run.note) == (INTERRUPTED, runner.SHUT_DOWN)
+    assert "probe" not in runner._held
+    assert not runner._claims
+    assert runner._begin(_chore(), HAND, "someone") is not None
+    runner._unlock("probe")
 
 
 async def test_shutdown_interrupts_the_runs_this_process_holds_and_frees_their_locks(declare: Declare) -> None:
@@ -348,7 +472,7 @@ async def test_a_stopping_supervisor_claims_nothing_more(declare: Declare, monke
 
     monkeypatch.setattr(runner, "_consider", _consider)
     monkeypatch.setattr(runner, "_FACTORY_CHORES", ())
-    monkeypatch.setattr(runner, "get_settings", lambda: SimpleNamespace(debug=False))
+    monkeypatch.setattr(runner.get_settings(), "debug", False)
 
     await asyncio.wait_for(runner.supervise(stopping), timeout=5)
 
@@ -365,7 +489,7 @@ async def test_a_dev_backend_schedules_nothing_and_still_runs_by_hand(
         considered.append(chore.name)
 
     monkeypatch.setattr(runner, "_consider", _consider)
-    monkeypatch.setattr(runner, "get_settings", lambda: SimpleNamespace(debug=True))
+    monkeypatch.setattr(runner.get_settings(), "debug", True)
 
     await asyncio.wait_for(runner.supervise(asyncio.Event()), timeout=5)
 
@@ -427,7 +551,7 @@ def _read_the_alert() -> None:
         session.commit()
 
 
-def test_a_failure_raises_one_alert_and_a_second_does_not_raise_it_again(chore_tables: None) -> None:
+def test_a_failure_raises_one_alert_and_the_same_cause_does_not_raise_it_again(chore_tables: None) -> None:
     chore = _chore()
     _fail(chore, "first")
     raised = _alert()
@@ -437,12 +561,26 @@ def test_a_failure_raises_one_alert_and_a_second_does_not_raise_it_again(chore_t
 
     _read_the_alert()
     _make_due()
-    _fail(chore, "second")
+    _fail(chore, "first")
 
     again = _alert()
     assert again.read_at is not None
     assert again.raised_at == raised.raised_at
     assert "first" in again.body
+
+
+def test_a_changed_failure_cause_raises_a_fresh_alert(chore_tables: None) -> None:
+    chore = _chore()
+    _fail(chore, "ValueError: first")
+    _read_the_alert()
+    _make_due()
+
+    _fail(chore, "RuntimeError: second")
+
+    alert = _alert()
+    assert alert.read_at is None
+    assert "RuntimeError: second" in alert.body
+    assert "ValueError: first" not in alert.body
 
 
 def test_a_later_good_run_clears_the_alert_and_a_new_failure_raises_it_again(chore_tables: None) -> None:

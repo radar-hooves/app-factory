@@ -3,9 +3,9 @@
 An advisory lock alone would let each of five workers take its turn, so the
 period is the database's: `chores.next_due` is advanced by one atomic UPDATE on
 the database clock, and the process whose UPDATE returns a row runs the chore.
-A session advisory lock, held on a dedicated connection for the whole run, keeps
-two runs of one chore from overlapping and is what proves a run row still
-`running` belongs to a dead process (`app-factory docs/design/chores.md`).
+Two session advisory locks, on independent connections for the whole run, keep
+two runs of one chore from overlapping even when one connection drops. Taking
+both permits recovery of an unfinished run (`app-factory docs/design/chores.md`).
 
 Depends on the engine and session factory alone, no FastAPI: an app's own worker
 process joins the same claim with `await chores.supervise(stopping)`.
@@ -55,6 +55,8 @@ logger = logging.getLogger(__name__)
 #: The first of the two ints of every chore lock (`pg_try_advisory_lock(int, int)`), so a chore's lock
 #: never collides with an app's own bigint key: the two-int form is a different lock space.
 LOCK_CLASS = 0x43484F52
+# Independent liveness witness: losing either connection alone cannot permit another run.
+WITNESS_CLASS = 0x43484F53
 #: The longest the loop sleeps between looks at the chores.
 MAX_TICK_SECONDS = 15.0
 HISTORY_DAYS = 30
@@ -78,9 +80,10 @@ _CLAIM = text(
 
 @dataclass
 class _Held:
-    """A lock this process holds, on its own connection, and the run it was taken for."""
+    """Two independent lock sessions and the run they protect."""
 
     connection: Connection
+    witness: Connection
     run_id: uuid.UUID | None = None
 
 
@@ -90,6 +93,7 @@ _FACTORY_CHORES: tuple[Chore, ...] = {% if 'agent' not in omitted_slices %}AGENT
 _held: dict[str, _Held] = {}
 # Held so a run's task is never garbage-collected before it ends.
 _tasks: set[asyncio.Task[None]] = set()
+_claims: set[asyncio.Task[ChoreRun | None]] = set()
 
 
 def declared() -> tuple[Chore, ...]:
@@ -122,7 +126,7 @@ def _clip(note: str | None) -> str | None:
     return note
 
 
-def _release_connection(connection: Connection, name: str) -> None:
+def _release_connection(connection: Connection, name: str, class_id: int = LOCK_CLASS) -> None:
     """Unlock and give the connection back, or drop the session when it cannot be unlocked.
 
     A failed transaction refuses the unlock until it is rolled back; a connection
@@ -133,7 +137,7 @@ def _release_connection(connection: Connection, name: str) -> None:
         connection.rollback()
     unlocked = False
     with contextlib.suppress(SQLAlchemyError):
-        connection.execute(_UNLOCK, {"class_id": LOCK_CLASS, "name": name})
+        connection.execute(_UNLOCK, {"class_id": class_id, "name": name})
         unlocked = True
     if not unlocked:
         with contextlib.suppress(SQLAlchemyError):
@@ -143,25 +147,32 @@ def _release_connection(connection: Connection, name: str) -> None:
 
 
 def _lock(name: str) -> bool:
-    """Take the chore's lock on a dedicated connection; False when another process holds it."""
+    """Take both locks in order; either surviving session proves the current run is live."""
     connection = get_engine().connect()
+    witness: Connection | None = None
+    acquired = False
     try:
-        acquired = bool(connection.execute(_LOCK, {"class_id": LOCK_CLASS, "name": name}).scalar())
-        # Not idle in transaction for the length of the run.
+        if not connection.execute(_LOCK, {"class_id": LOCK_CLASS, "name": name}).scalar():
+            return False
         connection.commit()
-    except Exception:
-        _release_connection(connection, name)
-        raise
-    if not acquired:
-        connection.close()
-        return False
-    _held[name] = _Held(connection)
-    return True
+        witness = get_engine().connect()
+        if not witness.execute(_LOCK, {"class_id": WITNESS_CLASS, "name": name}).scalar():
+            return False
+        witness.commit()
+        _held[name] = _Held(connection, witness)
+        acquired = True
+        return True
+    finally:
+        if not acquired:
+            if witness is not None:
+                _release_connection(witness, name, WITNESS_CLASS)
+            _release_connection(connection, name)
 
 
 def _unlock(name: str) -> None:
     held = _held.pop(name, None)
     if held is not None:
+        _release_connection(held.witness, name, WITNESS_CLASS)
         _release_connection(held.connection, name)
 
 
@@ -174,7 +185,7 @@ def _is_due(chore: Chore) -> bool:
 def _settle(session: Session, chore: Chore, run_id: uuid.UUID, outcome: str, note: str | None) -> None:
     """Record how a run ended, once, and raise or clear its alert.
 
-    The alert is raised on a transition into failure only, so a chore failing every
+    The alert is raised when the failure cause changes, so one cause failing every
     period nags once; a later good run clears it. A run already settled (shut down
     meanwhile) is left as it is.
     """
@@ -191,8 +202,8 @@ def _settle(session: Session, chore: Chore, run_id: uuid.UUID, outcome: str, not
     if outcome == SUCCEEDED:
         alerts_service.clear_alert(session, key)
         return
-    previous = session.scalar(
-        select(ChoreRun.outcome)
+    previous = session.execute(
+        select(ChoreRun.outcome, ChoreRun.note)
         .where(
             ChoreRun.chore == chore.name,
             ChoreRun.outcome.in_((SUCCEEDED, FAILED)),
@@ -200,8 +211,8 @@ def _settle(session: Session, chore: Chore, run_id: uuid.UUID, outcome: str, not
         )
         .order_by(ChoreRun.started_at.desc())
         .limit(1)
-    )
-    if previous != FAILED:
+    ).first()
+    if previous is None or previous.outcome != FAILED or previous.note != _clip(note):
         alerts_service.raise_alert(
             session,
             AlertRaise(
@@ -217,7 +228,7 @@ def _settle(session: Session, chore: Chore, run_id: uuid.UUID, outcome: str, not
 def _settle_orphans(session: Session, chore: Chore) -> None:
     """Settle every run of `chore` still `running` as failed.
 
-    Called holding the chore's lock, so no live process owns such a run: its
+    Called holding both independent locks, so no live process owns such a run: its
     process died without settling it, which loses the lock with it.
     """
     for run_id in session.scalars(
@@ -311,6 +322,27 @@ def _spawn(chore: Chore, run: ChoreRun) -> None:
     task.add_done_callback(_tasks.discard)
 
 
+async def _start(chore: Chore, trigger: str, actor: str | None) -> ChoreRun | None:
+    run = await asyncio.to_thread(_begin, chore, trigger, actor)
+    if run is not None:
+        _spawn(chore, run)
+    return run
+
+
+def _claim_done(task: asyncio.Task[ChoreRun | None]) -> None:
+    _claims.discard(task)
+    if not task.cancelled() and (error := task.exception()) is not None:
+        logger.error("Claiming a chore failed", exc_info=error)
+
+
+async def _start_shielded(chore: Chore, trigger: str, actor: str | None) -> ChoreRun | None:
+    # A request's cancellation cannot split claiming the run from assigning its executor.
+    task = asyncio.create_task(_start(chore, trigger, actor))
+    _claims.add(task)
+    task.add_done_callback(_claim_done)
+    return await asyncio.shield(task)
+
+
 async def run_by_hand(name: str, actor: str) -> ChoreRun:
     """Start a run of the chore now, on this process's loop, and return it `running`. Its schedule is untouched.
 
@@ -319,19 +351,16 @@ async def run_by_hand(name: str, actor: str) -> ChoreRun:
         ConflictError: it is already running, in this process or another.
     """
     chore = find(name)
-    run = await asyncio.to_thread(_begin, chore, HAND, actor)
+    run = await _start_shielded(chore, HAND, actor)
     if run is None:
         raise ConflictError(f"{name} is already running")
-    _spawn(chore, run)
     return run
 
 
 async def _consider(chore: Chore) -> None:
     if chore.name in _held or not await asyncio.to_thread(_is_due, chore):
         return
-    run = await asyncio.to_thread(_begin, chore, SCHEDULE, None)
-    if run is not None:
-        _spawn(chore, run)
+    await _start_shielded(chore, SCHEDULE, None)
 
 
 async def supervise(stopping: asyncio.Event) -> None:
@@ -397,6 +426,7 @@ def _interrupt_all() -> None:
         logger.exception("Marking the runs of this process interrupted failed")
     finally:
         for name, item in held.items():
+            _release_connection(item.witness, name, WITNESS_CLASS)
             _release_connection(item.connection, name)
 
 
@@ -409,8 +439,11 @@ async def shutdown() -> None:
     its record attempt changes nothing; a sync chore's thread cannot be stopped
     and is abandoned the same way. Call it while the engine is still open.
     """
-    await asyncio.to_thread(_interrupt_all)
     loop = asyncio.get_running_loop()
+    pending = {task for task in _claims if task.get_loop() is loop and not task.done()}
+    if pending:
+        await asyncio.wait(pending)
+    await asyncio.to_thread(_interrupt_all)
     ours = {task for task in _tasks if task.get_loop() is loop and not task.done()}
     for task in ours:
         task.cancel()

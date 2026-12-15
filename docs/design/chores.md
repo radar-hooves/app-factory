@@ -29,20 +29,21 @@ every worker, every tick (min(15 s, shortest period))
   └─ next_due read cheaply: due? ── no ──► nothing
         │ yes
         ▼
-  session advisory lock  pg_try_advisory_lock(CHOR, hashtext('chore:'||name))   dedicated connection
+  session advisory locks  CHOR then CHOS, each on its own connection
         │ not acquired ──► another process runs it: skip silently
         ▼
-  settle orphans (a `running` row is dead: it lost the lock by dying) ──► failed
+  settle orphans (neither session holds its lock) ──► failed
   UPDATE chores SET next_due = now()+period
      WHERE name=? AND (next_due <= now() OR next_due > now()+period) RETURNING name
         │ no row ──► not due (another process claimed the period): release, record nothing
         ▼
   delete this chore's runs older than 30 days; insert run `running`; commit
-  run_once ──► UPDATE chore_runs ... WHERE id=? AND outcome='running'; release the lock
+  run_once ──► UPDATE chore_runs ... WHERE id=? AND outcome='running'; release both locks
 ```
 
 - **The period is the database's.** An advisory lock alone would let five workers each run in turn. `chores.next_due`, advanced by one atomic UPDATE on the database clock, is what makes it once. The second disjunct clamps a period shortened since the last run.
-- **The lock** keeps runs of one chore from overlapping and proves orphans. It uses the two-int form with a factory-reserved class (`objsubid = 2`), so it cannot collide with an app's bigint key, and sits on a dedicated connection (a pooled one would drop it), committed at once so it is not idle in transaction. Release rolls back, unlocks and invalidates the connection if the unlock fails, as godswood's leadership lock does.
+- **Each active chore holds two connections** with independent advisory locks. Losing one session still blocks a second claim. Losing both permits recovery, so writes must tolerate a retry. The two-int keys use reserved classes separate from app bigint keys. Each lock commits immediately. A connection that cannot unlock is invalidated.
+- **Cancellation** of a hand request leaves the claim and its handoff to the executor together. Shutdown drains pending claims before interrupting runs.
 - **Shutdown** (`runner.shutdown()`, from the lifespan, engine still open) cancels this process's async runs, marks every run it holds `interrupted`, puts a scheduled run's `next_due` back to now at the latest, so the period it claimed runs again on the next process to look, and releases its locks. The supervisor claims nothing once it is stopping. A sync thread cannot be stopped; its record attempt finds the run settled and changes nothing.
 - An app's own worker process joins the same claim with `await chores.supervise(stopping)`.
 
@@ -50,7 +51,7 @@ Tables `chores` (`name`, `next_due`) and `chore_runs` (`id`, `chore`, `trigger` 
 
 ## Alerts
 
-Through the alerts slice's in-process producer API, once per distinct state: `chore:<name>` is raised only when a run fails (or an orphan is settled failed) and the chore's previous settled run was not `failed`; every `succeeded` run clears it. `interrupted` raises and clears nothing. Calling `raise_alert` on every failing run would mark it unread every period. With the alerts slice omitted the calls render out and a failure is logged at ERROR; the run row is still the record.
+Through the alerts slice's in-process producer API, once per distinct state: `chore:<name>` is raised only when a run fails (or an orphan is settled failed) and the previous result was a success, there was no previous result, or the failure note changed; every `succeeded` run clears it. `interrupted` raises and clears nothing. Calling `raise_alert` on every failing run would mark it unread every period. With the alerts slice omitted the calls render out and a failure is logged at ERROR; the run row is still the record.
 
 ## By hand
 

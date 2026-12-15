@@ -6,6 +6,10 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+A cancelled request no longer strands a chore. A second lock session protects each active run against one lost connection, and a changed failure raises a fresh alert. Fresh stamps omit the API types for omitted routes (consumer: master-project, #238).
+
+Consumer must change: allow two database connections per concurrent chore in addition to its own work. Update with Copier, regenerate frontend types against the app and refresh `.template-parity.json`.
+
 The app's SlowAPI limits use one PostgreSQL counter per bucket across every worker (consumer: godswood, radar-hooves/master-project#540). A counter write failure returns 503 with `Retry-After`; the health endpoint checks database availability independently.
 
 Consumer must change: take the Copier update, regenerate `.template-parity.json`, and apply the factory migration with `alembic upgrade heads` before serving the updated code. Standard container startup runs the migration. No new service or setting is needed. Remove `<APP>_RATE_LIMIT_STORAGE_URI` if present.

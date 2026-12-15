@@ -303,6 +303,7 @@ export interface paths {
         patch: operations["adminUpdateUser"];
         trace?: never;
     };
+{%- if 'feedback' not in omitted_slices %}
     "/api/feedback/": {
         parameters: {
             query?: never;
@@ -373,6 +374,8 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+{%- endif %}
+{%- if 'alerts' not in omitted_slices %}
     "/api/alerts/": {
         parameters: {
             query?: never;
@@ -439,6 +442,8 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+{%- endif %}
+{%- if 'chores' not in omitted_slices %}
     "/api/chores/": {
         parameters: {
             query?: never;
@@ -506,6 +511,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+{%- endif %}
     "/api/settings/": {
         parameters: {
             query?: never;
@@ -726,6 +732,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+{%- if 'agent' not in omitted_slices %}
     "/api/agent/personas": {
         parameters: {
             query?: never;
@@ -1094,6 +1101,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+{%- endif %}
     "/api/example/": {
         parameters: {
             query?: never;
@@ -1257,6 +1265,7 @@ export interface components {
             /** Is Active */
             is_active: boolean;
         };
+{%- if 'agent' not in omitted_slices %}
         /**
          * AgentJobMessageRequest
          * @description A message to an app-started job (`api/agent/jobs.py`), while it is
@@ -1266,6 +1275,8 @@ export interface components {
             /** Text */
             text: string;
         };
+{%- endif %}
+{%- if 'alerts' not in omitted_slices %}
         /**
          * AlertList
          * @description The newest alerts, and the counts the bell's badge needs beyond them.
@@ -1308,6 +1319,8 @@ export interface components {
             /** Read At */
             read_at: string | null;
         };
+{%- endif %}
+{%- if 'agent' not in omitted_slices %}
         /**
          * ArtefactRead
          * @description A version of a document the agent wrote; `formats` are what it can be downloaded as beyond itself.
@@ -1339,6 +1352,8 @@ export interface components {
              */
             pages: number;
         };
+{%- endif %}
+{%- if 'chores' not in omitted_slices %}
         /**
          * ChoreRead
          * @description A declared chore: its facts for the self-management index, when it is next due, and its last run.
@@ -1410,6 +1425,8 @@ export interface components {
             /** Note */
             note: string | null;
         };
+{%- endif %}
+{%- if 'agent' not in omitted_slices %}
         /** CollectionRead */
         CollectionRead: {
             /** Name */
@@ -1469,6 +1486,7 @@ export interface components {
             /** Answering Since */
             answering_since?: string | null;
         };
+{%- endif %}
         /**
          * CurrentUserRead
          * @description The caller's own record, plus the entitlements this request carried.
@@ -1618,6 +1636,7 @@ export interface components {
             /** Environment */
             environment: string;
         };
+{%- if 'agent' not in omitted_slices %}
         /** DocumentRead */
         DocumentRead: {
             /** Title */
@@ -1634,6 +1653,7 @@ export interface components {
             /** Text */
             text: string;
         };
+{%- endif %}
         /**
          * ExampleItemCreate
          * @description Request body for creating an ExampleItem.
@@ -1669,6 +1689,7 @@ export interface components {
             /** H */
             h: number;
         };
+{%- if 'feedback' not in omitted_slices %}
         /**
          * FeedbackCreate
          * @description A report as `@poodle64/ui`'s `ReportWidget` POSTs it.
@@ -1754,6 +1775,7 @@ export interface components {
          * @enum {string}
          */
         FeedbackStatus: "received" | "filed";
+{%- endif %}
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -1815,6 +1837,7 @@ export interface components {
              */
             pinned: boolean;
         };
+{%- if 'agent' not in omitted_slices %}
         /** MarkRead */
         MarkRead: {
             /** Helpful */
@@ -1829,6 +1852,7 @@ export interface components {
             /** Note */
             note?: string | null;
         };
+{%- endif %}
         /**
          * MemberAdd
          * @description Request body for inviting someone to a workspace.
@@ -1915,6 +1939,7 @@ export interface components {
                 [key: string]: string;
             };
         };
+{%- if 'agent' not in omitted_slices %}
         /** PersonaRead */
         PersonaRead: {
             /** Id */
@@ -1934,6 +1959,7 @@ export interface components {
             /** Attachments */
             attachments: boolean;
         };
+{%- endif %}
         /**
          * PresetItem
          * @description A preset's item: a layout item with no id.
@@ -1959,6 +1985,7 @@ export interface components {
              */
             pinned: boolean;
         };
+{%- if 'agent' not in omitted_slices %}
         /** QuotaRead */
         QuotaRead: {
             /** Limit */
@@ -1982,6 +2009,7 @@ export interface components {
             /** Title */
             title: string;
         };
+{%- endif %}
         /**
          * SettingChangeRead
          * @description One row of the append-only history — who changed what, when.
@@ -2065,6 +2093,7 @@ export interface components {
                 [key: string]: boolean | number | string;
             };
         };
+{%- if 'agent' not in omitted_slices %}
         /**
          * StepRead
          * @description A tool the agent called, and what came back, as its transcript holds them.
@@ -2130,6 +2159,7 @@ export interface components {
             /** Title */
             title: string;
         };
+{%- endif %}
         /**
          * UserSummary
          * @description A person as the grant picker shows them: the minimum needed to choose one.
@@ -2165,6 +2195,7 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
+{%- if 'feedback' not in omitted_slices %}
         /**
          * Viewport
          * @description The reporting browser's window size, for reproducing what the user saw.
@@ -2175,6 +2206,7 @@ export interface components {
             /** Height */
             height: number;
         };
+{%- endif %}
         /**
          * WorkspaceCreate
          * @description Request body for creating a workspace. The creator becomes its owner.
@@ -2631,6 +2663,7 @@ export interface operations {
             };
         };
     };
+{%- if 'feedback' not in omitted_slices %}
     createFeedback: {
         parameters: {
             query?: never;
@@ -2726,6 +2759,8 @@ export interface operations {
             };
         };
     };
+{%- endif %}
+{%- if 'alerts' not in omitted_slices %}
     listAlerts: {
         parameters: {
             query?: {
@@ -2816,6 +2851,8 @@ export interface operations {
             };
         };
     };
+{%- endif %}
+{%- if 'chores' not in omitted_slices %}
     listChores: {
         parameters: {
             query?: never;
@@ -2901,6 +2938,7 @@ export interface operations {
             };
         };
     };
+{%- endif %}
     getSettings: {
         parameters: {
             query?: never;
@@ -3332,6 +3370,7 @@ export interface operations {
             };
         };
     };
+{%- if 'agent' not in omitted_slices %}
     listPersonas: {
         parameters: {
             query?: never;
@@ -3947,6 +3986,7 @@ export interface operations {
             };
         };
     };
+{%- endif %}
     listExampleItems: {
         parameters: {
             query?: never;
