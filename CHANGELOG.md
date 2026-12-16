@@ -6,7 +6,7 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
-A branch dispatch of the change pipeline, foreman's landing gate, now tests its members whole, its legs named `test <member>`, so main's run at the same commit skips them instead of testing again (consumer: master-project, radar-hooves/app-factory#256; measured on portcullis, where main's `test` re-ran 8 to 11 minutes on a commit its branch had passed). The dispatch still ships nothing and runs no repo suite, which main's run alone runs; a pull request's run still checks. `plan.sh` plans the dispatch without `--fast` and clears `repo_suites`; `tested()` is unchanged. A Gradle member now tests on the dispatch instead of waiting for main.
+A branch dispatch of the change pipeline, foreman's landing gate, now tests its members whole, its legs named `test <member>`, so main's run at the same commit skips them instead of testing again (consumer: master-project, radar-hooves/app-factory#256; measured on portcullis, where main's `test` re-ran 8 to 11 minutes on a commit its branch had passed). The dispatch still ships nothing and runs no repo suite, which main's run alone runs; a pull request's run still checks. `plan.sh` plans the dispatch without `--fast` and clears `repo_suites`; `tested()` no longer takes a pull request's run as evidence, since its legs test the merge ref, not the head it reports. A Gradle member, and a library's leg and sweep, now test whole on the dispatch; main still re-runs a library's.
 
 Consumer must change: nothing; the pipeline reaches every caller at `@main`.
 
