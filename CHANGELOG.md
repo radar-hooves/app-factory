@@ -6,6 +6,10 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+The layout measure no longer reads a wrapped flex row or grid as stacked short sections: cells that wrap beside each other by design (a DataTable toolbar's search box and chips, a page header's actions) are not a column, so `pnpm layout-gate` stops refusing pages for them while block-flow and flex-column stacks are still judged (consumer: pebblestone, `/projects/LG01/budgets/1`).
+
+Consumer must change: take the Copier update and refresh `.template-parity.json`.
+
 The shared rate-limit proof no longer answers 200 for every route once `frontend/build` exists: its worker builds the app without the SPA mount, whose catch-all shadowed the test routes (consumer: pebblestone, the factory self-test on main).
 
 Consumer must change: take the Copier update and refresh `.template-parity.json`.

@@ -51,7 +51,14 @@ export function measureLayout() {
 		}
 	}
 	// Compare stacked blocks in one column, never side-by-side grid or flex cells.
+	// A wrapping flex row or grid places its cells by design; only block flow or a flex column stacks.
 	for (const parent of [main, ...main.querySelectorAll('div, section, article')]) {
+		const display = getComputedStyle(parent);
+		if (
+			display.display.includes('grid') ||
+			(display.display.includes('flex') && display.flexDirection.startsWith('row'))
+		)
+			continue;
 		const blocks = Array.from(parent.children).filter(
 			(el) => /^(DIV|SECTION|ARTICLE|TABLE|UL|OL)$/.test(el.tagName) && visible(el)
 		);

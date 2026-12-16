@@ -35,6 +35,17 @@
 		grid-template-columns: 1fr 2fr;
 		gap: 16px;
 	}
+	#toolbar {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+	#toolbar > div {
+		flex: 1 1 100%;
+	}
+	#toolbar > div + div {
+		flex: 0 0 40%;
+	}
 </style>
 <main class="ds-page" data-page="panel">
 	<div class="ds-page-main">
@@ -53,5 +64,9 @@
 			<div>A narrow column</div>
 			<div>A wider column doing another job</div>
 		</section>
+		<div id="toolbar">
+			<div>A search box that fills its row</div>
+			<div>A chip group wrapped beneath it</div>
+		</div>
 	</div>
 </main>
