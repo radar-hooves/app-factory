@@ -334,6 +334,27 @@ test('a factory update lands on a fix judgement, and is refused when a ship rout
 	base = commit('update to v2, judged');
 });
 
+test('a route at fix in the base with no judge (failures only) stands; one that shipped does not', () => {
+	assert.equal(judge({ '/settings': 'ship', '/': 'fix' }).status, 0);
+	const file = path.join(fe, RECORD);
+	const record = JSON.parse(readFileSync(file, 'utf8'));
+	delete record.routes['/'].judge;
+	delete record.routes['/'].prompt;
+	record.routes['/'].failures = ['1280 px: console error'];
+	writeFileSync(file, JSON.stringify(record));
+	base = commit('the base records / at fix from failures alone');
+	put('src/lib/x.ts', 'export const x = 7;\n');
+	assert.equal(judge({ '/settings': 'ship', '/': 'fix' }).status, 0);
+	assert.equal(check().status, 0);
+	assert.equal(judge({ '/settings': 'fix', '/': 'fix' }).status, 0);
+	const r = check();
+	assert.equal(r.status, 1);
+	assert.match(r.stderr, /\/settings judges fix on this tree/);
+	assert.doesNotMatch(r.stderr, /\/, /);
+	assert.equal(judge({ '/settings': 'ship' }).status, 0);
+	base = commit('landed');
+});
+
 test("a CI leg's one-commit checkout fetches the base and its record", () => {
 	const was = base;
 	put('src/lib/x.ts', 'export const x = 4;\n');

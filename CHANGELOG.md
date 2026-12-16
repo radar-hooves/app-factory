@@ -6,6 +6,10 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+The layout gate no longer refuses an app's change for a route already at `fix` in the base's record, whether judged or recorded from browser failures alone (no judge), when it judges `fix` again: it stands as the backlog's. A route that shipped in the base, or is new, and now judges `fix` still refuses (consumer: pebblestone, `/projects/LG01/budgets/1#install-hours`).
+
+Consumer must change: take the Copier update and refresh `.template-parity.json`.
+
 The layout measure no longer reads a wrapped flex row or grid as stacked short sections: cells that wrap beside each other by design (a DataTable toolbar's search box and chips, a page header's actions) are not a column, so `pnpm layout-gate` stops refusing pages for them while block-flow and flex-column stacks are still judged (consumer: pebblestone, `/projects/LG01/budgets/1`).
 
 Consumer must change: take the Copier update and refresh `.template-parity.json`.
