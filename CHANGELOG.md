@@ -18,7 +18,7 @@ Need: `/settings` and `/settings/members` stop judging fix on `colour-and-icons`
 
 On an ultrawide window a tool page's aside keeps about a 70/30 split with the content (`--ds-page-aside-tool` max 36rem, was 28rem), so a layout judge no longer refuses a narrow strip and no app sets the token per page (consumer: godswood#970/#1008, app-factory#251).
 
-Consumer must change: take `@poodle64/ui` 2026.12.20 or newer, update the stamp and lockfile and refresh `.template-parity.json`; the layout record re-judges affected tool pages on update.
+Consumer must change: take `@poodle64/ui` 2026.12.22 or newer, update the stamp and lockfile and refresh `.template-parity.json`; the layout record re-judges affected tool pages on update.
 
 An app that omits `users` no longer owes the dashboards slice's MCP dispatcher and tests: `slices.yaml` maps `mcp/dispatchers/dashboards.py` (which imports `api.users`), `tests/test_dashboard_components.py` and `tests/test_dashboards_api.py` to `users`, so the parity gate counts them conforming when absent (consumer: portcullis, radar-hooves/portcullis#421, app-factory#255). The render is unchanged.
 
