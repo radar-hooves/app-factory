@@ -42,13 +42,14 @@ mkdir -p "$(dirname "$service/frontend/$page")" "$(dirname "$placer/frontend/$pa
 echo '<selftest-card></selftest-card>' >"$service/frontend/$page"
 echo '<selftest-card app="factory-placer" count={3}></selftest-card>' >"$placer/frontend/$page"
 
-# No identity to vend under and no database to reach: neither page needs one.
+# No identity to vend under and no database to reach: neither page needs one, and the
+# rate limiter keeps its counters in that database, so it is off.
 pids=()
 trap 'kill "${pids[@]}" 2>/dev/null || true' EXIT
 serve() { # <app dir> <package> <port> [VAR=value...]
 	local dir=$1 package=$2 port=$3
 	shift 3
-	(cd "$dir/backend" && env "${package^^}_VEND=off" DATABASE__POSTGRES_PORT=1 "$@" \
+	(cd "$dir/backend" && env "${package^^}_VEND=off" "${package^^}_RATE_LIMIT_ENABLED=false" DATABASE__POSTGRES_PORT=1 "$@" \
 		uv run --no-sync uvicorn --factory "$package.main:create_app" --host 127.0.0.1 --port "$port") &
 	pids+=($!)
 	# A cold uv run, import and startup can pass 60 s on a loaded runner.
