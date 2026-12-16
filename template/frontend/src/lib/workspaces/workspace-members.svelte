@@ -19,7 +19,11 @@
 	caller's role says cannot succeed.
 -->
 <script lang="ts">
+	import Crown from '@poodle64/ui/icons/crown-simple';
+	import Envelope from '@poodle64/ui/icons/envelope-simple';
 	import Pencil from '@poodle64/ui/icons/pencil-simple';
+	import User from '@poodle64/ui/icons/user';
+	import UserPlus from '@poodle64/ui/icons/user-plus';
 	import Users from '@poodle64/ui/icons/users';
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
@@ -27,6 +31,7 @@
 	import { AppDialog } from '@poodle64/ui/app-dialog';
 	import { PageAside, type PageColumnState } from '@poodle64/ui/app-shell';
 	import { Badge } from '@poodle64/ui/badge';
+	import { StatusBadge } from '@poodle64/ui/status-badge';
 	import { Button } from '@poodle64/ui/button';
 	import { EmptyState } from '@poodle64/ui/empty-state';
 	import { ErrorState } from '@poodle64/ui/error-state';
@@ -256,20 +261,25 @@
 					<SettingsRow
 						label={displayName(member.user)}
 						description={member.user.display_name ? member.user.username : undefined}
+						icon={member.role === 'owner' ? Crown : User}
 						data-testid="workspace-member-row"
 					>
-						<Badge variant={member.role === 'owner' ? 'secondary' : 'outline'}>
-							{member.role}
-						</Badge>
+						{#if member.role === 'owner'}
+							<StatusBadge status="primary" label={member.role} />
+						{:else}
+							<Badge variant="outline">{member.role}</Badge>
+						{/if}
 						{#if member.status === 'pending'}
-							<Badge variant="secondary" data-testid="workspace-member-pending">invited</Badge>
+							<span data-testid="workspace-member-pending">
+								<StatusBadge status="warning" label="invited" />
+							</span>
 						{/if}
 						<!-- Your own row offers Leave (any role; the backend keeps the last
 				     owner and your last workspace); another's offers Remove, to an
 				     owner, which on an invited row withdraws the invitation. -->
 						{#if member.user.id === auth.user?.id}
 							<Button
-								variant="ghost"
+								variant="destructive"
 								size="sm"
 								onclick={() => (leaving = true)}
 								data-testid="workspace-leave"
@@ -278,7 +288,7 @@
 							</Button>
 						{:else if isOwner}
 							<Button
-								variant="ghost"
+								variant="destructive"
 								size="sm"
 								onclick={() => (removing = member)}
 								data-testid="workspace-remove-member"
@@ -295,7 +305,7 @@
 	<PageAside label="This {noun}" icon={Users} body={membersAside} />
 	{#snippet membersAside(aside: PageColumnState)}
 		<div class="space-y-6">
-			<Panel title={workspace.name} subtitle="You are {auth.activeRole ?? 'a member'}">
+			<Panel title={workspace.name} subtitle="You are {auth.activeRole ?? 'a member'}" icon={Users}>
 				{#snippet action()}
 					{#if isOwner}
 						<Button
@@ -317,7 +327,11 @@
 			</Panel>
 
 			{#if isOwner}
-				<Panel title="Add a member" subtitle="They see everything here once they accept.">
+				<Panel
+					title="Add a member"
+					subtitle="They see everything here once they accept."
+					icon={UserPlus}
+				>
 					{#if candidates.length === 0}
 						<p class="text-muted-foreground text-sm">
 							No one else has signed in to this app yet, so there is no one to invite.
@@ -374,7 +388,11 @@
 				</Panel>
 			{/if}
 
-			<Panel title="Invitations" subtitle="Nothing is shared with you until you accept.">
+			<Panel
+				title="Invitations"
+				subtitle="Nothing is shared with you until you accept."
+				icon={Envelope}
+			>
 				{#if invitations.length === 0}
 					<p class="text-muted-foreground text-sm">None waiting on you.</p>
 				{:else}
