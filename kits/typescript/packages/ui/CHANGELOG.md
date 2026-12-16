@@ -2,6 +2,10 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.22] - 2026-12-16
+
+A tool page's aside keeps about a 30% share beside the 84rem content on ultrawide windows: `--ds-page-aside-tool` now clamps to 36rem, not 28rem, so 2550px reads 70/30 and 1728px is unchanged at 24cqi (godswood#970/#1008, app-factory#251).
+
 ## [2026.12.21] - 2026-12-16
 
 The shell bar's right group wraps only on a phone, so a wide `identity` (one that fills its width) no longer drops to a second row on a desktop bar (portcullis, #240 follow-up).

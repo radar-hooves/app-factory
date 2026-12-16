@@ -2090,11 +2090,11 @@ if (!fixture) {
 				`aside right ${r2(m.aside.right)}px / top ${r2(m.aside.top)}px / bottom ${r2(m.aside.bottom)}px vs frame ${r2(m.frame.right)}px / ${r2(m.frame.top)}px / ${r2(m.frame.bottom)}px`
 			);
 			check(
-				`${where}: the aside has a left rule and a width between 20rem and 28rem`,
+				`${where}: the aside has a left rule and a width between 20rem and 36rem`,
 				m.asideRule.width === '1px' &&
 					m.asideRule.style === 'solid' &&
 					m.aside.width >= 320 - 0.5 &&
-					m.aside.width <= 448 + 0.5,
+					m.aside.width <= 576 + 0.5,
 				`rule ${m.asideRule.width} ${m.asideRule.style}, width ${r2(m.aside.width)}px, frame data-aside ${m.frameAttrs.aside}`
 			);
 			check(
@@ -2118,7 +2118,7 @@ if (!fixture) {
 			const frame = box('.ds-page');
 			const main = box('.ds-page-main');
 			const aside = box('.ds-page-aside');
-			return { left: main.left - frame.left, right: frame.right - aside.right, gap: aside.left - main.right, main: main.width };
+			return { left: main.left - frame.left, right: frame.right - aside.right, gap: aside.left - main.right, main: main.width, share: aside.width / (main.width + aside.width) };
 		});
 		check(
 			capped
@@ -2127,6 +2127,9 @@ if (!fixture) {
 			capped ? Math.abs(g.main - 84 * 16) <= 1 && Math.abs(g.left - g.right) <= 1 && Math.abs(g.gap) <= 1 : g.right <= 1 && Math.abs(g.gap) <= 1,
 			JSON.stringify(g)
 		);
+		if (capped) {
+			check(`${where}: the aside takes about 30% of the content and aside (godswood#970/#1008, app-factory#251)`, g.share >= 0.27 && g.share <= 0.33, JSON.stringify(g));
+		}
 		await context.close();
 	}
 

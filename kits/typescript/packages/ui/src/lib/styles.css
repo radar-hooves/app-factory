@@ -369,7 +369,7 @@
 	   ──────────────────────────────────────────────────────────────────────── */
 	--ds-page-reading: 44rem;
 	--ds-page-aside: 20rem;
-	--ds-page-aside-tool: clamp(20rem, 24cqi, 28rem);
+	--ds-page-aside-tool: clamp(20rem, 24cqi, 36rem);
 	--ds-page-tool-main: 84rem;
 	--ds-page-aside-gap: 3rem;
 	--ds-page-pane: var(--ds-shell-rail-width);
