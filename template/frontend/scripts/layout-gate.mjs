@@ -339,7 +339,12 @@ function writeRecord(files, base) {
 		// A route that only ever lands on another page is recorded as where it goes, not judged.
 		const landed = r.failures.map((f) => /^\d+ px: redirected to (\S+)$/.exec(f)?.[1]);
 		if (r.failures.length && landed.every(Boolean)) {
-			record.routes[r.path] = { tree, judged, verdict: 'redirect', to: [...new Set(landed)].sort() };
+			record.routes[r.path] = {
+				tree,
+				judged,
+				verdict: 'redirect',
+				to: [...new Set(landed)].sort()
+			};
 			continue;
 		}
 		const review = Array.isArray(r.review) && r.review.length ? r.review : null;
