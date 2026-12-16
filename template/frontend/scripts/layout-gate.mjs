@@ -165,19 +165,33 @@ const matches = (pattern, segs) => {
 };
 
 /** The drawn file a specifier names from `from`, null when it is a package or a file nothing draws; undefined when it cannot be followed. */
-function target(files, spec, from) {
+function target(files, spec, from, aliases = []) {
 	const bare = spec.replace(/(?:\?|(?<=.)#).*$/, '');
 	let base;
 	if (bare.startsWith('.')) base = join(dirname(from), bare);
 	else if (bare === '$lib' || bare.startsWith('$lib/')) base = `src/lib${bare.slice(4)}`;
 	else if (bare.startsWith('#lib/')) base = `src/lib${bare.slice(4)}`;
-	else if (/^[$#]/.test(bare) && !/^\$(?:app|env|service-worker)(?:\/|$)/.test(bare))
+	else if (aliases.some(([name]) => bare === name || bare.startsWith(`${name}/`))) {
+		const [name, dir] = aliases.find(([n]) => bare === n || bare.startsWith(`${n}/`));
+		base = dir + bare.slice(name.length);
+	} else if (/^[$#]/.test(bare) && !/^\$(?:app|env|service-worker)(?:\/|$)/.test(bare))
 		return undefined;
 	else return null;
 	const stem = base.replace(/\.js$/, '');
 	for (const b of [base, stem])
 		for (const x of [...EXT, ...EXT.map((e) => `/index${e}`)]) if (files.has(b + x)) return b + x;
 	return null;
+}
+
+/** The `$name: 'src/...'` aliases an app declares in its vite or svelte config (kit.alias). */
+function aliasesOf(files) {
+	const read = files.read ?? (() => '');
+	const out = [];
+	for (const p of files.keys())
+		if (/^(?:vite|svelte)\.config\.[cm]?[jt]s$/.test(p))
+			for (const m of read(p).matchAll(/^\s*(\$\w+)\s*:\s*(['"])(src\/[^'"]*)\2/gm))
+				out.push([m[1], m[3].replace(/\/$/, '')]);
+	return out;
 }
 
 /** The page directories a route's URL matches. */
@@ -207,6 +221,7 @@ const hasPage = (files, route) => pagesFor(files, route).size > 0;
 export function renders(files, route) {
 	const read = files.read ?? (() => '');
 	const pageDirs = pagesFor(files, route);
+	const aliases = aliasesOf(files);
 	const seen = new Set();
 	const queue = [];
 	const add = (p) => {
@@ -260,7 +275,7 @@ export function renders(files, route) {
 					if (/^(?:[a-z][a-z0-9+.-]*:|[/#])/i.test(spec)) continue;
 					if (!/^(?:\.|\$lib|#lib)/.test(spec)) spec = `./${spec}`;
 				}
-				const to = target(files, spec, from);
+				const to = target(files, spec, from, aliases);
 				if (to === undefined) return new Set(files.keys());
 				if (to) add(to);
 			}

@@ -61,3 +61,43 @@ test('a route naming a query or fragment renders the files of its pathname', () 
 	assert.ok(page.length > 0);
 	assert.deepEqual([...renders(files, '/spending/budget?view=review#top')], page);
 });
+
+const aliasApp = (config) => {
+	const files = new Map([
+		['vite.config.ts', 'c'],
+		['src/routes/a/+page.svelte', 'a'],
+		['src/routes/b/+page.svelte', 'b'],
+		['src/api/a.ts', 'x'],
+		['src/api/b.ts', 'x'],
+		['src/components/A.svelte', 'x'],
+		['src/stores/a.ts', 'x']
+	]);
+	const src = {
+		'vite.config.ts': config,
+		'src/routes/a/+page.svelte':
+			"<script>import A from '$components/A.svelte'; import { s } from '$stores/a'; import { a } from '$api/a';</script>",
+		'src/routes/b/+page.svelte': "<script>import { b } from '$api/b';</script>"
+	};
+	files.read = (p) => src[p] ?? '';
+	return files;
+};
+const CONFIG = `sveltekit({ kit: { alias: {
+	$components: 'src/components',
+	$stores: 'src/stores',
+	$api: 'src/api'
+} } })`;
+
+test('declared kit aliases key a route on the files it reaches, not the whole tree', () => {
+	const got = [...renders(aliasApp(CONFIG), '/a')].sort();
+	assert.deepEqual(got, [
+		'src/api/a.ts',
+		'src/components/A.svelte',
+		'src/routes/a/+page.svelte',
+		'src/stores/a.ts',
+		'vite.config.ts'
+	]);
+});
+
+test('an undeclared alias is still the whole tree', () => {
+	assert.equal(renders(aliasApp('sveltekit({})'), '/a').size, 7);
+});
