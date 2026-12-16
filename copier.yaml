@@ -267,7 +267,7 @@ _exclude:
 # because it runs on every update rather than once at a version. Needs `--trust`,
 # which master's /master:update-app-template passes.
 _tasks:
-  - when: "{{ skeleton == 'web' }}"
+  - when: "{{ skeleton in ['web', 'desktop'] }}"
     command:
       - python3
       - -c
