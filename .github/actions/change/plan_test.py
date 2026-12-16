@@ -2085,13 +2085,23 @@ def test_a_pull_request_on_a_runner_naming_no_registry_reads_no_live_image(slice
     assert {m["name"]: m["select"] for m in json.loads(out["members"])}["sample-app"] == f"{TAX} tests/test_walk.py"
 
 
-@pytest.mark.parametrize("job, whole", [("check sample-app", True), ("test sample-app", False)])
-def test_main_tests_a_member_whole_when_its_branch_leg_only_checked(sliced, tmp_path, job, whole):
+@pytest.mark.parametrize(
+    "job, event, whole",
+    [
+        ("check sample-app", "workflow_dispatch", True),
+        ("test sample-app", "workflow_dispatch", False),
+        # A pull request's legs test its merge ref, not the head the API reports: no evidence.
+        ("test sample-app", "pull_request", True),
+    ],
+)
+def test_main_tests_a_member_whole_when_its_branch_leg_only_checked(sliced, tmp_path, job, event, whole):
     repo, base = sliced
     head = change(repo, {"backend/src/sample_app/api/tax/__init__.py": "z = 2\n"})
+    repo_json = {"full_name": "o/sample-app"}
+    runs = json.dumps({"workflow_runs": [{"id": 200, "head_sha": head, "event": event, "head_repository": repo_json, "repository": repo_json}]})
     gh = f"""case "$*" in
   *branch=main*) echo '100 {base} push success';;
-  *status=success*) echo '200 {head}';;
+  *status=success*) while [ "$1" != --jq ]; do shift; done; echo '{runs}' | jq -r "$2";;
   *runs/200/jobs*) echo '{job}';;
 esac"""
     out = run_plan_sh(repo, head, [], tmp_path, gh=gh)

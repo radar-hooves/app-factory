@@ -7,7 +7,7 @@
 # serves code its host fast-forwards from a checkout, so it builds only when its environment
 # moved, and waits on no test. A fork's pull request fails the plan: its code never runs here, so nothing would check it.
 # A tag plans nothing either: it releases through the repo's own release workflow.
-# A member a green run of this workflow already tested on a tree where nothing it reads
+# A member a green non-pull-request run of this workflow already tested on a tree where nothing it reads
 # differs from this push's (its branch, before it landed and however it was rebased) skips its
 # test leg and ships on that run's test. A green group leg names its members in its
 # `passed: ...` step, so grouped members skip too.
@@ -80,7 +80,7 @@ walk() {
 # library main moved under the branch is one its user must now be tested against). A branch
 # rebased onto a newer main so re-tests only the members the commits it was rebased over
 # reach. Newest first among the last 20 green runs of this repo's own code (a fork's run
-# carries its own workflow), until every member is answered; a run at or below the base is
+# carries its own workflow; a pull request's run tests its merge ref, not its head, so it is no evidence), until every member is answered; a run at or below the base is
 # main's own history, which the base already answers.
 tested() {
   local need id sha n reached passed
@@ -107,7 +107,7 @@ tested() {
       need=$(grep -vxF "$n" <<<"$need" || true)
     done
   done < <(gh api "repos/$slug/actions/workflows/change.yaml/runs?status=success&per_page=20" \
-    --jq '.workflow_runs[] | select(.head_repository.full_name == .repository.full_name) | "\(.id) \(.head_sha)"')
+    --jq '.workflow_runs[] | select(.event != "pull_request" and .head_repository.full_name == .repository.full_name) | "\(.id) \(.head_sha)"')
 }
 
 fork=$(jq -r '.pull_request.head.repo.full_name // empty' "$event")
