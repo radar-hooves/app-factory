@@ -181,8 +181,13 @@ from {{ package_name }} import app_hooks, rate_limit
 
 app_hooks.rate_limit_key = lambda request: os.environ["RATE_LIMIT_TEST_KEY"]
 rate_limit.limiter = rate_limit.build_limiter()
-from {{ package_name }}.main import create_app
-app = create_app()
+from pathlib import Path
+
+from {{ package_name }} import main
+
+# A built frontend mounts a catch-all after the routes, which would answer the test routes below.
+main._FRONTEND_BUILD = Path("/nonexistent")
+app = main.create_app()
 router = APIRouter()
 
 @event.listens_for(Engine, "before_cursor_execute")

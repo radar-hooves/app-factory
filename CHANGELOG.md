@@ -6,6 +6,10 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+The shared rate-limit proof no longer answers 200 for every route once `frontend/build` exists: its worker builds the app without the SPA mount, whose catch-all shadowed the test routes (consumer: pebblestone, the factory self-test on main).
+
+Consumer must change: take the Copier update and refresh `.template-parity.json`.
+
 A route that redirects to another page no longer holds the change pipeline red. `pnpm layout-gate` records it as `verdict: redirect` with where it lands (`to`), judged for nothing, and the checker lets it stand; a route whose redirect is its only failure is the case, any other failure stays a `fix`. A redirecting route reports only the redirect, not the target page's layout findings. `pnpm layout-gate --prune` drops record entries for routes no page matches (consumer: pebblestone, app-factory#250 follow-up).
 
 Consumer must change: take the Copier update and refresh `.template-parity.json`; re-run `pnpm layout-gate <each route that redirects>` (no judge is asked) and `pnpm layout-gate --prune`, and commit `.layout-gate-record.json`.
