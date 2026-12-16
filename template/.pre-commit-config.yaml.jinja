@@ -259,7 +259,7 @@ repos:
     hooks:
       - id: colour-surface
         name: 'design - The shadcn colour surface resolves'
-        entry: node frontend/scripts/check-colour-surface.mjs
+        entry: pnpm --dir frontend exec ds-check-colour-surface
         language: system
         files: '^frontend/(src/app\.css|package\.json)$'
         pass_filenames: false

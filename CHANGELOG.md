@@ -6,6 +6,10 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+A stamped app runs the colour-surface gate from `@poodle64/ui`'s `ds-check-colour-surface` bin, and the template's own 179-line `frontend/scripts/check-colour-surface.mjs` is gone; `lint:colour` and the `colour-surface` pre-commit hook call the bin. The two copies held the same checks and refusals; the bin differs only in taking the app root from the working directory or `--entry`, and in resolving Tailwind from the app (consumer: app-factory#259, the 13/12 review's F22).
+
+Consumer must change: delete `frontend/scripts/check-colour-surface.mjs` on the update and refresh `.template-parity.json`.
+
 `config/vend.py` gains `vended_user_agent(envelope, credential)`, which reads `material.extras.user_agent` from the session envelope `vend_envelope` returns and raises `VendError` when the broker vended none, never defaulting it (consumer: godswood, app-factory#99, app-factory#239). With `relay_fetch` (v2026.12.29) this was the last difference in godswood's `vend.py`.
 
 Consumer must change: godswood drops its `config/vend.py` parity exception on the update.
