@@ -6,6 +6,10 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+`config/vend.py` gains `vended_user_agent(envelope, credential)`, which reads `material.extras.user_agent` from the session envelope `vend_envelope` returns and raises `VendError` when the broker vended none, never defaulting it (consumer: godswood, app-factory#99, app-factory#239). With `relay_fetch` (v2026.12.29) this was the last difference in godswood's `vend.py`.
+
+Consumer must change: godswood drops its `config/vend.py` parity exception on the update.
+
 An app that omits `users` no longer owes the dashboards slice's MCP dispatcher and tests: `slices.yaml` maps `mcp/dispatchers/dashboards.py` (which imports `api.users`), `tests/test_dashboard_components.py` and `tests/test_dashboards_api.py` to `users`, so the parity gate counts them conforming when absent (consumer: portcullis, radar-hooves/portcullis#421, app-factory#255). The render is unchanged.
 
 Consumer must change: nothing; `mcp/server.py` still imports the dispatcher, so an app that omits `users` and keeps the factory's `server.py` still needs its own composition there.

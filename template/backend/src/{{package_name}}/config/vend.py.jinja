@@ -429,6 +429,21 @@ class VendedSettings(BaseSettings):
         return self
 
 
+def vended_user_agent(envelope: dict[str, Any], credential: str) -> str:
+    """The browser identity a vended session presents, ``material.extras.user_agent``; never defaulted here.
+
+    Raises:
+        VendError: When Portcullis vended the session without one.
+    """
+    user_agent = ((envelope.get("material") or {}).get("extras") or {}).get("user_agent")
+    if not user_agent:
+        raise VendError(
+            f"Portcullis vended '{credential}' without extras.user_agent; re-warm the session so the broker "
+            "records the browser that signed in"
+        )
+    return str(user_agent)
+
+
 def vend_envelope(credential: str) -> dict[str, Any]:
     """Return the broker's whole credential envelope for ``credential``.
 
