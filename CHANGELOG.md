@@ -10,6 +10,10 @@ An app that omits `users` no longer owes the dashboards slice's MCP dispatcher a
 
 Consumer must change: nothing; `mcp/server.py` still imports the dispatcher, so an app that omits `users` and keeps the factory's `server.py` still needs its own composition there.
 
+The layout gate keys a route on the files it renders when an app declares extra SvelteKit aliases: `layout-gate.mjs` reads the `$name: 'src/...'` entries of `kit.alias` from `vite.config.ts` or `svelte.config.js` and follows them as it follows `$lib`, where before any alias but `$lib` made every route's key the whole drawn tree and one page edit demanded every recorded route be re-judged (consumer: pebblestone, radar-hooves/app-factory#257; `/safety/equipment` was 416 of 416 files, 54 with the aliases read). An app declaring no extra alias keys exactly as before.
+
+Consumer must change: take the Copier update and refresh `.template-parity.json`; an app carrying its own alias reader in `layout-gate.mjs` drops it.
+
 A branch dispatch of the change pipeline, foreman's landing gate, now tests its members whole, its legs named `test <member>`, so main's run at the same commit skips them instead of testing again (consumer: master-project, radar-hooves/app-factory#256; measured on portcullis, where main's `test` re-ran 8 to 11 minutes on a commit its branch had passed). The dispatch still ships nothing and runs no repo suite, which main's run alone runs; a pull request's run still checks. `plan.sh` plans the dispatch without `--fast` and clears `repo_suites`; `tested()` no longer takes a pull request's run as evidence, since its legs test the merge ref, not the head it reports. A Gradle member, and a library's leg and sweep, now test whole on the dispatch; main still re-runs a library's.
 
 Consumer must change: nothing; the pipeline reaches every caller at `@main`.
