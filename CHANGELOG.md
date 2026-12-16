@@ -14,6 +14,8 @@ Consumer must change: delete `frontend/scripts/check-colour-surface.mjs` on the 
 
 Consumer must change: godswood drops its `config/vend.py` parity exception on the update.
 
+Need: `/settings` and `/settings/members` stop judging fix on `colour-and-icons` (radar-hooves/app-factory#231; consumer: core-memory, whose record at v2026.12.28 held both at fix: grey owner badge, plain-text Leave and Rename, no row marks, no section icons). The members surface (`workspace-members.svelte`) uses the kit's existing tones and icons, no kit change: an owner's badge is `StatusBadge` primary and a pending row's chip warning, a row leads with a crown (owner) or a person, Leave and Remove are `destructive` buttons, and the aside's panels carry icons. Test ids are unchanged. The judge could not be run on this change (gpt/sol is not on the dispatching key and the agy fallback's quota resets in 85 hours), so the verdict is unproven: re-judge `pnpm layout-gate /settings /settings/members`. Consumer must change: `copier update` and regenerate `.template-parity.json` (a stamped file changed), then re-judge both routes and commit `.layout-gate-record.json`.
+
 An app that omits `users` no longer owes the dashboards slice's MCP dispatcher and tests: `slices.yaml` maps `mcp/dispatchers/dashboards.py` (which imports `api.users`), `tests/test_dashboard_components.py` and `tests/test_dashboards_api.py` to `users`, so the parity gate counts them conforming when absent (consumer: portcullis, radar-hooves/portcullis#421, app-factory#255). The render is unchanged.
 
 Consumer must change: nothing; `mcp/server.py` still imports the dispatcher, so an app that omits `users` and keeps the factory's `server.py` still needs its own composition there.
