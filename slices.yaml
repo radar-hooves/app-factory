@@ -24,6 +24,9 @@ users:
   - backend/src/{package}/config/sections/identity.py
   - backend/src/{package}/entitlements.py
   - backend/src/{package}/security_events.py
+  - backend/src/{package}/mcp/dispatchers/dashboards.py
+  - backend/tests/test_dashboard_components.py
+  - backend/tests/test_dashboards_api.py
 workspaces:
   - backend/src/{package}/api/workspaces/*
   - backend/src/{package}/db/scoping.py

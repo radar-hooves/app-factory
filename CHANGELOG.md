@@ -6,6 +6,10 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+An app that omits `users` no longer owes the dashboards slice's MCP dispatcher and tests: `slices.yaml` maps `mcp/dispatchers/dashboards.py` (which imports `api.users`), `tests/test_dashboard_components.py` and `tests/test_dashboards_api.py` to `users`, so the parity gate counts them conforming when absent (consumer: portcullis, radar-hooves/portcullis#421, app-factory#255). The render is unchanged.
+
+Consumer must change: nothing; `mcp/server.py` still imports the dispatcher, so an app that omits `users` and keeps the factory's `server.py` still needs its own composition there.
+
 A branch dispatch of the change pipeline, foreman's landing gate, now tests its members whole, its legs named `test <member>`, so main's run at the same commit skips them instead of testing again (consumer: master-project, radar-hooves/app-factory#256; measured on portcullis, where main's `test` re-ran 8 to 11 minutes on a commit its branch had passed). The dispatch still ships nothing and runs no repo suite, which main's run alone runs; a pull request's run still checks. `plan.sh` plans the dispatch without `--fast` and clears `repo_suites`; `tested()` no longer takes a pull request's run as evidence, since its legs test the merge ref, not the head it reports. A Gradle member, and a library's leg and sweep, now test whole on the dispatch; main still re-runs a library's.
 
 Consumer must change: nothing; the pipeline reaches every caller at `@main`.

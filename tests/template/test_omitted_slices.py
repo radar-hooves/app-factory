@@ -76,3 +76,13 @@ def test_every_pattern_matches_a_template_file() -> None:
         if not pat.startswith("deps:") and not any(fnmatch.fnmatchcase(p, pat) for p in paths)
     ]
     assert dead == []
+
+
+def test_the_dashboards_files_that_import_the_users_slice_leave_with_it() -> None:
+    owned = _slices()["users"]
+    for path in (
+        "backend/src/{package}/mcp/dispatchers/dashboards.py",
+        "backend/tests/test_dashboard_components.py",
+        "backend/tests/test_dashboards_api.py",
+    ):
+        assert path in owned
