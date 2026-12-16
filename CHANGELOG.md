@@ -6,6 +6,10 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+A branch dispatch of the change pipeline, foreman's landing gate, now tests its members whole, its legs named `test <member>`, so main's run at the same commit skips them instead of testing again (consumer: master-project, radar-hooves/app-factory#256; measured on portcullis, where main's `test` re-ran 8 to 11 minutes on a commit its branch had passed). The dispatch still ships nothing and runs no repo suite, which main's run alone runs; a pull request's run still checks. `plan.sh` plans the dispatch without `--fast` and clears `repo_suites`; `tested()` is unchanged. A Gradle member now tests on the dispatch instead of waiting for main.
+
+Consumer must change: nothing; the pipeline reaches every caller at `@main`.
+
 The layout gate no longer refuses an app's change for a route already at `fix` in the base's record, whether judged or recorded from browser failures alone (no judge), when it judges `fix` again: it stands as the backlog's. A route that shipped in the base, or is new, and now judges `fix` still refuses (consumer: pebblestone, `/projects/LG01/budgets/1#install-hours`).
 
 Consumer must change: take the Copier update and refresh `.template-parity.json`.

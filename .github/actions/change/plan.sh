@@ -11,10 +11,13 @@
 # differs from this push's (its branch, before it landed and however it was rebased) skips its
 # test leg and ships on that run's test. A green group leg names its members in its
 # `passed: ...` step, so grouped members skip too.
-# A run that ships nothing (a branch's, before it lands) checks (plan.py --fast): its legs are
-# named `check <member>` and pass no tree on, so main's own run, which gates every deploy and
-# release, is the one full test. A uv member tests the files its change reaches (src/ or a flat
-# layout); one it can select none for (a lock, a migration, a composing module) tests whole. A root image that runs from source goes live at landing, so its
+# A pull request, or any other run that ships nothing, checks (plan.py --fast): its legs are
+# named `check <member>` and pass no tree on, so main's own run tests the member whole. A uv
+# member tests the files its change reaches (src/ or a flat layout); one it can select none for
+# (a lock, a migration, a composing module) tests whole. The landing gate, a dispatch on a
+# branch that foreman fast-forwards onto main when it goes green, tests its members whole, its
+# legs named `test <member>`, so main's run at the same commit skips them (above); it runs no repo
+# suite (main's does) and ships nothing. A root image that runs from source goes live at landing, so its
 # members test whole before it unless its host puts back a commit main's run turns red (its
 # containers' household.puts-back-red=true).
 # More than CHANGE_GROUPS members of one runner class share that many group legs (group.sh),
@@ -28,7 +31,9 @@ ev=${GITHUB_EVENT_NAME:-} event=${GITHUB_EVENT_PATH:-/dev/null} roll=${ROLL:-}
 bases=() whole=() fast=() history=''
 ship=false
 [ "${GITHUB_REF:-}" = refs/heads/main ] && [[ $ev =~ ^(push|workflow_dispatch)$ ]] && ship=true
-[ "$ship" = true ] || fast=(--fast)
+landing=false
+[ "$ship" = true ] || [ "$ev" != workflow_dispatch ] || landing=true
+[ "$ship" = true ] || [ "$landing" = true ] || fast=(--fast)
 none='{"members":[],"artefacts":[],"libraries":[],"repo_suites":false,"typecheck_all":false,"changed_members":"","reasons":{}}'
 
 # The newest run of this workflow on main that went green and whose head is an ancestor of
@@ -150,6 +155,7 @@ else
     fi
   done
   plan=$(python3 "$here/plan.py" --repo "$repo" --head "$head" ${base:+--base "$base"} "${bases[@]}" "${fast[@]}" "${whole[@]}" --roll "$roll")
+  [ "$landing" = false ] || plan=$(jq -c 'if .repo_suites then .repo_suites = false | .reasons.repo_suites += ["main'"'"'s run runs them"] else . end' <<<"$plan")
   if [ "$ev" != pull_request ] && [ -z "$roll" ]; then
     mapfile -t passed < <(tested $(jq -r '.libraries as $l | .members[] | select(.test and (.name | IN($l[]) | not)) | .name' <<<"$plan"))
     # A library keeps its leg: its pass marker in this run is what its dependents ship on.

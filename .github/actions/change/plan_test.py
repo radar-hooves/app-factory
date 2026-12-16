@@ -2096,6 +2096,23 @@ def test_main_tests_a_member_whole_when_its_branch_leg_only_checked(sliced, tmp_
 esac"""
     out = run_plan_sh(repo, head, [], tmp_path, gh=gh)
     assert ("sample-app" in [m["name"] for m in json.loads(out["members"])]) == whole
+    # Skipped or not, the image still deploys; it waits on the member's marker only when main tests it.
+    assert [(d["name"], d["markers"] == ["passed-sample-app"]) for d in json.loads(out["deploys"])] == [("sample-app", whole)]
+
+
+@pytest.mark.parametrize(
+    "event, ref, whole",
+    [("workflow_dispatch", "refs/heads/x", True), ("push", "refs/heads/x", False), ("push", "refs/heads/main", True)],
+)
+def test_the_landing_gate_tests_whole_and_runs_no_repo_suite_but_ships_nothing(app, tmp_path, event, ref, whole):
+    repo, base = app
+    head = change(repo, {"frontend/src/x.ts": "2\n", "scripts/x.sh": "true\n"})
+    out = run_plan_sh(repo, head, [(base, "success")], tmp_path, GITHUB_EVENT_NAME=event, GITHUB_REF=ref)
+    members = {m["name"]: m for m in json.loads(out["members"])}
+    assert members["frontend"]["test"] and members["frontend"]["fast"] is not whole
+    assert ("suites" in out["repo"]) is (ref == "refs/heads/main")
+    if ref != "refs/heads/main":
+        assert out["ship"] == "false" and json.loads(out["ships"]) == []
 
 
 def legs_main_tests(repo: Path, base: str, branch: str, head: str, tmp: Path) -> set[str]:

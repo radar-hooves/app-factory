@@ -1331,10 +1331,9 @@ def plan(
         test, ship, why, owned = evaluate(m, base_for[m])
         if m.name in rolled:
             test, ship, why = True, not newer(base_for[m]), (*why, "roll")
-        # A run that ships nothing checks: a type check, and of a uv member's tests those
+        # A fast run (a pull request's) checks: a type check, and of a uv member's tests those
         # its change reaches; one that reaches none to select (a lock, a migration, a
-        # composing module, a dependency's move) tests whole, for a branch's run is what gates its landing. main's
-        # own run tests it all. A Gradle
+        # composing module, a dependency's move) tests whole. main's own run tests it all. A Gradle
         # member holds a unit of its two-unit pool for any check, so it waits for main; a
         # declared command is the repo's own check, and a member live at landing tests whole.
         quick = fast and test and m.name not in rolled and m not in kept
@@ -1492,7 +1491,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument(
         "--fast",
         action="store_true",
-        help="a run that ships nothing: its members check, and main's run tests them",
+        help="a pull request's run: its members check, and main's run tests them",
     )
     ap.add_argument(
         "--whole",
