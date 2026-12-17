@@ -6,6 +6,10 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+The change planner ships an image member when a path its Dockerfile copies or bind-mounts from a declared `[tool.change] context` moves, not only when the member's own files do: a moved path outside the member that a COPY, ADD or context bind mount takes ships the image (reason `image takes <path>`), and the image's deploy waits on the test leg of every member those sources hold (`carried_by`). The rule excludes a path that is under its owner's `tests/`, an ignored path unless a source names it, and a lock, pin or project file that a lock directory or the toolchain pins own, since the image's own lock export already answers those. A member image with no `context` plans as before. Need: supacrawl, via mcp-servers, whose `supacrawl-mcp` and `redactyl-mcp` images install `mcp-common` from source and never redeployed on an `mcp-common` fix.
+
+Consumer must change: nothing; the planner runs from `main` through the `change.yaml` caller.
+
 A web app can send a model one task and get a validated pydantic instance back. The new `calls_models` answer (default false, so no app changes) stamps `<model_module>.py` with `structured(task, Schema, model=alias, images=…)`, an `llm` settings section (`<APP>_LLM_GATEWAY_URL`, the gateway's OpenAI-compatible base ending `/v1`, and a vended `<project>-gateway` key, vended only while a URL is set), `tests/test_llm.py` and the `openai` dependency; false stamps none of them. The call is the `openai` SDK's own `chat.completions.parse` with a strict json_schema and images as base64 `image_url` parts: no wrapper, no repair loop. Need: supacrawl, via master-project. Design: `docs/design/llm-calls.md`.
 
 Consumer must change: nothing. An app with a model module of its own keeps answering false until it converges; one that answers true takes the update and refreshes `.template-parity.json`, and answers a `model_module` with no dot.
