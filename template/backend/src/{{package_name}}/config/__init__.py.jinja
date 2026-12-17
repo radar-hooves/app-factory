@@ -29,6 +29,9 @@ from {{ package_name }}.config.sections.feedback import FeedbackSettings
 from {{ package_name }}.config.sections.files import FilesSettings
 {%- endif %}
 from {{ package_name }}.config.sections.identity import IdentitySettings
+{%- if calls_models %}
+from {{ package_name }}.config.sections.llm import LlmSettings
+{%- endif %}
 from {{ package_name }}.config.sections.mcp import MCPSettings
 from {{ package_name }}.config.sections.security import SecuritySettings
 
@@ -135,6 +138,10 @@ class Settings(BaseSettings):
     # Names of the forward-auth identity headers. Defaults are Authentik's
     # own spellings, so an app behind the household outpost sets none of them.
     identity: IdentitySettings = Field(default_factory=IdentitySettings)
+{%- if calls_models %}
+    # The gateway this app's one-shot model calls go through ({{ model_module }}).
+    llm: LlmSettings = Field(default_factory=LlmSettings)
+{%- endif %}
     # Inbound auth for the embedded MCP surface. Defaults fail CLOSED: with no
     # {{ project_name | upper | replace('-', '_') }}_OIDC_USERINFO_URL set, every /mcp HTTP request 401s.
     mcp: MCPSettings = Field(default_factory=MCPSettings)
@@ -170,6 +177,9 @@ def get_settings() -> Settings:
             files=FilesSettings(),
 {%- endif %}
             identity=IdentitySettings(),
+{%- if calls_models %}
+            llm=LlmSettings(),
+{%- endif %}
             mcp=MCPSettings(),
             security=SecuritySettings(),
         )

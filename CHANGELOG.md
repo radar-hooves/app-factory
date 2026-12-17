@@ -6,6 +6,10 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+A web app can send a model one task and get a validated pydantic instance back. The new `calls_models` answer (default false, so no app changes) stamps `<model_module>.py` with `structured(task, Schema, model=alias, images=…)`, an `llm` settings section (`<APP>_LLM_GATEWAY_URL`, the gateway's OpenAI-compatible base ending `/v1`, and a vended `<project>-gateway` key, vended only while a URL is set), `tests/test_llm.py` and the `openai` dependency; false stamps none of them. The call is the `openai` SDK's own `chat.completions.parse` with a strict json_schema and images as base64 `image_url` parts: no wrapper, no repair loop. Need: supacrawl, via master-project. Design: `docs/design/llm-calls.md`.
+
+Consumer must change: nothing. An app with a model module of its own keeps answering false until it converges; one that answers true takes the update and refreshes `.template-parity.json`, and answers a `model_module` with no dot.
+
 A page in a `(bare)` route group (`src/routes/records/(bare)/workshop/`) is a page that draws no app shell by design, and both gates now honour it. The layout gate names such routes from the file tree (`LAYOUT_GATE_BARE`) and no longer reports "no shell" for them, still judging the pictures; `check-ui-drift.mjs` skips rules 1 (vendored-copy by name) and 2 (own title) for files under a `(bare)` group, since the page names itself and its components are its own. The group is invisible in the URL, so no route changes (consumer: caspo, poodle64/caspo#326, whose ID26 workshop page the 17/12 major-upgrade run found refused by both gates).
 
 Consumer must change: take the update and refresh `.template-parity.json` (two factory files changed); an app with a shell-less page `git mv`s its directory into a `(bare)` group (caspo: `frontend/src/routes/records/id26/workshop` to `.../id26/(bare)/workshop`), then drops any baseline entry or renamed file it carried to get past the drift gate.

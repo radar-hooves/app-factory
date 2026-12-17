@@ -227,6 +227,9 @@ _exclude:
   - "{% if _copier_operation != 'copy' %}src/test/kotlin{% endif %}"
   # A slice the app declares in `omitted_slices` that nothing it keeps composes on:
   # its own files leave the render, and the composition files render without it.
+  - "{% if not calls_models %}backend/src/{{ package_name }}/{{ model_module }}.py{% endif %}"
+  - "{% if not calls_models %}backend/src/{{ package_name }}/config/sections/llm.py{% endif %}"
+  - "{% if not calls_models %}backend/tests/test_llm.py{% endif %}"
   - "{% if 'agent' in omitted_slices %}backend/src/{{ package_name }}/api/agent{% endif %}"
   - "{% if 'agent' in omitted_slices %}backend/src/{{ package_name }}/config/sections/agent.py{% endif %}"
   - "{% if 'agent' in omitted_slices %}backend/tests/test_agent_*.py{% endif %}"
@@ -450,6 +453,15 @@ model_module:
   when: "{{ skeleton == 'web' }}"
   help: >-
     The one module, dotted under the app's package, that calls models (`llm`, `core.litellm_client`). Everywhere else the app names a model only by a household gateway alias; backend/tests/test_gateway_models.py holds the line.
+
+calls_models:
+  type: bool
+  default: false
+  when: "{{ skeleton == 'web' }}"
+  validator: >-
+    {% if calls_models and '.' in model_module %}The stamped call is a single module (`llm`): answer a model_module with no dot, or write the call by hand. {% endif %}
+  help: >-
+    Does this app send a model one task and read back a validated pydantic instance? `true` stamps the `model_module` with the one-shot structured call, its `llm` settings section (the gateway's OpenAI-compatible URL and a vended key) and the `openai` dependency; `false` stamps none of them, so an app with no model calls carries no SDK. An app with its own module at that path answers false until it converges (docs/design/llm-calls.md).
 
 backend_port:
   type: int

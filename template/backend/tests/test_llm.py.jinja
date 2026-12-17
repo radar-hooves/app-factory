@@ -1,0 +1,75 @@
+"""The one-shot structured call: request shape on the wire, and what a reply becomes."""
+
+import base64
+import json
+
+import httpx
+import pytest
+from openai import AsyncOpenAI
+from pydantic import BaseModel
+
+from {{ package_name }} import {{ model_module }} as llm
+from {{ package_name }}.config import get_settings
+
+
+class Grid(BaseModel):
+    cells: list[int]
+
+
+def _reply(content: str, refusal: str | None = None) -> httpx.Response:
+    message = {"role": "assistant", "content": content, "refusal": refusal}
+    body = {
+        "id": "x", "object": "chat.completion", "created": 0, "model": "box/fast",
+        "choices": [{"index": 0, "finish_reason": "stop", "message": message}],
+    }  # fmt: skip
+    return httpx.Response(200, json=body)
+
+
+SENT: list[httpx.Request] = []
+
+
+def _serve(monkeypatch: pytest.MonkeyPatch, reply: httpx.Response) -> None:
+    """Point the module's client at a canned gateway; `SENT` collects what it was sent."""
+    SENT.clear()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        SENT.append(request)
+        return reply
+
+    client = AsyncOpenAI(
+        base_url="https://gateway.example/v1",
+        api_key="k",
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),  # type: ignore[arg-type]
+    )
+    monkeypatch.setattr(llm, "_client", lambda: client)
+
+
+async def test_a_task_and_an_image_go_out_as_a_strict_schema_call_and_a_validated_instance_comes_back(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _serve(monkeypatch, _reply('{"cells":[6]}'))
+    grid = await llm.structured("Which cells are lit?", Grid, model="box/fast", images=(llm.Image(b"png"),))
+    assert grid == Grid(cells=[6])
+    sent = json.loads(SENT[-1].content)
+    assert sent["model"] == "box/fast"
+    assert sent["response_format"]["json_schema"]["strict"] is True
+    parts = sent["messages"][0]["content"]
+    assert parts[0] == {"type": "text", "text": "Which cells are lit?"}
+    assert parts[1]["image_url"]["url"] == "data:image/png;base64," + base64.b64encode(b"png").decode()
+    assert SENT[-1].url.path == "/v1/chat/completions"
+
+
+async def test_a_refusal_raises_instead_of_returning_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    _serve(monkeypatch, _reply("", refusal="no"))
+    with pytest.raises(llm.LlmError, match="no"):
+        await llm.structured("x", Grid, model="box/fast")
+
+
+async def test_no_gateway_url_refuses_the_call(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("{{ project_name | upper | replace('-', '_') }}_LLM_GATEWAY_URL", "")
+    get_settings.cache_clear()
+    try:
+        with pytest.raises(llm.LlmError, match="GATEWAY_URL"):
+            await llm.structured("x", Grid, model="box/fast")
+    finally:
+        get_settings.cache_clear()

@@ -1,0 +1,38 @@
+"""Settings for the model module: the household gateway's OpenAI-compatible route.
+
+`gateway_url` is what an OpenAI client takes as its base URL (a LiteLLM gateway
+ends it `/v1`), which is not the host root `AgentSettings.gateway_url` hands
+Claude Code. Empty turns the module off: `{{ model_module }}` refuses a call and no vend is
+attempted. The key is vended like every other secret (`config/vend.py`).
+
+Env vars (prefixed ``{{ project_name | upper | replace('-', '_') }}_LLM_``): `GATEWAY_URL`, `GATEWAY_KEY`.
+"""
+
+from typing import Annotated, Self
+
+from pydantic import SecretStr, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from {{ package_name }}.config.vend import Vended, resolve_vended_fields
+
+
+class LlmSettings(BaseSettings):
+    """Where this app's one-shot model calls go."""
+
+    model_config = SettingsConfigDict(env_prefix="{{ project_name | upper | replace('-', '_') }}_LLM_", extra="ignore")
+
+    gateway_url: str = ""
+    gateway_key: Annotated[
+        SecretStr,
+        Vended("{{ project_name }}-gateway", "value"),
+    ] = SecretStr("")
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self.gateway_url)
+
+    @model_validator(mode="after")
+    def _resolve_vended_fields_when_enabled(self) -> Self:
+        if self.enabled:
+            resolve_vended_fields(self)
+        return self
