@@ -463,7 +463,7 @@ function deterministic(path: string, origin: string, shots: Shot[]): string[] {
 		for (const finding of x.layoutFindings ?? []) out.push(`${at}${finding}`);
 		if (x.landedOrigin !== origin) out.push(`${at}left the app for ${x.landedOrigin}`);
 		// Home may stand outside the shell (a landing); every other route is a signed-in page.
-		else if (!x.shell && path !== '/' && !BARE.has(route))
+		else if (!x.shell && path !== '/' && !BARE.has(route ?? ''))
 			out.push(`${at}no shell (not signed in, or the route left the app)`);
 		if (x.status >= 400) out.push(`${at}server error (HTTP ${x.status})`);
 		if (x.errorOverlay) out.push(`${at}dev error overlay showing`);
