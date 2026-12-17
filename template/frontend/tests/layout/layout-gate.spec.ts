@@ -15,6 +15,7 @@
  * - LAYOUT_GATE_BASELINE_URL  a second server running CHANGE_BASE (default: merge-base
  *   with origin/main, else HEAD), with the same data, identity and rendering environment.
  * - LAYOUT_GATE_ROUTES     comma-separated paths to gate instead of crawling.
+ * - LAYOUT_GATE_BARE      comma-separated routes whose page sits in a `(bare)` group: no shell is expected.
  * - LAYOUT_GATE_MAX_ROUTES crawl cap, default 30.
  * - LAYOUT_GATE_JUDGE      `off` renders, measures and reports with no model call.
  * - LITELLM_URL, LITELLM_VIRTUAL_KEY  the proxy and a key vended from the broker; both
@@ -77,6 +78,8 @@ const FALLBACK = 'google/neon';
 const AGY_MODEL = 'gemini-4-neon-medium';
 const AGY_HOME = process.env.AGY_HOME ?? '/var/lib/agy/google';
 const SAMPLES = 3;
+// Routes in a `(bare)` route group draw no app shell by design; layout-gate.mjs names them.
+const BARE = new Set((process.env.LAYOUT_GATE_BARE ?? '').split(',').filter(Boolean));
 const JUDGE_TIMEOUT_MS = 240_000;
 // Neon reads the three pictures in 81-94 s a sample on a loaded atlas (04/12/2026): its own bound.
 const AGY_TIMEOUT_MS = 300_000;
@@ -460,7 +463,7 @@ function deterministic(path: string, origin: string, shots: Shot[]): string[] {
 		for (const finding of x.layoutFindings ?? []) out.push(`${at}${finding}`);
 		if (x.landedOrigin !== origin) out.push(`${at}left the app for ${x.landedOrigin}`);
 		// Home may stand outside the shell (a landing); every other route is a signed-in page.
-		else if (!x.shell && path !== '/')
+		else if (!x.shell && path !== '/' && !BARE.has(route))
 			out.push(`${at}no shell (not signed in, or the route left the app)`);
 		if (x.status >= 400) out.push(`${at}server error (HTTP ${x.status})`);
 		if (x.errorOverlay) out.push(`${at}dev error overlay showing`);

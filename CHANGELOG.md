@@ -6,6 +6,10 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+A page in a `(bare)` route group (`src/routes/records/(bare)/workshop/`) is a page that draws no app shell by design, and both gates now honour it. The layout gate names such routes from the file tree (`LAYOUT_GATE_BARE`) and no longer reports "no shell" for them, still judging the pictures; `check-ui-drift.mjs` skips rules 1 (vendored-copy by name) and 2 (own title) for files under a `(bare)` group, since the page names itself and its components are its own. The group is invisible in the URL, so no route changes (consumer: caspo, poodle64/caspo#326, whose ID26 workshop page the 17/12 major-upgrade run found refused by both gates).
+
+Consumer must change: take the update and refresh `.template-parity.json` (two factory files changed); an app with a shell-less page `git mv`s its directory into a `(bare)` group (caspo: `frontend/src/routes/records/id26/workshop` to `.../id26/(bare)/workshop`), then drops any baseline entry or renamed file it carried to get past the drift gate.
+
 A desktop stamp runs the template-parity gate a web stamp runs: `skeletons/desktop/.pre-commit-config.yaml` gains the `template-parity` hook, and the `_tasks` entry that regenerates `.template-parity.json` on every stamp and update now covers `desktop` as well as `web`. The gate already read a desktop stamp (its `skeleton` answer picks `skeletons/desktop/`), so a commit editing a skeleton-owned file is refused, where before nothing checked a desktop app (consumer: radar-hooves/app-factory#260, the 13/12 review's F9).
 
 Consumer must change: thoth and bragi take the Copier update (it adds the hook to `.pre-commit-config.yaml`, then regenerates `.template-parity.json`), run `pre-commit install`, and record any file they have edited in a skeleton-owned path in `.canonical-exceptions` or revert it.

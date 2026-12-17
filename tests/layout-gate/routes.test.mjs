@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { renders, routesFromChanges } from '../../template/frontend/scripts/layout-gate.mjs';
+import { bareRoutes, renders, routesFromChanges } from '../../template/frontend/scripts/layout-gate.mjs';
 
 const SCRIPT = path.resolve(
 	path.dirname(fileURLToPath(import.meta.url)),
@@ -21,6 +21,17 @@ test('page files name their routes; groups vanish; root is /', () => {
 	]);
 	assert.deepEqual(r.routes, ['/', '/library', '/settings']);
 	assert.deepEqual(r.shared, []);
+});
+
+test('a page in a (bare) group is a shell-less route; params are not named', () => {
+	assert.deepEqual(
+		bareRoutes([
+			'src/routes/(app)/library/+page.svelte',
+			'src/routes/records/(bare)/workshop/+page.svelte',
+			'src/routes/(bare)/print/[id]/+page.svelte'
+		]),
+		['/records/workshop']
+	);
 });
 
 test('shared files and layouts name no route', () => {

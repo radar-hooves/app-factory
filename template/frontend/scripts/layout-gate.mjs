@@ -43,6 +43,18 @@ export function routesFromChanges(files) {
 	return { routes: [...routes].sort(), shared, unresolved };
 }
 
+/** Routes whose page sits in a `(bare)` route group: pages that draw no app shell by design. */
+export function bareRoutes(files) {
+	const out = new Set();
+	for (const file of files instanceof Map ? files.keys() : files) {
+		const m = PAGE.exec(file);
+		if (!m || !m[1].split('/').includes('(bare)')) continue;
+		const segments = m[1].split('/').filter((s) => s && !/^\(.*\)$/.test(s));
+		if (!segments.some((s) => /[[\]]/.test(s))) out.add('/' + segments.join('/'));
+	}
+	return [...out].sort();
+}
+
 function git(...args) {
 	const r = spawnSync('git', args, { encoding: 'utf8' });
 	return r.status === 0 ? r.stdout.split('\n').filter(Boolean) : null;
@@ -481,6 +493,7 @@ function main(argv) {
 	if (all) delete env.LAYOUT_GATE_ROUTES;
 	else env.LAYOUT_GATE_ROUTES = routes.join(',');
 	const files = drawnFiles();
+	env.LAYOUT_GATE_BARE = bareRoutes(files).join(',');
 	const baseRef =
 		process.env.CHANGE_BASE || git('merge-base', 'origin/main', 'HEAD')?.[0] || 'HEAD';
 	const base = git('rev-parse', '--verify', `${baseRef}^{commit}`)?.[0];
