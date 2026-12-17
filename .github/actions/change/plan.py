@@ -205,6 +205,11 @@ def takes(p: str, s: str) -> bool:
     )
 
 
+def holds(s: str, path: str) -> bool:
+    """COPY source s brings in some of the member directory at path."""
+    return (t := stem(s)) == "." or within(t, path) or within(path, t)
+
+
 def glob(p: str, pats) -> bool:
     return any(glob_re(g).fullmatch(p) for g in pats)
 
@@ -965,17 +970,20 @@ def plan(
         }
         return {o: labels for o, labels in hits.items() if labels}
 
-    def repo_level(p: str) -> bool:
-        """A non-ignored path outside every member that no other rule consumes."""
+    def consumed(p: str) -> bool:
+        """A pin, type-check setting, lock-dir manifest or Gradle build file: other rules answer it."""
         n = name_of(p)
-        consumed = (
+        return (
             n in PINS or n in TYPECHECK or (n in PROJECT and dir_of(p) in lock_dirs)
         ) or any(build_wide(p, m) for m in members)
+
+    def repo_level(p: str) -> bool:
+        """A non-ignored path outside every member that no other rule consumes."""
         return not (
             IGNORED.fullmatch(p)
             or glob(p, change.get("skip", []))
             or owner(p)
-            or consumed
+            or consumed(p)
             or p == "Dockerfile"
         )
 
@@ -1280,6 +1288,38 @@ def plan(
         owned = () if why or tests else tuple(mine)
         return test, ship, (*cap(mine), *why, *tests, *note, *held), owned
 
+    # An image member whose [tool.change] context reaches outside its dir builds what its
+    # Dockerfile takes from there: those sources, repo-relative, and the members they hold.
+    image_srcs = {
+        m: tuple(
+            posixpath.normpath(join(m.change["context"], s))
+            for s in copied(manifests(repo, head)[join(m.path, "Dockerfile")])
+        )
+        for m in members
+        if m.deploy == "image" and (m.change or {}).get("context")
+    }
+    held_by = {
+        m: [o for o in members if o is not m and any(holds(s, o.path) for s in srcs)]
+        for m, srcs in image_srcs.items()
+    }
+
+    def image_takes(m: Member, base: str) -> list[str]:
+        root = posixpath.normpath(m.change["context"])
+        srcs = image_srcs[m]
+        hits = []
+        for p in diff(repo, base, head):
+            o = owner(p)
+            if o is m or not any(takes(p, s) for s in srcs):
+                continue
+            if within(p, join(o.path, "tests") if o else "tests") or tests_only(p, o):
+                continue
+            if IGNORED.fullmatch(p):
+                if any(s != root and takes(p, s) for s in srcs):
+                    hits.append(f"image takes {p}")
+            elif not (glob(p, change.get("skip", [])) or consumed(p)):
+                hits.append(f"image takes {p}")
+        return hits
+
     artefacts = []
     if "Dockerfile" in tree(repo, head):
         # The root image holds the members its Dockerfile copies from the context.
@@ -1289,10 +1329,7 @@ def plan(
             m
             for m in members
             if (m.deploy == "mcp" and not m.path or m.deploy not in ("image", "mcp"))
-            and any(
-                (t := stem(s)) == "." or within(t, m.path) or within(m.path, t)
-                for s in srcs
-            )
+            and any(holds(s, m.path) for s in srcs)
         ]
         artefacts.append((image, held, srcs))
     if stray := set(sources) - {i for i, *_ in artefacts}:
@@ -1329,6 +1366,9 @@ def plan(
     out, reasons, shipped = [], {}, set()
     for m in members:
         test, ship, why, owned = evaluate(m, base_for[m])
+        if m in image_srcs and base_for[m] and (taken := image_takes(m, base_for[m])):
+            ship = ship or not newer(base_for[m])
+            why = (*why, *cap(taken))
         if m.name in rolled:
             test, ship, why = True, not newer(base_for[m]), (*why, "roll")
         # A fast run (a pull request's) checks: a type check, and of a uv member's tests those
@@ -1395,7 +1435,11 @@ def plan(
                 "carried_by": [
                     o.name
                     for o in members
-                    if o is not m and o.lock == m.lock and norm(m.name) in o.runtime
+                    if o is not m
+                    and (
+                        (o.lock == m.lock and norm(m.name) in o.runtime)
+                        or m in held_by.get(o, ())
+                    )
                 ],
             }
         )

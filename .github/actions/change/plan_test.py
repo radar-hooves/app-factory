@@ -2670,3 +2670,89 @@ def test_a_scoped_leg_never_applies_the_whole_suite_coverage_floor_the_full_run_
     assert r.returncode == 0 and "1 passed" in r.stdout, r.stdout + r.stderr
     r = leg("")
     assert r.returncode != 0 and "Required test coverage of 100% not reached" in r.stdout, r.stdout + r.stderr
+
+
+CTX_DOCKERFILE = (
+    "FROM scratch\n"
+    "RUN --mount=type=bind,source=packages/lib,target=/lib true\n"
+    "COPY .python-version pyproject.toml uv.lock /app/\n"
+    "COPY scripts/shared.sh /app/\n"
+)
+
+
+@pytest.fixture
+def ctx(tmp_path: Path) -> tuple[Path, Path, str]:
+    """Image members whose Dockerfile builds a sibling library from source: srv with a
+    repo-root context, plain with the same Dockerfile and no context."""
+    repo, dist = tmp_path / "ctx", tmp_path / "dist"
+    for name in ("dep", "dep2", "dep3"):
+        wheel(dist, "1.0", name)
+    init(
+        repo,
+        {
+            "pyproject.toml": '[tool.uv.workspace]\nmembers = ["packages/*"]\n',
+            ".python-version": "3.12\n",
+            "scripts/shared.sh": "true\n",
+            "packages/lib/pyproject.toml": project("lib", "dep3"),
+            "packages/lib/lib/x.py": "x = 1\n",
+            "packages/lib/tests/test_x.py": "x = 1\n",
+            "packages/srv/pyproject.toml": project("srv", "dep", extra='[tool.change]\ncontext = "."\n'),
+            "packages/srv/Dockerfile": CTX_DOCKERFILE,
+            "packages/srv/srv.py": "x = 1\n",
+            "packages/plain/pyproject.toml": project("plain", "dep"),
+            "packages/plain/Dockerfile": CTX_DOCKERFILE,
+            "packages/plain/plain.py": "x = 1\n",
+            "packages/oth/pyproject.toml": project("oth", "dep2"),
+            "packages/oth/oth.py": "x = 1\n",
+        },
+    )
+    lock(repo, dist)
+    return repo, dist, commit(repo)
+
+
+def test_an_image_builds_the_library_its_context_mounts_and_waits_for_its_tests(ctx):
+    repo, _, base = ctx
+    p = plan(repo, change(repo, {"packages/lib/lib/x.py": "x = 2\n"}), base)
+    assert shipped(p) == ["srv"]
+    assert p["reasons"]["srv"] == ["image takes packages/lib/lib/x.py"]
+    assert member(p, "lib")["carried_by"] == ["srv"]
+    assert not member(p, "srv")["test"]
+
+
+def test_a_tests_only_change_to_the_library_an_image_mounts_ships_nothing(ctx):
+    repo, _, base = ctx
+    p = plan(repo, change(repo, {"packages/lib/tests/test_x.py": "x = 2\n"}), base)
+    assert shipped(p) == []
+
+
+def test_a_lock_change_that_leaves_the_images_export_unmoved_does_not_ship_it(ctx):
+    repo, dist, base = ctx
+    head = bump(repo, dist, "dep2")
+    p = plan(repo, head, base)
+    assert member(p, "oth")["test"] and "srv" not in shipped(p)
+
+
+def test_a_held_librarys_lock_move_does_not_ship_the_image_through_its_context(ctx):
+    repo, dist, base = ctx
+    p = plan(repo, bump(repo, dist, "dep3"), base)
+    assert p["reasons"]["lib"] == ["lock: runtime set moved"] and member(p, "lib")["test"]
+    assert "srv" not in shipped(p)
+
+
+def test_a_root_pyproject_setting_does_not_ship_an_image_through_its_context(ctx):
+    repo, _, base = ctx
+    root = (repo / "pyproject.toml").read_text()
+    p = plan(repo, change(repo, {"pyproject.toml": root + "[tool.pytest.ini_options]\naddopts = '-q'\n"}), base)
+    assert shipped(p) == []
+
+
+def test_an_image_with_no_context_is_not_shipped_by_a_sibling_change(ctx):
+    repo, _, base = ctx
+    p = plan(repo, change(repo, {"packages/lib/lib/x.py": "x = 2\n"}), base)
+    assert "plain" not in shipped(p) and "plain" not in member(p, "lib")["carried_by"]
+
+
+def test_an_unowned_path_an_images_dockerfile_copies_ships_it(ctx):
+    repo, _, base = ctx
+    p = plan(repo, change(repo, {"scripts/shared.sh": "false\n"}), base)
+    assert shipped(p) == ["srv"] and "image takes scripts/shared.sh" in p["reasons"]["srv"]
