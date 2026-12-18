@@ -1,7 +1,9 @@
-"""The parity manifest is generated on every update; the gate retires exceptions the factory has caught up with."""
+"""The app's own parity check refuses an edit to a factory file; the manifest is written by the factory's tool; the floors task raises short floors."""
 
+import datetime as dt
+import hashlib
+import json
 import os
-import re
 import stat
 import subprocess
 import sys
@@ -11,25 +13,12 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG = yaml.safe_load((ROOT / "copier.yaml").read_text())
-TASK = CONFIG["_tasks"][0]["command"][2]
-HOOK = re.search(
-    r"id: template-parity\n.*?entry: \|\n\s+python3 -c '\n(.*?)\n\s+'\n",
-    (ROOT / "template/.pre-commit-config.yaml.jinja").read_text(),
-    re.S,
-).group(1)
-
-RETIRABLE = (
-    "noise\n\nRETIRABLE — these exceptions no longer describe a difference:\n"
-    "  parity:Dockerfile  (2026-11-13 until:2026-12-13 x#1)\n\nmore\n"
-)
+CHECK = ROOT / "template/.github/template-parity.py"
+MANIFEST_TOOL = ROOT / "tools/template-parity-manifest.py"
 
 
-def fake_gate(bin_dir: Path, stdout: str, code: int = 0) -> Path:
-    log = bin_dir / "calls"
-    gate = bin_dir / "household-precommit-template-parity"
-    gate.write_text(f"#!/bin/sh\necho \"$@\" >> {log}\ncat <<'EOF'\n{stdout}EOF\nexit {code}\n")
-    gate.chmod(gate.stat().st_mode | stat.S_IEXEC)
-    return log
+def sha(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()
 
 
 def run(script: str, cwd: Path, bin_dir: Path) -> subprocess.CompletedProcess[str]:
@@ -37,34 +26,113 @@ def run(script: str, cwd: Path, bin_dir: Path) -> subprocess.CompletedProcess[st
     return subprocess.run([sys.executable, "-c", script], cwd=cwd, env=env, capture_output=True, text=True)
 
 
-def test_update_task_generates_the_manifest_in_a_checkout(tmp_path: Path) -> None:
-    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    log = fake_gate(bin_dir, "")
-    assert run(TASK, tmp_path, bin_dir).returncode == 0
-    assert log.read_text().strip() == "--generate ."
+def stamped_app(tmp_path: Path, **manifest: object) -> Path:
+    app = tmp_path / "app"
+    (app / "backend").mkdir(parents=True)
+    (app / "Dockerfile").write_text("FROM python\n")
+    (app / "backend/gunicorn.conf.py").write_text("workers = 4\n")
+    (app / ".copier-answers.yml").write_text("project_name: demo\n")
+    stamp = {
+        "files": {"Dockerfile": sha("FROM python\n"), "backend/gunicorn.conf.py": sha("workers = 4\n")},
+        "deps": {},
+        "app_owned": [],
+        **manifest,
+    }
+    (app / ".template-parity.json").write_text(json.dumps(stamp))
+    return app
 
 
-def test_update_task_is_inert_inside_the_gates_own_render(tmp_path: Path) -> None:
-    app, bin_dir = tmp_path / "app", tmp_path / "bin"
-    app.mkdir()
-    bin_dir.mkdir()
-    log = fake_gate(bin_dir, "")
-    assert run(TASK, app, bin_dir).returncode == 0
-    assert not log.exists()
+def check(app: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run([sys.executable, str(CHECK), str(app)], capture_output=True, text=True)
 
 
-def test_gate_retires_only_the_lines_it_reports(tmp_path: Path) -> None:
-    app, bin_dir = tmp_path / "app", tmp_path / "bin"
-    app.mkdir()
-    bin_dir.mkdir()
-    fake_gate(bin_dir, RETIRABLE, code=1)
-    kept = "# header\nparity:other.py  2026-11-13  until:2026-12-13  x#2  # why\n"
-    (app / ".canonical-exceptions").write_text(kept + "parity:Dockerfile  2026-11-13  until:2026-12-13  x#1  # why\n")
-    result = run(HOOK, app, bin_dir)
-    assert result.returncode == 1  # the gate's own verdict passes through
-    assert (app / ".canonical-exceptions").read_text() == kept
+def line(key: str, days_from: int, days: int = 10) -> str:
+    today = dt.date.today() + dt.timedelta(days=days_from)
+    return f"{key}  {today}  until:{today + dt.timedelta(days=days)}  x/y#1  # why\n"
+
+
+def test_the_check_passes_an_app_that_matches_its_stamp(tmp_path: Path) -> None:
+    assert check(stamped_app(tmp_path)).returncode == 0
+
+
+def test_an_edit_to_a_factory_file_is_refused_and_named(tmp_path: Path) -> None:
+    app = stamped_app(tmp_path)
+    (app / "Dockerfile").write_text("FROM python\nRUN edited\n")
+    result = check(app)
+    assert result.returncode == 1 and "  Dockerfile\n" in result.stdout
+
+
+def test_a_deleted_factory_file_is_refused(tmp_path: Path) -> None:
+    app = stamped_app(tmp_path)
+    (app / "Dockerfile").unlink()
+    assert check(app).returncode == 1
+
+
+def test_an_app_owned_file_and_a_ratified_variant_may_differ(tmp_path: Path) -> None:
+    app = stamped_app(tmp_path, app_owned=["Dockerfile"], variants={"backend/gunicorn.conf.py": "why"})
+    (app / "Dockerfile").write_text("mine\n")
+    (app / "backend/gunicorn.conf.py").write_text("mine\n")
+    assert check(app).returncode == 0
+
+
+def test_the_app_tail_below_the_marker_is_not_compared(tmp_path: Path) -> None:
+    marker = "# App-owned below this line; the factory owns everything above it."
+    app = stamped_app(tmp_path)
+    stamp = json.loads((app / ".template-parity.json").read_text())
+    stamp["files"]["Dockerfile"] = sha("FROM python\n" + marker)
+    (app / ".template-parity.json").write_text(json.dumps(stamp))
+    (app / "Dockerfile").write_text("FROM python\n" + marker + "\nRUN mine\n")
+    assert check(app).returncode == 0
+    (app / "Dockerfile").write_text("FROM python\nRUN mine\n")
+    assert check(app).returncode == 1
+
+
+def test_a_live_exception_covers_an_edit_and_an_expired_one_does_not(tmp_path: Path) -> None:
+    app = stamped_app(tmp_path)
+    (app / "Dockerfile").write_text("edited\n")
+    (app / ".canonical-exceptions").write_text(line("parity:Dockerfile", 0))
+    assert check(app).returncode == 0
+    (app / ".canonical-exceptions").write_text(line("parity:Dockerfile", -40))
+    result = check(app)
+    assert result.returncode == 1 and "expired" in result.stdout
+
+
+def test_a_malformed_exception_line_fails(tmp_path: Path) -> None:
+    app = stamped_app(tmp_path)
+    (app / ".canonical-exceptions").write_text("not an exception\n")
+    assert check(app).returncode == 1
+
+
+def test_the_check_retires_only_the_lines_whose_file_matches_its_stamp_again(tmp_path: Path) -> None:
+    app = stamped_app(tmp_path)
+    (app / "backend/gunicorn.conf.py").write_text("edited\n")
+    kept = line("parity:backend/gunicorn.conf.py", 0)
+    (app / ".canonical-exceptions").write_text("# header\n" + kept + line("parity:Dockerfile", 0))
+    assert check(app).returncode == 0
+    assert (app / ".canonical-exceptions").read_text() == "# header\n" + kept
+
+
+def test_a_dependency_floor_below_the_stamp_fails_and_one_above_passes(tmp_path: Path) -> None:
+    app = stamped_app(tmp_path, deps={"left-pad": "^2.1"})
+    (app / "frontend").mkdir()
+    package = app / "frontend/package.json"
+    package.write_text('{"dependencies": {"left-pad": "^1.0"}}')
+    assert check(app).returncode == 1
+    package.write_text('{"dependencies": {"left-pad": "^2.3"}}')
+    assert check(app).returncode == 0
+
+
+def test_the_manifest_tool_stands_down_outside_an_apps_own_repo_root(tmp_path: Path) -> None:
+    app = stamped_app(tmp_path)
+    before = (app / ".template-parity.json").read_text()
+    subprocess.run([sys.executable, str(MANIFEST_TOOL), "HEAD"], cwd=app, check=True)
+    assert (app / ".template-parity.json").read_text() == before
+
+
+def test_the_update_task_runs_the_factorys_tool_from_the_clone_copier_made() -> None:
+    command = CONFIG["_tasks"][0]["command"]
+    assert command[1].endswith("/tools/template-parity-manifest.py") and "_copier_conf.src_path" in command[1]
+    assert "household-precommit" not in (ROOT / "copier.yaml").read_text()
 
 
 FLOORS = CONFIG["_tasks"][1]["command"][2]

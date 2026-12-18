@@ -297,8 +297,10 @@ jobs:
         # What an app runs on its first commit, which `ruff format` and `prettier`
         # alone never did (app-factory#63 and #76 shipped through that gap). Only
         # the hooks that need nothing but the app's own install: the household
-        # hooks (pii, history, rules-fence, handoff, template-parity, gitleaks,
-        # actionlint) are left out of this loop, which runs only the others.
+        # hooks (pii, history, rules-fence, handoff, gitleaks, actionlint) are left
+        # out of this loop, which runs only the others and template-parity, which is
+        # the app's own check and needs the manifest a real stamp's task writes (the
+        # scratch is rendered inside this checkout, where that task stands down).
         # design-craft and design-drift run statically over the frontend's own
         # install; drift banks its baseline on its first run, so that run comes
         # before staging and the hook finds nothing to rewrite.
@@ -309,8 +311,9 @@ jobs:
           trap 'rm -rf .git' EXIT
           node frontend/scripts/check-ui-drift.mjs
           git init -q
+          uvx --from copier python "${GITHUB_WORKSPACE}/tools/template-parity-manifest.py" HEAD
           git add .
-          for hook in ruff gateway-only-models stylelint stylelint-svelte eslint \
+          for hook in template-parity ruff gateway-only-models stylelint stylelint-svelte eslint \
               design-arbitrary-values colour-surface layout-ownership design-craft design-drift; do
             uvx pre-commit run "$hook" --all-files
           done
