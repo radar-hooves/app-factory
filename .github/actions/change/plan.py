@@ -645,6 +645,7 @@ def discover(
                     "pnpm",
                     root,
                     reads,
+                    change=pkg.get("change") or None,
                 ),
             )
 
@@ -1020,6 +1021,23 @@ def plan(
     def package_manager(sha: str) -> str | None:
         raw = manifests(repo, sha).get("package.json")
         return json.loads(raw).get("packageManager") if raw else None
+
+    def factory_update(m: Member, base: str | None) -> bool:
+        """The layout gate's own test for a factory update: the answers file's `_commit` moved
+        since base, the only change it judges in CI (the leg needs a judge's runner for it)."""
+        if base is None:
+            return False
+        path = join(dir_of(m.path), ".copier-answers.yml")
+
+        def commit_at(sha: str) -> str | None:
+            try:
+                text = git(repo, "show", f"{sha}:{path}").decode()
+            except subprocess.CalledProcessError:
+                return None
+            found = re.search(r"^_commit:\s*(\S+)", text, re.M)
+            return found.group(1) if found else None
+
+        return commit_at(base) != commit_at(head)
 
     @functools.cache
     def newer(base: str | None) -> bool:
@@ -1424,9 +1442,11 @@ def plan(
                         )
                     }
                     if "test_on" in (m.change or {})
-                    # A leg that runs the layout gate may judge, and only judge-serving runners can.
+                    # A gated leg whose change is a factory update judges, and only judge-serving runners can.
                     else {"test_on": JUDGE_RUNNERS}
-                    if m.toolchain == "pnpm" and join(m.path, GATE) in tree(repo, head)
+                    if m.toolchain == "pnpm"
+                    and join(m.path, GATE) in tree(repo, head)
+                    and factory_update(m, base_for[m])
                     else {}
                 ),
                 "base": base_for[m],

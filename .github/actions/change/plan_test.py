@@ -2758,19 +2758,38 @@ def test_an_unowned_path_an_images_dockerfile_copies_ships_it(ctx):
     assert shipped(p) == ["srv"] and "image takes scripts/shared.sh" in p["reasons"]["srv"]
 
 
-def test_a_layout_gate_frontend_runs_on_the_judge_runners(app):
-    repo, _ = app
-    pkg = '{"name": "frontend", "packageManager": "pnpm@10.0.0"}\n'
-    gated = change(repo, {"frontend/package.json": pkg, "frontend/scripts/check-layout-gate.mjs": "1\n"})
-    head = change(repo, {"frontend/src/a.ts": "1\n"})
-    assert member(plan(repo, head, gated), "frontend")["test_on"] == [
-        "self-hosted", "household", "linux", "judge"
-    ]
+JUDGE = ["self-hosted", "household", "linux", "judge"]
+GATED = {"frontend/scripts/check-layout-gate.mjs": "1\n"}
 
 
-def test_a_frontend_without_the_layout_gate_names_no_runner(app):
+def answers(commit: str) -> dict[str, str]:
+    return {".copier-answers.yml": f"_commit: {commit}\n_src_path: x\n"}
+
+
+def test_a_gated_leg_with_no_factory_update_names_no_runner(app):
     repo, _ = app
-    pkg = '{"name": "frontend", "packageManager": "pnpm@10.0.0"}\n'
-    base = change(repo, {"frontend/package.json": pkg})
+    base = change(repo, GATED | answers("v1"))
     head = change(repo, {"frontend/src/a.ts": "1\n"})
+    assert "test_on" not in member(plan(repo, head, base), "frontend")
+
+
+def test_a_gated_factory_update_leg_asks_the_judge_runners(app):
+    repo, _ = app
+    base = change(repo, GATED | answers("v1"))
+    head = change(repo, answers("v2") | {"frontend/src/a.ts": "1\n"})
+    assert member(plan(repo, head, base), "frontend")["test_on"] == JUDGE
+
+
+def test_a_gated_members_own_test_on_is_kept_on_a_factory_update(app):
+    repo, _ = app
+    pkg = '{"name": "frontend", "packageManager": "pnpm@10.0.0", "change": {"test_on": ["self-hosted", "household", "mine"]}}\n'
+    base = change(repo, GATED | answers("v1") | {"frontend/package.json": pkg})
+    head = change(repo, answers("v2") | {"frontend/src/a.ts": "1\n"})
+    assert member(plan(repo, head, base), "frontend")["test_on"] == ["self-hosted", "household", "mine"]
+
+
+def test_an_ungated_factory_update_names_no_runner(app):
+    repo, _ = app
+    base = change(repo, answers("v1"))
+    head = change(repo, answers("v2") | {"frontend/src/a.ts": "1\n"})
     assert "test_on" not in member(plan(repo, head, base), "frontend")
