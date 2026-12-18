@@ -311,7 +311,11 @@ jobs:
           trap 'rm -rf .git' EXIT
           node frontend/scripts/check-ui-drift.mjs
           git init -q
-          uvx --from copier python "${GITHUB_WORKSPACE}/tools/template-parity-manifest.py" HEAD
+          # From a clean clone, as in a real stamp: copier copies the factory it renders
+          # from, and this workspace holds the scratch app as a nested repo.
+          rm -rf "${RUNNER_TEMP}/factory"
+          git clone -q "${GITHUB_WORKSPACE}" "${RUNNER_TEMP}/factory"
+          uvx --from copier python "${RUNNER_TEMP}/factory/tools/template-parity-manifest.py" HEAD
           git add .
           for hook in template-parity ruff gateway-only-models stylelint stylelint-svelte eslint \
               design-arbitrary-values colour-surface layout-ownership design-craft design-drift; do
