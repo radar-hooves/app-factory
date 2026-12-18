@@ -41,7 +41,7 @@ flowchart TD
 ### Parity manifest (`.template-parity.json`, in each app)
 
 - **Does**: records the sha256 of each factory-owned file as the template renders it for that app's answers, plus the template commit. An edited factory file fails the app's CI.
-- **Does NOT**: update itself. Each app measures against its own copy, so a stale one reports green against an old factory. `household-precommit-template-parity --generate .` rewrites it.
+- **Does NOT**: update itself. Each app measures against its own copy, so a stale one reports green against an old factory. the update's task (`tools/template-parity-manifest.py`) rewrites it.
 
 ### Exceptions
 

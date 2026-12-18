@@ -82,6 +82,6 @@ The kit crates (`desktop-shell`, `telemetry`, `tauri-plugin-telemetry`) are git 
 
 Bragi and Thoth have `.copier-answers.yml` and `.template-parity.json`. Run `copier update` against the factory release on a clean tree. For a desktop app without an answers file, start with `copier copy --data skeleton=desktop --vcs-ref=<factory tag> --overwrite gh:radar-hooves/app-factory .` and supply the app's existing identity and port.
 
-Review the diff, apply required changes to app-owned files from the factory CHANGELOG, and refresh `Cargo.lock` and `kitHash` when upgrading the Rust kits. `household-precommit-template-parity --generate .` records the new stamp. Record lasting sanctioned variants in `variants.yaml` and temporary tracked exceptions with an expiry in `.canonical-exceptions`. Run the app's own gates.
+Review the diff, apply required changes to app-owned files from the factory CHANGELOG, and refresh `Cargo.lock` and `kitHash` when upgrading the Rust kits. The update's own task records the new stamp in `.template-parity.json`. Record lasting sanctioned variants in `variants.yaml` and temporary tracked exceptions with an expiry in `.canonical-exceptions`. Run the app's own gates.
 
 Thoth is public and cannot call master's private pipeline, so its parity gate runs from the committed manifest alone (radar-hooves/master-project#460).
