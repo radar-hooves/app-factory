@@ -1,6 +1,5 @@
-default_language_version:
-  python: python3.15
-
+# No default_language_version: the Python hooks build under the Python that runs pre-commit,
+# so a machine without python3.15 still commits.
 # Merge commits run no gate without pre-merge-commit; changing this needs `pre-commit install` re-run.
 default_install_hook_types: [pre-commit, pre-merge-commit, commit-msg]
 
@@ -299,13 +298,13 @@ repos:
 
   # The mechanical fence for master-project#839: a commit that edits a file the
   # factory owns is refused, derived every run from the factory's own file list
-  # rather than a list hand-kept here. Run at commit time on THIS machine (no CI
-  # workflow repeats it), before the edit reaches a PR. `pass_filenames: false`:
+  # rather than a list hand-kept here. Run at commit time where the command is
+  # installed, and by the change pipeline's pre-commit job on the household runners
+  # (every edit meets it before merge). `pass_filenames: false`:
   # DRIFT can appear in any owed file, including files outside the staged set.
   #
   # A household PATH gate, like `household-precommit-pii` above. A machine
-  # without the command fails the commit loudly (the default for a missing
-  # system command): a fence nobody can see go dark is not a fence.
+  # without the command says the gate did not run and passes; CI runs it.
   #
   # The gate also retires what it reports RETIRABLE: a `.canonical-exceptions` line
   # whose file now matches the factory is deleted (pre-commit then asks for a
@@ -322,7 +321,9 @@ repos:
         name: 'governance - No app edit to a file the factory owns'
         entry: |
           python3 -c '
-          import pathlib, re, subprocess, sys
+          import pathlib, re, shutil, subprocess, sys
+          if not shutil.which("household-precommit-template-parity"):
+              sys.exit(print("household-precommit-template-parity is not on this machine, so this gate did not run"))
           r = subprocess.run(["household-precommit-template-parity", "."], capture_output=True, text=True)
           sys.stdout.write(r.stdout); sys.stderr.write(r.stderr)
           m = re.search(r"RETIRABLE.*?\n((?:  \S.*\n)+)", r.stdout)

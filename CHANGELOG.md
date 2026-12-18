@@ -6,6 +6,10 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+A collaborator on a machine the household has not provisioned can clone a stamped app, commit and run its tests from the README. `template-parity` says it did not run when its household command is absent, as the other household gates already do (the change pipeline's pre-commit job runs it on the household runners); the `python3.15` pre-commit pin is gone (the web stamp now matches the desktop skeleton), so hooks build under the Python that runs pre-commit; `frontend/package.json` declares `engines.node >=24` (Node 22 fails vitest); the README names uv, Node 24, the separate `backend/` uv project, the private index login and a Contributing section. The PII gate and the index login are unchanged. Need: master-project, for its collaborator-friction run (radar-hooves/app-factory#263).
+
+Consumer must change: take the update and refresh `.template-parity.json` (the pre-commit config, README and frontend `package.json` changed); `README.md` is app-owned, so each app copies the new Installation and Contributing text by hand (the sweep does it for casefile and bragi).
+
 The change planner ships an image member when a path its Dockerfile copies or bind-mounts from a declared `[tool.change] context` moves, not only when the member's own files do: a moved path outside the member that a COPY, ADD or context bind mount takes ships the image (reason `image takes <path>`), and the image's deploy waits on the test leg of every member those sources hold (`carried_by`). The rule excludes a path that is under its owner's `tests/`, an ignored path unless a source names it, and a lock, pin or project file that a lock directory or the toolchain pins own, since the image's own lock export already answers those. A member image with no `context` plans as before. Need: supacrawl, via mcp-servers, whose `supacrawl-mcp` and `redactyl-mcp` images install `mcp-common` from source and never redeployed on an `mcp-common` fix.
 
 Consumer must change: nothing; the planner runs from `main` through the `change.yaml` caller.

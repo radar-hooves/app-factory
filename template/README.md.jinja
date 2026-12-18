@@ -12,12 +12,17 @@ _{{ description }}_
 
 ## Installation
 
-**Prerequisites:** Python 3.15+, PostgreSQL (the app's own database — there is no development instance to start), direnv, Node.js 22+, pnpm
+**Prerequisites:** [uv](https://docs.astral.sh/uv/) (fetches the Python 3.15 the backend asks for), Node.js 24+ with pnpm (`corepack enable`), PostgreSQL (the app's own database — there is no development instance to start), direnv, [pre-commit](https://pre-commit.com/).
+
+The backend is its own uv project in `backend/`, and its household packages come from a private package index that needs a login: ask the repository owner for one before `uv sync`. Without it, nothing below that installs the backend will resolve.
 
 ```bash
 git clone git@github.com:{{ github_repo }}.git
 cd {{ project_name }}
 direnv allow
+pre-commit install
+uv sync --project backend
+pnpm -C frontend install
 uv run --project backend alembic upgrade heads
 ```
 
@@ -25,6 +30,12 @@ uv run --project backend alembic upgrade heads
 uv run --project backend uvicorn {{ package_name }}.server:app --reload --port {{ backend_port }}   # backend
 pnpm -C frontend dev   # frontend, http://localhost:{{ frontend_port }}
 ```
+
+## Contributing
+
+- `pre-commit install` once per clone; every commit then runs the hooks. A gate that needs a household command this machine lacks prints one line saying it did not run, and the change pipeline runs it on the change.
+- Backend tests: `uv run --project backend pytest`. Frontend: `pnpm -C frontend test:run` and `pnpm -C frontend check`.
+- Some files belong to the app template and are refused if edited here (the `template-parity` gate names them); a change to one goes to the template.
 
 ## Tech Stack
 
