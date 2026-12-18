@@ -20,26 +20,29 @@ repos:
 
   - repo: local
     hooks:
-      # The household gates run where their command is installed; elsewhere each says it did not run.
+      # The household gates run on a household host (provisioning writes /etc/household/dev-homes.json there); elsewhere each says it did not run and passes. The fence refuses governance paths off one.
       - id: check-pii
         name: 'security - Detect PII (names, mobiles, personal emails)'
         entry: |-
-          bash -c 'command -v "$0" >/dev/null || { echo "$0 is not on this machine, so this gate did not run"; exit 0; }; exec "$0" "$@"' household-precommit-pii
+          sh -c '[ -e /etc/household/dev-homes.json ] || { echo "this machine is not a household host, so this gate did not run"; exit 0; }; exec "$0" "$@"' household-precommit-pii
         language: system
+        verbose: true
         types: [text]
 
       - id: check-history
         name: 'governance - A file states what is, not what was'
         entry: |-
-          bash -c 'command -v "$0" >/dev/null || { echo "$0 is not on this machine, so this gate did not run"; exit 0; }; exec "$0" "$@"' household-precommit-history
+          sh -c '[ -e /etc/household/dev-homes.json ] || { echo "this machine is not a household host, so this gate did not run"; exit 0; }; exec "$0" "$@"' household-precommit-history
         language: system
+        verbose: true
         types: [text]
 
       - id: rules-fence
         name: 'governance - Rule content lands only at an open sunset-review sitting'
         entry: |-
-          bash -c 'command -v "$0" >/dev/null || { echo "$0 is not on this machine, so this gate did not run"; exit 0; }; exec "$0" "$@"' household-precommit-rules-fence
+          sh -c '[ -e /etc/household/dev-homes.json ] && exec "$0" "$@"; git diff --cached --name-only --no-renames $(git rev-parse -q --verify MERGE_HEAD) | while read -r f; do case "$f" in *.claude/*|*rules-library/*|*docs/master/governance/*|*operators/*home/claude/CLAUDE.md{% for p in fence_paths.split(",") if p %}|{{ p }}{% endfor %}) echo "governance files change only from a household machine: $f"; exit 1;; esac; done || exit 1; echo "this machine is not a household host, so this gate did not run"' household-precommit-rules-fence
         language: system
+        verbose: true
         pass_filenames: true
         files: '^\.claude/rules/.*\.md$'
         always_run: true
@@ -50,31 +53,35 @@ repos:
       - id: rules-fence-msg
         name: 'governance - A constitutional file lands only on his ratification or the independent read'
         entry: |-
-          bash -c 'command -v "$0" >/dev/null || { echo "$0 is not on this machine, so this gate did not run"; exit 0; }; exec "$0" "$@"' household-precommit-rules-fence
+          sh -c '[ -e /etc/household/dev-homes.json ] && exec "$0" "$@"; git diff --cached --name-only --no-renames $(git rev-parse -q --verify MERGE_HEAD) | while read -r f; do case "$f" in *.claude/*|*rules-library/*|*docs/master/governance/*|*operators/*home/claude/CLAUDE.md{% for p in fence_paths.split(",") if p %}|{{ p }}{% endfor %}) echo "governance files change only from a household machine: $f"; exit 1;; esac; done || exit 1; echo "this machine is not a household host, so this gate did not run"' household-precommit-rules-fence
         language: system
+        verbose: true
         stages: [commit-msg]
 
       - id: check-handoff-tracks-work
         name: 'governance - Handoff open items are tracked'
         entry: |-
-          bash -c 'command -v "$0" >/dev/null || { echo "$0 is not on this machine, so this gate did not run"; exit 0; }; exec "$0" "$@"' household-precommit-handoff-tracking
+          sh -c '[ -e /etc/household/dev-homes.json ] || { echo "this machine is not a household host, so this gate did not run"; exit 0; }; exec "$0" "$@"' household-precommit-handoff-tracking
         language: system
+        verbose: true
         files: '^HANDOFF\.html$'
         pass_filenames: true
 
       - id: check-docs
         name: 'governance - docs/ keeps one shape'
         entry: |-
-          bash -c 'command -v "$0" >/dev/null || { echo "$0 is not on this machine, so this gate did not run"; exit 0; }; exec "$0" "$@"' household-precommit-docs
+          sh -c '[ -e /etc/household/dev-homes.json ] || { echo "this machine is not a household host, so this gate did not run"; exit 0; }; exec "$0" "$@"' household-precommit-docs
         language: system
+        verbose: true
         files: '(^docs/|\.md$)'
         pass_filenames: false
 
       - id: check-handoff-closed-trailer
         name: 'governance - Handoff removals name their ids'
         entry: |-
-          bash -c 'command -v "$0" >/dev/null || { echo "$0 is not on this machine, so this gate did not run"; exit 0; }; exec "$0" "$@"' household-precommit-handoff-tracking --commit-msg
+          sh -c '[ -e /etc/household/dev-homes.json ] || { echo "this machine is not a household host, so this gate did not run"; exit 0; }; exec "$0" "$@"' household-precommit-handoff-tracking --commit-msg
         language: system
+        verbose: true
         stages: [commit-msg]
         always_run: true
         pass_filenames: true

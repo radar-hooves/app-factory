@@ -446,6 +446,15 @@ model_module:
   help: >-
     The one module, dotted under the app's package, that calls models (`llm`, `core.litellm_client`). Everywhere else the app names a model only by a household gateway alias; backend/tests/test_gateway_models.py holds the line.
 
+fence_paths:
+  type: str
+  default: ""
+  when: "{{ skeleton == 'web' }}"
+  validator: >-
+    {% if "'" in fence_paths or '"' in fence_paths or ' ' in fence_paths or '|' in fence_paths %}Comma-separated repo paths, no spaces or quotes.{% endif %}
+  help: >-
+    Repo paths the household constitution names as constitutional files in this app, comma-separated (`backend/src/core_memory/adjudication.py,backend/src/core_memory/simulation.py`). Off a household machine the `rules-fence` hooks refuse a commit that touches one; empty for an app that has none.
+
 calls_models:
   type: bool
   default: false

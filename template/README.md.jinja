@@ -33,7 +33,7 @@ pnpm -C frontend dev   # frontend, http://localhost:{{ frontend_port }}
 
 ## Contributing
 
-- `pre-commit install` once per clone, after both installs above (the backend and frontend hooks run from them); every commit then runs the hooks. A gate that needs a household command this machine lacks prints one line saying it did not run, and the change pipeline runs it on the change.
+- `pre-commit install` once per clone, after both installs above (the backend and frontend hooks run from them); every commit then runs the hooks. On a machine the household has not provisioned (no `/etc/household/dev-homes.json`) each household gate prints "this machine is not a household host, so this gate did not run" and passes, and the change pipeline runs it on the change; the one exception is the rules fence, which there refuses a commit touching `.claude/`, `rules-library/`, `docs/master/governance/` or a file the household names constitutional, as only a household machine may change those.
 - Backend tests: `uv run --project backend pytest`. Frontend: `pnpm -C frontend test:run` and `pnpm -C frontend check`.
 - Some files belong to the app template and are refused if edited here (the `template-parity` gate names them); a change to one goes to the template.
 
