@@ -2756,3 +2756,21 @@ def test_an_unowned_path_an_images_dockerfile_copies_ships_it(ctx):
     repo, _, base = ctx
     p = plan(repo, change(repo, {"scripts/shared.sh": "false\n"}), base)
     assert shipped(p) == ["srv"] and "image takes scripts/shared.sh" in p["reasons"]["srv"]
+
+
+def test_a_layout_gate_frontend_runs_on_the_judge_runners(app):
+    repo, _ = app
+    pkg = '{"name": "frontend", "packageManager": "pnpm@10.0.0"}\n'
+    gated = change(repo, {"frontend/package.json": pkg, "frontend/scripts/check-layout-gate.mjs": "1\n"})
+    head = change(repo, {"frontend/src/a.ts": "1\n"})
+    assert member(plan(repo, head, gated), "frontend")["test_on"] == [
+        "self-hosted", "household", "linux", "judge"
+    ]
+
+
+def test_a_frontend_without_the_layout_gate_names_no_runner(app):
+    repo, _ = app
+    pkg = '{"name": "frontend", "packageManager": "pnpm@10.0.0"}\n'
+    base = change(repo, {"frontend/package.json": pkg})
+    head = change(repo, {"frontend/src/a.ts": "1\n"})
+    assert "test_on" not in member(plan(repo, head, base), "frontend")

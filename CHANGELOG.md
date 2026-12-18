@@ -6,6 +6,10 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+The change pipeline runs a pnpm member that carries the layout gate (`scripts/check-layout-gate.mjs`) only on runners labelled `self-hosted, household, linux, judge`, unless the member declares its own `test_on`. The gate's judge (`gpt/sol`) is served by only some runner hosts' gateways; a gated leg that landed on one without it recorded no verdicts and went red. The runner pool labels the units whose host serves the judge. Need: a stamped app's factory update went red this way twice. Reaches stamped apps through the reusable workflow at `@main`; no release needed.
+
+Consumer must change: nothing.
+
 The household commit gates key on `/etc/household/dev-homes.json`, as master's pre-commit template gives them: on a household host the gate runs and a missing command fails the commit; on any other machine it prints "this machine is not a household host, so this gate did not run" and passes. This replaces the `command -v` wrapper in the web template and the desktop skeleton, and the factory's own config carries the same entries plus the public-names pair. `rules-fence` (and `rules-fence-msg`) has its own off-estate line that refuses a staged path under `.claude/`, `rules-library/`, `docs/master/governance/` or an operator's `home/claude/CLAUDE.md`, and any path in the new `fence_paths` answer (comma-separated repo paths, default empty; an app lists its constitutional files there, e.g. `backend/src/pkg/adjudication.py,backend/src/pkg/simulation.py`). `template-parity` stays unwrapped: it runs the stamped stdlib-only script on every machine. The README's Contributing line says what a collaborator's machine sees. Need: the collaborator-friction work, cut 2 (constitutional item 3, ratified 18/12/2026).
 
 Consumer must change: take the update and refresh `.template-parity.json` (the pre-commit config and README text changed), then run `pre-commit install` once more; an app with constitutional files answers `fence_paths`.

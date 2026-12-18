@@ -32,6 +32,8 @@ IGNORED = re.compile(
 )
 SMOKE = ".github/image-smoke.sh"
 GATE = "scripts/check-layout-gate.mjs"
+# The layout gate's judge is served by some runner hosts' gateways only; their units carry `judge`.
+JUDGE_RUNNERS = ["self-hosted", "household", "linux", "judge"]
 # A repo with no recognised manifest declares its one test command here: `test = "..."`.
 DECLARED = ".github/change.toml"
 SYSTEM = "system-packages.txt"  # the factory image's apt list
@@ -1422,6 +1424,9 @@ def plan(
                         )
                     }
                     if "test_on" in (m.change or {})
+                    # A leg that runs the layout gate may judge, and only judge-serving runners can.
+                    else {"test_on": JUDGE_RUNNERS}
+                    if m.toolchain == "pnpm" and join(m.path, GATE) in tree(repo, head)
                     else {}
                 ),
                 "base": base_for[m],
