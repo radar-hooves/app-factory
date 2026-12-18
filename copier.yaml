@@ -262,30 +262,22 @@ _exclude:
   - "{% if 'agent' in omitted_slices and 'feedback' in omitted_slices %}backend/tests/support/live_server.py{% endif %}"
 
 # The parity manifest is derived, never edited. Every stamp and every update ends
-# by regenerating `.template-parity.json` from the render at the `_commit` just
-# written (master's household gate: the one implementation). The settled
-# `.canonical-exceptions` lines are retired by the app's own gate, not here: a
+# by regenerating `.template-parity.json` from a fresh render at the `_commit` just
+# written, by the factory's own `tools/template-parity-manifest.py`, run from the
+# clone copier made of this source and with copier's own Python. The settled
+# `.canonical-exceptions` lines are retired by the app's own check, not here: a
 # task runs before copier re-applies the app's edits, so it would judge the
 # factory's pristine file, not the app's. A `_tasks` entry, not a `_migration`,
 # because it runs on every update rather than once at a version. Needs `--trust`,
-# which master's /master:update-app-template passes.
+# which master's /master:update-app-template passes. The script does nothing
+# outside an app's own repo root: the task also runs in copier's temporary copies
+# and in scratch renders inside another checkout.
 _tasks:
   - when: "{{ skeleton in ['web', 'desktop'] }}"
     command:
-      - python3
-      - -c
-      - |
-        import os, pathlib, subprocess
-        # Renovate runs this over a clone another uid owns, where git refuses ("dubious
-        # ownership") and `top` below would read empty: the task skips itself without a word.
-        n = int(os.environ.get("GIT_CONFIG_COUNT", "0"))
-        env = {**os.environ, "GIT_CONFIG_COUNT": str(n + 1), f"GIT_CONFIG_KEY_{n}": "safe.directory", f"GIT_CONFIG_VALUE_{n}": "*"}
-        # Only an app's own repo root is stamped for real. The gate's render (a bare
-        # temp dir) and a scratch render inside another checkout (the self-test's)
-        # are not, and must not call the gate back.
-        top = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, env=env).stdout.strip()
-        if top and pathlib.Path(top).resolve() == pathlib.Path.cwd().resolve():
-            subprocess.run(["household-precommit-template-parity", "--generate", "."], check=True, env=env)
+      - "{{ _copier_python }}"
+      - "{{ _copier_conf.src_path }}/tools/template-parity-manifest.py"
+      - "{{ _copier_conf.vcs_ref_hash }}"
   # The factory's dependency floors reach the app's own backend/pyproject.toml and
   # frontend/package.json here, from the manifest the task above just generated (its
   # `deps` are the render's floors at the new `_commit`): a spec below its floor is
