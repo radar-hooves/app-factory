@@ -227,6 +227,22 @@ jobs:
         # anonymously from atlas: this public tree names no household host. A
         # real app answers it from its fleet's own declaration.
 
+      - name: The app's own parity check passes on a pristine stamp
+        # The manifest tool and the stamped check, end to end, before any later step
+        # edits the scratch (the tarball dependencies, the e2e specs). The tool runs
+        # from a clean clone, as in a real stamp: copier copies the factory it renders
+        # from, and this workspace holds the scratch app as a nested repo. The scratch
+        # is rendered inside this checkout, where copier's own task stands down.
+        working-directory: ${{ env.SCRATCH }}
+        run: |
+          set -euo pipefail
+          trap 'rm -rf .git .template-parity.json' EXIT
+          git init -q
+          rm -rf "${RUNNER_TEMP}/factory"
+          git clone -q "${GITHUB_WORKSPACE}" "${RUNNER_TEMP}/factory"
+          uvx --from copier python "${RUNNER_TEMP}/factory/tools/template-parity-manifest.py" HEAD
+          python3 .github/template-parity.py
+
       - name: Backend — install and test
         # Same sync-args as every real app's change.yaml pipeline: base + dev only, so CI
         # resolves the same packages a real app's CI does, off the household
@@ -297,10 +313,8 @@ jobs:
         # What an app runs on its first commit, which `ruff format` and `prettier`
         # alone never did (app-factory#63 and #76 shipped through that gap). Only
         # the hooks that need nothing but the app's own install: the household
-        # hooks (pii, history, rules-fence, handoff, gitleaks, actionlint) are left
-        # out of this loop, which runs only the others and template-parity, which is
-        # the app's own check and needs the manifest a real stamp's task writes (the
-        # scratch is rendered inside this checkout, where that task stands down).
+        # hooks (pii, history, rules-fence, handoff, template-parity, gitleaks,
+        # actionlint) are left out of this loop, which runs only the others.
         # design-craft and design-drift run statically over the frontend's own
         # install; drift banks its baseline on its first run, so that run comes
         # before staging and the hook finds nothing to rewrite.
@@ -311,13 +325,8 @@ jobs:
           trap 'rm -rf .git' EXIT
           node frontend/scripts/check-ui-drift.mjs
           git init -q
-          # From a clean clone, as in a real stamp: copier copies the factory it renders
-          # from, and this workspace holds the scratch app as a nested repo.
-          rm -rf "${RUNNER_TEMP}/factory"
-          git clone -q "${GITHUB_WORKSPACE}" "${RUNNER_TEMP}/factory"
-          uvx --from copier python "${RUNNER_TEMP}/factory/tools/template-parity-manifest.py" HEAD
           git add .
-          for hook in template-parity ruff gateway-only-models stylelint stylelint-svelte eslint \
+          for hook in ruff gateway-only-models stylelint stylelint-svelte eslint \
               design-arbitrary-values colour-surface layout-ownership design-craft design-drift; do
             uvx pre-commit run "$hook" --all-files
           done
