@@ -12,7 +12,7 @@ _{{ description }}_
 
 ## Installation
 
-**Prerequisites:** [uv](https://docs.astral.sh/uv/) (fetches the Python 3.15 the backend asks for), Node.js 24+ with pnpm (`corepack enable`), PostgreSQL (the app's own database — there is no development instance to start), direnv, [pre-commit](https://pre-commit.com/).
+**Prerequisites:** [uv](https://docs.astral.sh/uv/) (fetches the Python 3.15 the backend asks for), Node.js 24+ with pnpm (`npm install -g pnpm`; it then runs the version `frontend/package.json` pins), PostgreSQL (the app's own database — there is no development instance to start), direnv, [pre-commit](https://pre-commit.com/).
 
 The backend is its own uv project in `backend/`, and its household packages come from a private package index that needs a login: ask the repository owner for one before `uv sync`. Without it, nothing below that installs the backend will resolve.
 
@@ -20,9 +20,9 @@ The backend is its own uv project in `backend/`, and its household packages come
 git clone git@github.com:{{ github_repo }}.git
 cd {{ project_name }}
 direnv allow
-pre-commit install
 uv sync --project backend
 pnpm -C frontend install
+pre-commit install
 uv run --project backend alembic upgrade heads
 ```
 
@@ -33,7 +33,7 @@ pnpm -C frontend dev   # frontend, http://localhost:{{ frontend_port }}
 
 ## Contributing
 
-- `pre-commit install` once per clone; every commit then runs the hooks. A gate that needs a household command this machine lacks prints one line saying it did not run, and the change pipeline runs it on the change.
+- `pre-commit install` once per clone, after both installs above (the backend and frontend hooks run from them); every commit then runs the hooks. A gate that needs a household command this machine lacks prints one line saying it did not run, and the change pipeline runs it on the change.
 - Backend tests: `uv run --project backend pytest`. Frontend: `pnpm -C frontend test:run` and `pnpm -C frontend check`.
 - Some files belong to the app template and are refused if edited here (the `template-parity` gate names them); a change to one goes to the template.
 
