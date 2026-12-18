@@ -240,7 +240,7 @@ jobs:
           git init -q
           rm -rf "${RUNNER_TEMP}/factory"
           git clone -q "${GITHUB_WORKSPACE}" "${RUNNER_TEMP}/factory"
-          uvx --from copier python "${RUNNER_TEMP}/factory/tools/template-parity-manifest.py" HEAD
+          uvx --from copier python "${RUNNER_TEMP}/factory/tools/template-parity-manifest.py" HEAD factory_selftest=true
           python3 .github/template-parity.py
 
       - name: Backend — install and test

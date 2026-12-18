@@ -2,7 +2,7 @@
 """Write `.template-parity.json` for the app in the current directory.
 
 Run by copier's `_tasks` from the factory clone copier itself made, with copier's own
-Python:  <python> <factory>/tools/template-parity-manifest.py <ref>
+Python:  <python> <factory>/tools/template-parity-manifest.py <ref> [answer=value ...]
 
 The manifest is the factory's render FOR THIS APP, so it is rendered afresh from the
 factory at <ref> with the app's answers, never read off the app's tree (after an update
@@ -126,12 +126,13 @@ def variants(project: str) -> dict[str, str]:
     return out
 
 
-def main(ref: str) -> int:
+def main(ref: str, extra: list[str]) -> int:
     root = pathlib.Path.cwd().resolve()
     top = git("rev-parse", "--show-toplevel").strip()
     if not top or pathlib.Path(top).resolve() != root:
         return 0
-    answers = parity.load_answers(root)
+    # Answers copier never records (`when: false`), such as the self-test's `factory_selftest=true`.
+    answers = parity.load_answers(root) | dict(e.split("=", 1) for e in extra)
     project = answers.get("project_name", "")
     skeleton = answers.get("skeleton", "web").strip("\"' ") or "web"
     tree = "template" if skeleton == "web" else f"skeletons/{skeleton}"
@@ -184,4 +185,4 @@ def main(ref: str) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1]))
+    sys.exit(main(sys.argv[1], sys.argv[2:]))
