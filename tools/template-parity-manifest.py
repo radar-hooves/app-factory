@@ -15,6 +15,7 @@ also runs in copier's temporary copies and in scratch renders inside another che
 
 from __future__ import annotations
 
+import base64
 import importlib.util
 import json
 import os
@@ -159,7 +160,7 @@ def main(ref: str, extra: list[str]) -> int:
         if got is None:
             print(f"::warning::the template does not render {logical} for this app")
         else:
-            files[logical] = got
+            files[logical] = base64.urlsafe_b64encode(bytes.fromhex(got)).rstrip(b"=").decode()
 
     slices = named_block(
         (FACTORY / "slices.yaml").read_text(),

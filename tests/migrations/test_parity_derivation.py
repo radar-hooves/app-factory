@@ -62,6 +62,20 @@ def test_an_edit_to_a_factory_file_is_refused_and_named(tmp_path: Path) -> None:
     assert result.returncode == 1 and "  Dockerfile\n" in result.stdout
 
 
+def test_a_base64url_manifest_passes_and_a_wrong_digest_does_not(tmp_path: Path) -> None:
+    import base64
+
+    def b64(text: str) -> str:
+        return base64.urlsafe_b64encode(bytes.fromhex(sha(text))).rstrip(b"=").decode()
+
+    app = stamped_app(
+        tmp_path, files={"Dockerfile": b64("FROM python\n"), "backend/gunicorn.conf.py": sha("workers = 4\n")}
+    )
+    assert check(app).returncode == 0
+    (app / "Dockerfile").write_text("edited\n")
+    assert check(app).returncode == 1
+
+
 def test_a_deleted_factory_file_is_refused(tmp_path: Path) -> None:
     app = stamped_app(tmp_path)
     (app / "Dockerfile").unlink()

@@ -18,6 +18,7 @@ Usage: python3 .github/template-parity.py [repo-root]
 
 from __future__ import annotations
 
+import base64
 import datetime as dt
 import fnmatch
 import hashlib
@@ -72,6 +73,16 @@ TEST_SUBJECTS = {
 def digest(data: bytes) -> str:
     index = data.find(APP_TAIL_MARKER)
     return hashlib.sha256(data if index == -1 else data[: index + len(APP_TAIL_MARKER)]).hexdigest()
+
+
+def as_hex(value: str) -> str:
+    """A manifest digest as hex: 43-character unpadded base64url (what the factory writes) or 64-character hex."""
+    if len(value) != 43:
+        return value
+    try:
+        return base64.urlsafe_b64decode(value + "=").hex()
+    except ValueError:
+        return value
 
 
 def hash_file(path: pathlib.Path) -> str | None:
@@ -249,11 +260,11 @@ def check(root: pathlib.Path) -> int:
     cover = {k: v for k, v in manifest.get("omitted", {}).items() if k in declared_slices}
     granted, rejections = load_exceptions(root)
     held = {
-        logical: value
+        logical: as_hex(value)
         for logical, value in manifest.get("held", {}).items()
         if (root / resolve(logical, answers, root)).is_file()
     }
-    files = manifest.get("files", {}) | held
+    files = {k: as_hex(v) for k, v in manifest.get("files", {}).items()} | held
 
     drifted: list[str] = []
     absent: list[str] = []
