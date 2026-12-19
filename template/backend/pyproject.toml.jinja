@@ -38,11 +38,7 @@ dependencies = [
     # gunicorn: production process manager (entrypoint.sh, gunicorn.conf.py).
     "gunicorn>=26.0.0",
     # api-common: logging.py's one telemetry call; the extra adds the OTLP exporter and instrumentation.
-    "api-common[telemetry]>=2026.12.9215542",
-    # redactyl-core is api-common's redaction floor and transitive-only here, but
-    # under an explicit index a [tool.uv.sources] pin reaches only a DECLARED
-    # dependency — undeclared it resolves against PyPI and is not found.
-    "redactyl-core>=2026.9.48",
+    "api-common[telemetry]>=2026.12.19060842",
 {%- if calls_models %}
     # openai: the gateway's OpenAI-compatible route, called in {{ model_module }} alone.
     "openai>=3.72.0",
@@ -121,7 +117,6 @@ explicit = true
 # would be written into the committed uv.lock and break every other checkout.
 [tool.uv.sources]
 api-common = { index = "{{ private_index_name }}" }
-redactyl-core = { index = "{{ private_index_name }}" }
 {%- if 'files' not in omitted_slices %}
 nextcloud = { index = "{{ private_index_name }}" }
 {%- endif %}

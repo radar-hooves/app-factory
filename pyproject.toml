@@ -20,13 +20,12 @@ dev = [
     # on a throwaway one, as a stamped app's does. Same floors as the stamp.
     "testcontainers[postgres]>=4.15.0",
     "psycopg[binary]>=3.3.4",
-    # api-common and redactyl-core reach the kits only through the `library`
-    # client, but under the explicit index below a pin reaches only a DECLARED
-    # dependency: a transitive-only private name resolves against PyPI and is
-    # not found. Declared here, not in a kit's own metadata, which names what
-    # the kit imports. Same floors as the stamped backend.
-    "api-common>=2026.9.4",
-    "redactyl-core>=2026.7.0",
+    # api-common reaches the kits only through the retrieval client, but under
+    # the explicit index below a pin reaches only a DECLARED dependency: a
+    # transitive-only private name resolves against PyPI and is not found.
+    # Declared here, not in a kit's own metadata, which names what the kit
+    # imports. Same floor as the stamped backend.
+    "api-common>=2026.12.19060842",
     # agent-common's `documents` extra, so its suite drives real pandoc and typst.
     "agent-common[documents]",
 ]
@@ -46,7 +45,6 @@ explicit = true
 agent-common = { workspace = true }
 library = { index = "godswood" }
 api-common = { index = "godswood" }
-redactyl-core = { index = "godswood" }
 
 # The kits, the root tests and the template are gated by their own workflows (factory-selftest,
 # kit-typescript, kit-rust), each with the toolchain they need; the change pipeline's bare runner cannot build them.

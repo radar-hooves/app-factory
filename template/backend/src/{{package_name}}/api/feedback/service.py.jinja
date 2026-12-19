@@ -95,13 +95,10 @@ def list_reports(session: Session, *, status: str | None = None, limit: int = 20
 def _redacted_message(message: str) -> str:
     """Run `message` through the household's redaction floor before it leaves the app.
 
-    `api-common` builds its own `Redactor` internally (`api_common.logging`) but
-    exposes no public function to reuse — its redaction is wired into the log
-    path only. So this calls `redactyl-core` directly, with its default policy:
-    the same engine api-common's own floor is built on, just without the
-    log-specific `LEGACY_SENSITIVE_KEY_EXTRAS` seeding that path adds.
+    Uses `api_common.redaction`'s default policy: the engine api-common's own log
+    path is built on, without the log-specific `LEGACY_SENSITIVE_KEY_EXTRAS` seeding.
     """
-    from redactyl_core import make_redactor
+    from api_common.redaction import make_redactor
 
     return make_redactor().redact_text(message) or ""
 
