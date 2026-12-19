@@ -515,7 +515,7 @@ private_index_name:
   type: str
   when: "{{ skeleton == 'web' }}"
   help: >-
-    Alias for your private Python package index, used as `[[tool.uv.index]] name = ...` and in `[tool.uv.sources]` below (backend/pyproject.toml.jinja). No factory default: this app resolves sibling packages published outside PyPI (api-common, redactyl-core, nextcloud) from a private index only you can name.
+    Alias for your private Python package index, used as `[[tool.uv.index]] name = ...` and in `[tool.uv.sources]` below (backend/pyproject.toml.jinja). No factory default: this app resolves sibling packages published outside PyPI (api-common, nextcloud) from a private index only you can name.
 
 
 private_index_url:

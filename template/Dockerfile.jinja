@@ -46,7 +46,7 @@ ENV UV_COMPILE_BYTECODE=1 \
 WORKDIR /app/backend
 
 # The builder can read the app's private package index when it
-# depends on a sibling published there (ragify, core-memory, redactyl-core, …).
+# depends on a sibling published there.
 # The read credential arrives as a BuildKit secret mounted at /root/.netrc, and
 # NETRC points uv at it explicitly — the same env var the CI runner sets for
 # host-run uv, fed to the build by the deploy caller's

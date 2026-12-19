@@ -11,12 +11,11 @@ members = [
 [manifest.dependency-groups]
 dev = [
     { name = "agent-common", extras = ["documents"], editable = "kits/python/agent-common" },
-    { name = "api-common", specifier = ">=2026.9.4", index = "http://172.21.0.2:3141/poodle64/prod/+simple/" },
+    { name = "api-common", specifier = ">=2026.12.19060842", index = "http://172.21.0.2:3141/poodle64/prod/+simple/" },
     { name = "mypy", specifier = ">=2.1.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.4" },
     { name = "pytest", specifier = ">=9.0.3" },
     { name = "pytest-asyncio", specifier = ">=1.4.0" },
-    { name = "redactyl-core", specifier = ">=2026.7.0", index = "http://172.21.0.2:3141/poodle64/prod/+simple/" },
     { name = "respx", specifier = ">=0.22.0" },
     { name = "ruff", specifier = ">=0.15.16" },
     { name = "testcontainers", extras = ["postgres"], specifier = ">=4.15.0" },
@@ -78,15 +77,15 @@ wheels = [
 
 [[package]]
 name = "api-common"
-version = "2026.9.372"
+version = "2026.12.19060842"
 source = { registry = "http://172.21.0.2:3141/poodle64/prod/+simple/" }
 dependencies = [
     { name = "httpx" },
     { name = "pydantic" },
-    { name = "redactyl-core" },
+    { name = "pyyaml" },
 ]
 wheels = [
-    { url = "http://172.21.0.2:3141/poodle64/prod/+f/7b1/ad04aa36a5813/api_common-2026.9.372-py3-none-any.whl", hash = "sha256:7b1ad04aa36a58130400dfe03d04bdad2cb39c7170bbdeaf1e1bdccfd6b3d348" },
+    { url = "http://172.21.0.2:3141/poodle64/prod/+f/a17/5466c029f4314/api_common-2026.12.19060842-py3-none-any.whl", hash = "sha256:a175466c029f4314087d05f0bdac14f9296a4defed92f2a003400d8568a8462a" },
 ]
 
 [[package]]
@@ -624,18 +623,6 @@ name = "pyyaml"
 version = "6.0.3"
 source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/05/8e/961c0007c59b8dd7729d542c61a4d537767a59645b82a0b521206e1e25c2/pyyaml-6.0.3.tar.gz", hash = "sha256:d76623373421df22fb4cf8817020cbb7ef15c725b9d5e45f17e189bfc384190f", size = 130960, upload-time = "2025-09-25T21:33:16.546Z" }
-
-[[package]]
-name = "redactyl-core"
-version = "2026.9.51"
-source = { registry = "http://172.21.0.2:3141/poodle64/prod/+simple/" }
-dependencies = [
-    { name = "pydantic" },
-    { name = "pyyaml" },
-]
-wheels = [
-    { url = "http://172.21.0.2:3141/poodle64/prod/+f/d76/8443730d8a1c5/redactyl_core-2026.9.51-py3-none-any.whl", hash = "sha256:d768443730d8a1c54799cbd4bb03b3ddc2b97c24ab51897867e7222ea1ca8459" },
-]
 
 [[package]]
 name = "requests"

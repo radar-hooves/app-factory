@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+The template no longer depends on `redactyl-core`: `feedback/service.py` imports `make_redactor` from `api_common.redaction`, `backend/pyproject.toml` drops the requirement and its index source, and the `api-common` floor is `>=2026.12.19060842`, the first release carrying that module. The factory's own root pin and lock entry go with it. Need: the redactyl-core retirement (consumer: the household's closing-week orchestrator); api-common now holds the matcher. Consumer must change: nothing beyond taking the next tag; the update re-stamps both files and refreshes `.template-parity.json`.
+
 The layout gate asks its primary judge again when the route is busy, before it goes to the fallback. A 429, a 5xx or a timeout from `gpt/sol` is retried up to three times with jittered backoff (the reply's `Retry-After` when sent); only then is the sample `Unavailable` and sent to agy. A reply that parses to a verdict is never asked again, and the prompt, verdict rule and record format are unchanged. Need: a consumer's closing-week orchestrator: two factory-update branch runs in one evening failed with "the judge did not answer every sample" after one 429 from a route three apps' keys share, with the fallback's seat spent for the week. Tested in `tests/layout-gate/rule.test.mjs`.
 
 Consumer must change: nothing; an app takes it with its next factory update.
