@@ -636,23 +636,26 @@ async function askSol(result: RouteResult): Promise<Sample> {
 		const controller = new AbortController();
 		const timer = setTimeout(() => controller.abort(), JUDGE_TIMEOUT_MS);
 		try {
-			const res = await fetch(`${process.env.LITELLM_URL!.replace(/\/$/, '')}/v1/chat/completions`, {
-				method: 'POST',
-				headers: {
-					'Content-Type': 'application/json',
-					Authorization: `Bearer ${process.env.LITELLM_VIRTUAL_KEY}`
-				},
-				body: JSON.stringify({
-					model: MODEL,
-					// All of it is the user's message: sol refuses a system message.
-					messages: [{ role: 'user', content: [{ type: 'text', text }, ...images] }],
-					response_format: {
-						type: 'json_schema',
-						json_schema: { name: 'judgement', strict: true, schema }
-					}
-				}),
-				signal: controller.signal
-			});
+			const res = await fetch(
+				`${process.env.LITELLM_URL!.replace(/\/$/, '')}/v1/chat/completions`,
+				{
+					method: 'POST',
+					headers: {
+						'Content-Type': 'application/json',
+						Authorization: `Bearer ${process.env.LITELLM_VIRTUAL_KEY}`
+					},
+					body: JSON.stringify({
+						model: MODEL,
+						// All of it is the user's message: sol refuses a system message.
+						messages: [{ role: 'user', content: [{ type: 'text', text }, ...images] }],
+						response_format: {
+							type: 'json_schema',
+							json_schema: { name: 'judgement', strict: true, schema }
+						}
+					}),
+					signal: controller.signal
+				}
+			);
 			if (!res.ok) {
 				const refused = new Unavailable(`HTTP ${res.status} ${(await res.text()).slice(0, 300)}`);
 				refused.retry = res.status === 429 || res.status >= 500;
