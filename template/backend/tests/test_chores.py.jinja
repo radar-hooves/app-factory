@@ -364,6 +364,25 @@ def test_a_failed_witness_claim_releases_the_primary_lock(chore_tables: None) ->
             runner._release_connection(witness, "probe", runner.WITNESS_CLASS)
 
 
+def test_lock_sessions_ask_postgres_to_drop_a_dead_holder_within_a_minute(chore_tables: None) -> None:
+    # A killed container never sends a FIN; without keepalive its session and lock outlive it by hours.
+    host = get_engine().url.host
+    if not host or host.startswith("/"):
+        pytest.skip("keepalive is a TCP socket option; a Unix-socket server reports 0")
+    assert runner._lock("probe")
+    try:
+        held = runner._held["probe"]
+        for connection in (held.connection, held.witness):
+            idle, interval, count = (
+                int(connection.execute(text(f"SHOW tcp_keepalives_{name}")).scalar_one())
+                for name in ("idle", "interval", "count")
+            )
+            assert 0 < idle + interval * count <= 60
+            connection.commit()
+    finally:
+        runner._unlock("probe")
+
+
 def test_a_run_left_running_is_settled_failed_by_the_next_claimer(chore_tables: None) -> None:
     with get_engine().begin() as connection:
         connection.execute(
