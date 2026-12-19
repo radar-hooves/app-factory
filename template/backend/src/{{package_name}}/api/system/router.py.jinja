@@ -48,7 +48,9 @@ async def live_check(request: Request) -> LiveResponse:
     """
     supervisor = getattr(request.app.state, "chores_supervisor", None)
     stopping = getattr(request.app.state, "chores_stopping", None)
-    died = supervisor is not None and supervisor.done() and (supervisor.cancelled() or supervisor.exception() is not None)
+    died = (
+        supervisor is not None and supervisor.done() and (supervisor.cancelled() or supervisor.exception() is not None)
+    )
     if died and not (stopping and stopping.is_set()):
         logger.error("Liveness check: the chores supervisor has stopped")
         raise ServiceUnavailableError("The chores supervisor has stopped")
