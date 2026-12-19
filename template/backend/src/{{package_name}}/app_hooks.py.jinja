@@ -29,6 +29,12 @@ none of them behaves exactly as it does today.
     a no-argument `run_once` returning a note, a period, and the self-management
     index's facts. `api/chores/runner.py` runs them, records every run and
     raises an alert through the alerts slice when one starts failing.
+  - `LIVE_CHECKS: tuple[Callable[[], bool], ...]` — in-process checks
+    `/api/system/live` runs, which the container healthcheck polls: a check that
+    returns False or raises turns the container unhealthy, so Docker restarts it.
+    For an app with an engine of its own to prove (a worker thread, a held
+    session). A check runs on the event loop, so it must not block, and may not
+    touch the database or the network: a database outage must restart nothing, and `/api/system/health` is where it shows.
   - `mcp_auth(app)` — `main.py` gates /mcp with this instead of the factory's
     Authentik bearer check. For an app that is itself an authority for machine
     identity, in front of which a second gate closes the surface.

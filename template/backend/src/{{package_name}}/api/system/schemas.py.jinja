@@ -16,6 +16,12 @@ class HealthResponse(BaseModel):
     feedback: str
 
 
+class LiveResponse(BaseModel):
+    """Liveness response body."""
+
+    status: str
+
+
 class DatabaseEnvironmentResponse(BaseModel):
     """What the running backend's database declares itself to be."""
 

@@ -1,0 +1,113 @@
+"""Tests for the /api/system/live endpoint: the container healthcheck."""
+
+import asyncio
+import contextlib
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+
+from {{ package_name }} import app_hooks
+from {{ package_name }}.db.session import get_session
+from {{ package_name }}.main import create_app
+
+from tests.support.api import API
+
+
+@pytest.fixture
+async def supervisor(app):
+    """Put a supervisor task and stop event on the app as the lifespan does, and take them off after."""
+    app.state.chores_stopping = asyncio.Event()
+    task = asyncio.get_running_loop().create_task(asyncio.sleep(3600))
+    app.state.chores_supervisor = task
+    yield task
+    task.cancel()
+    del app.state.chores_supervisor
+    del app.state.chores_stopping
+
+
+async def _ended(task: asyncio.Task) -> None:
+    await asyncio.gather(task, return_exceptions=True)
+
+
+async def test_live_answers_200_with_a_running_supervisor(client, supervisor):
+    response = await client.get(f"{API}/system/live")
+    assert response.status_code == 200
+    assert response.json() == {"status": "live"}
+
+
+async def test_live_answers_503_once_the_real_lifespans_supervisor_is_cancelled(monkeypatch):
+    """The lifespan, not this test, puts the supervisor on `app.state`: renaming it there fails here."""
+
+    async def _supervise(stopping: asyncio.Event) -> None:
+        await stopping.wait()
+
+    monkeypatch.setattr("{{ package_name }}.main.chores.supervise", _supervise)
+    app = create_app()
+    # The lifespan's own exit re-raises the cancelled supervisor it awaits; the reads are before it.
+    with contextlib.suppress(asyncio.CancelledError):
+        async with (
+            app.router.lifespan_context(app),
+            AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as live,
+        ):
+            assert (await live.get(f"{API}/system/live")).status_code == 200
+            app.state.chores_supervisor.cancel()
+            await _ended(app.state.chores_supervisor)
+            assert (await live.get(f"{API}/system/live")).status_code == 503
+
+
+async def test_live_answers_200_when_the_supervisor_returned(app, client, supervisor):
+    """A dev backend, or an app declaring no chores, has a supervisor that returns at once."""
+    supervisor.cancel()
+    app.state.chores_supervisor = asyncio.get_running_loop().create_task(asyncio.sleep(0))
+    await _ended(app.state.chores_supervisor)
+    assert (await client.get(f"{API}/system/live")).status_code == 200
+
+
+async def test_live_answers_503_once_the_supervisor_is_cancelled(client, supervisor):
+    supervisor.cancel()
+    await _ended(supervisor)
+    assert (await client.get(f"{API}/system/live")).status_code == 503
+
+
+async def test_live_answers_503_once_the_supervisor_has_raised(app, client, supervisor):
+    async def _dies() -> None:
+        raise RuntimeError("engine gone")
+
+    supervisor.cancel()
+    app.state.chores_supervisor = asyncio.get_running_loop().create_task(_dies())
+    await _ended(app.state.chores_supervisor)
+    assert (await client.get(f"{API}/system/live")).status_code == 503
+
+
+async def test_live_answers_200_when_the_supervisor_stopped_while_shutting_down(app, client, supervisor):
+    app.state.chores_stopping.set()
+    supervisor.cancel()
+    await _ended(supervisor)
+    assert (await client.get(f"{API}/system/live")).status_code == 200
+
+
+async def test_live_answers_503_when_a_declared_check_raises_or_fails(client, monkeypatch):
+    def _raises() -> bool:
+        raise RuntimeError("worker thread gone")
+
+    monkeypatch.setattr(app_hooks, "LIVE_CHECKS", (lambda: True, _raises), raising=False)
+    assert (await client.get(f"{API}/system/live")).status_code == 503
+    monkeypatch.setattr(app_hooks, "LIVE_CHECKS", (lambda: False,), raising=False)
+    assert (await client.get(f"{API}/system/live")).status_code == 503
+    monkeypatch.setattr(app_hooks, "LIVE_CHECKS", (lambda: True,), raising=False)
+    assert (await client.get(f"{API}/system/live")).status_code == 200
+
+
+async def test_live_answers_200_with_the_database_unreachable(app, client):
+    """Liveness never opens a session: a dependency that raises is never reached."""
+
+    def _broken_session():
+        raise RuntimeError("connection to server failed")
+        yield
+
+    app.dependency_overrides[get_session] = _broken_session
+    try:
+        response = await client.get(f"{API}/system/live")
+    finally:
+        app.dependency_overrides.pop(get_session, None)
+    assert response.status_code == 200
