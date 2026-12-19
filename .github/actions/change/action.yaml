@@ -37,6 +37,7 @@ outputs:
   repo: { description: 'repo legs to run: suites, typecheck', value: '${{ steps.run.outputs.repo }}' }
   changed: { description: 'CHANGED_MEMBERS for repo-wide suites', value: '${{ steps.run.outputs.changed }}' }
   ship: { description: "'true' when this run deploys", value: '${{ steps.run.outputs.ship }}' }
+  precommit_reused: { description: "'true' when a green run already passed the repo's pre-commit job on this very tree", value: '${{ steps.run.outputs.precommit_reused }}' }
 
 runs:
   using: composite

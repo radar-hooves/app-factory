@@ -2793,3 +2793,89 @@ def test_an_ungated_factory_update_names_no_runner(app):
     base = change(repo, answers("v1"))
     head = change(repo, answers("v2") | {"frontend/src/a.ts": "1\n"})
     assert "test_on" not in member(plan(repo, head, base), "frontend")
+
+
+def precommit_reused(repo: Path, head: str, base: str, tmp: Path, sha: str, event: str = "workflow_dispatch", jobs: str = "precommit", **extra: str) -> str:
+    """plan.sh's `precommit_reused` for a run at head when one run of the repo's own code, at
+    sha, ran `event` and its jobs that passed were `jobs`."""
+    repo_json = {"full_name": "o/sample-app"}
+    runs = json.dumps({"workflow_runs": [{"id": 200, "head_sha": sha, "event": event, "head_repository": repo_json, "repository": repo_json}]})
+    gh = f"""case "$*" in
+  *branch=main*) echo '100 {base} push success';;
+  *status=success*) while [ "$1" != --jq ]; do shift; done; echo '{runs}' | jq -r "$2";;
+  *runs/200/jobs*) printf '{jobs}\\n';;
+esac"""
+    return run_plan_sh(repo, head, [], tmp, gh=gh, **extra)["precommit_reused"]
+
+
+def test_main_skips_its_precommit_job_a_green_run_passed_on_this_very_tree(app, tmp_path):
+    repo, base = app
+    head = change(repo, {"config/x.yaml": "a: 2\n"})
+    assert precommit_reused(repo, head, base, tmp_path, head) == "true"
+    # A rebased branch run holds the same tree under another commit.
+    run(repo, "git", "commit", "-q", "--allow-empty", "-m", "rebased")
+    rebased = run(repo, "git", "rev-parse", "HEAD").strip()
+    (tmp_path / "rebased").mkdir()
+    assert precommit_reused(repo, rebased, base, tmp_path / "rebased", head) == "true"
+
+
+@pytest.mark.parametrize(
+    "case, event, jobs, extra",
+    [
+        ("the tree moved", "workflow_dispatch", "precommit", {}),
+        ("the earlier run's hooks were red or never ran", "workflow_dispatch", "test sample-app", {}),
+        ("a pull request's run checked its merge ref", "pull_request", "precommit", {}),
+        ("a dispatch on main checks every file, the earlier run only its range", "workflow_dispatch", "precommit", {"GITHUB_EVENT_NAME": "workflow_dispatch"}),
+        ("a roll re-runs what it names", "workflow_dispatch", "precommit", {"ROLL": "all"}),
+    ],
+)
+def test_main_runs_its_precommit_job_when_the_earlier_one_does_not_cover_this_tree(app, tmp_path, case, event, jobs, extra):
+    repo, base = app
+    earlier = change(repo, {"config/x.yaml": "a: 2\n"})
+    head = earlier if case != "the tree moved" else change(repo, {"config/x.yaml": "a: 3\n"})
+    assert precommit_reused(repo, head, base, tmp_path, earlier, event=event, jobs=jobs, **extra) == "false"
+
+
+def test_a_branch_run_skips_its_precommit_job_on_a_tree_the_gate_passed(app, tmp_path):
+    repo, base = app
+    head = change(repo, {"config/x.yaml": "a: 2\n"})
+    extra = {"GITHUB_REF": "refs/heads/x", "GITHUB_EVENT_NAME": "workflow_dispatch"}
+    assert precommit_reused(repo, head, base, tmp_path, head, **extra) == "true"
+
+
+def reuse(repo: Path, tmp: Path, sha: str, jobs: str, event: str = "workflow_dispatch", label: str = "Render it") -> str:
+    """reuse.sh in repo at HEAD: `true` when the run at sha, of `event`, passed `jobs`."""
+    bin = tmp / "bin"
+    bin.mkdir(parents=True)
+    repo_json = {"full_name": "o/sample-app"}
+    runs = json.dumps({"workflow_runs": [{"id": 200, "head_sha": sha, "event": event, "head_repository": repo_json, "repository": repo_json}]})
+    (bin / "gh").write_text(
+        f"""#!/bin/sh
+case "$*" in
+  *workflows/factory-selftest.yaml/runs*status=success*) while [ "$1" != --jq ]; do shift; done; echo '{runs}' | jq -r "$2";;
+  *runs/200/jobs*) printf '{jobs}\\n';;
+esac
+"""
+    )
+    (bin / "gh").chmod(0o755)
+    out = tmp / "out"
+    subprocess.run(
+        [str(HERE / "reuse.sh"), "factory-selftest.yaml", label],
+        cwd=repo,
+        env={**ENV, "PATH": f"{bin}:{os.environ['PATH']}", "GITHUB_REPOSITORY": "o/sample-app", "GITHUB_OUTPUT": str(out)},
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return dict(l.split("=", 1) for l in out.read_text().splitlines())["reused"]
+
+
+def test_the_factory_self_test_is_not_run_again_on_a_tree_a_green_run_passed(app, tmp_path):
+    repo, _ = app
+    head = change(repo, {"config/x.yaml": "a: 2\n"})
+    assert reuse(repo, tmp_path, head, "Render it") == "true"
+    # Refused: red or absent job, a pull request's run, a tree that moved since.
+    for i, (sha, jobs, event) in enumerate([(head, "other", "push"), (head, "Render it", "pull_request")]):
+        assert reuse(repo, tmp_path / f"n{i}", sha, jobs, event) == "false"
+    change(repo, {"config/x.yaml": "a: 3\n"})
+    assert reuse(repo, tmp_path / "moved", head, "Render it") == "false"
