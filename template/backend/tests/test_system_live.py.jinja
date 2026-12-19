@@ -3,8 +3,10 @@
 import asyncio
 
 import pytest
+from httpx import ASGITransport, AsyncClient
 
 from {{ package_name }} import app_hooks
+from {{ package_name }}.main import create_app
 from {{ package_name }}.db.session import get_session
 
 from tests.support.api import API
@@ -30,6 +32,22 @@ async def test_live_answers_200_with_a_running_supervisor(client, supervisor):
     response = await client.get(f"{API}/system/live")
     assert response.status_code == 200
     assert response.json() == {"status": "live"}
+
+
+async def test_live_answers_503_once_the_real_lifespans_supervisor_is_cancelled(monkeypatch):
+    """The lifespan, not this test, puts the supervisor on `app.state`: renaming it there fails here."""
+
+    async def _supervise(stopping: asyncio.Event) -> None:
+        await stopping.wait()
+
+    monkeypatch.setattr("{{ package_name }}.main.chores.supervise", _supervise)
+    app = create_app()
+    async with app.router.lifespan_context(app):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as live:
+            assert (await live.get(f"{API}/system/live")).status_code == 200
+            app.state.chores_supervisor.cancel()
+            await _ended(app.state.chores_supervisor)
+            assert (await live.get(f"{API}/system/live")).status_code == 503
 
 
 async def test_live_answers_200_when_the_supervisor_returned(app, client, supervisor):

@@ -1160,10 +1160,14 @@ export interface paths {
          *     Touches no database and makes no outbound call, so a database outage turns
          *     nothing unhealthy and restarts nothing (`/health` is the readiness check that
          *     pings it). The engine is the worker's chores supervisor: a 503 means its task
-         *     was cancelled or raised while the app was not shutting down, so nothing is
-         *     scheduling any more. A supervisor that returned (a dev backend schedules no
-         *     chores, nor does an app that declares none) is not a fault. A 503 also follows
-         *     any check in `app_hooks.LIVE_CHECKS` that returns False or raises.
+         *     was cancelled or raised outside its tick loop (which catches and logs a failed
+         *     tick) while the app was not shutting down, so nothing is scheduling any more.
+         *     A wedged supervisor stays 200. A supervisor that returned (a dev backend
+         *     schedules no chores, nor does an app that declares none) is not a fault, and
+         *     an app with no chores and no `LIVE_CHECKS` gets a process-only probe. A 503
+         *     also follows any check in `app_hooks.LIVE_CHECKS` that returns False or
+         *     raises; a check runs on the event loop, so it must not block. State is per
+         *     worker, and Docker reaches a random one.
          *
          *     Raises:
          *         ServiceUnavailableError: the supervisor died or a declared check failed (503).

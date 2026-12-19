@@ -92,8 +92,7 @@ class Settings(BaseSettings):
     # because the shared ingress shell 404-guards all three for an app behind
     # it. An app whose port is reachable WITHOUT traversing that proxy sets
     # OPENAPI_ENABLED=false and closes them in the app, where nothing can go
-    # round the edge — at the cost of /openapi.json, which the container
-    # healthcheck polls (database-free, never following a redirect).
+    # round the edge — at the cost of the schema and both UIs.
     openapi_enabled: bool = True
 
     # Build revision (commit SHA) the running image was built from, read once
