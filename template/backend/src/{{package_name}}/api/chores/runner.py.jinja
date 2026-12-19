@@ -66,6 +66,12 @@ ORPHANED = "orphaned: the process running this chore stopped before it finished"
 SHUT_DOWN = "stopped: the process running this chore shut down"
 
 _LOCK = text("SELECT pg_try_advisory_lock(:class_id, hashtext('chore:' || :name))")
+# A killed container's sockets vanish without a FIN, so Postgres keeps its session, and the lock, until
+# keepalive gives up (about two hours by default); on a lock session that is 40 s.
+_KEEPALIVE = text(
+    "SELECT set_config('tcp_keepalives_idle', '10', false), set_config('tcp_keepalives_interval', '10', false), "
+    "set_config('tcp_keepalives_count', '3', false)"
+)
 _UNLOCK = text("SELECT pg_advisory_unlock(:class_id, hashtext('chore:' || :name))")
 _IS_DUE = text(
     "SELECT next_due <= now() OR next_due > now() + make_interval(secs => :secs) FROM chores WHERE name = :name"
@@ -152,10 +158,12 @@ def _lock(name: str) -> bool:
     witness: Connection | None = None
     acquired = False
     try:
+        connection.execute(_KEEPALIVE)
         if not connection.execute(_LOCK, {"class_id": LOCK_CLASS, "name": name}).scalar():
             return False
         connection.commit()
         witness = get_engine().connect()
+        witness.execute(_KEEPALIVE)
         if not witness.execute(_LOCK, {"class_id": WITNESS_CLASS, "name": name}).scalar():
             return False
         witness.commit()
