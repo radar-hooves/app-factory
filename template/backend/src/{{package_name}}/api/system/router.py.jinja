@@ -13,7 +13,11 @@ from fastapi import APIRouter, Request
 from sqlalchemy import text
 
 from {{ package_name }} import app_hooks
-from {{ package_name }}.api.system.schemas import DatabaseEnvironmentResponse, HealthResponse, LiveResponse
+from {{ package_name }}.api.system.schemas import (
+    DatabaseEnvironmentResponse,
+    HealthResponse,
+    LiveResponse,
+)
 from {{ package_name }}.config import get_settings
 from {{ package_name }}.db.environment import read_environment
 from {{ package_name }}.db.session import get_engine
