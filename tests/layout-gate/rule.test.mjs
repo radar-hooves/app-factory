@@ -74,3 +74,52 @@ test('DOM findings fail the route with the viewport width', async () => {
 	const out = d('/library', 'http://app', [{ ...shot('/library'), layoutFindings: ['capped text in p#note (400 px short of its container)'] }]);
 	assert.ok(out.includes('411 px: capped text in p#note (400 px short of its container)'));
 });
+
+// The judge's retry, lifted from the spec: a busy route is asked again before the fallback.
+async function retryHelpers() {
+	const { stripTypeScriptTypes } = await import('node:module');
+	const spec = readFileSync(path.join(ROOT, 'template/frontend/tests/layout/layout-gate.spec.ts'), 'utf8');
+	const body = spec.slice(spec.indexOf('class Unavailable'), spec.indexOf('/** A sample that cannot change'));
+	return new Function(`${stripTypeScriptTypes(body)}; return { Unavailable, retried };`)();
+}
+
+test('a 429 from the judge is asked again and its sample is kept', async () => {
+	const { Unavailable, retried } = await retryHelpers();
+	const waits = [];
+	let calls = 0;
+	const got = await retried(
+		async () => {
+			if (++calls === 1) {
+				const busy = new Unavailable('HTTP 429');
+				busy.retry = true;
+				busy.retryAfterMs = 4000;
+				throw busy;
+			}
+			return 'sol sample';
+		},
+		async (ms) => void waits.push(ms)
+	);
+	assert.equal(got, 'sol sample');
+	assert.equal(calls, 2);
+	assert.ok(waits.length === 1 && waits[0] >= 2000 && waits[0] <= 6000, 'Retry-After, jittered');
+});
+
+test('a judge that stays busy is unavailable after its retries; a 4xx or a verdict error is never asked again', async () => {
+	const { Unavailable, retried } = await retryHelpers();
+	let calls = 0;
+	await assert.rejects(
+		retried(async () => {
+			calls++;
+			const busy = new Unavailable('HTTP 503');
+			busy.retry = true;
+			throw busy;
+		}, async () => {}),
+		Unavailable
+	);
+	assert.equal(calls, 4);
+	for (const error of [new Unavailable('HTTP 400'), new Error('unparseable verdict')]) {
+		calls = 0;
+		await assert.rejects(retried(async () => { calls++; throw error; }, async () => {}), error.constructor);
+		assert.equal(calls, 1);
+	}
+});

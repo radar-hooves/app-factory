@@ -599,7 +599,29 @@ function readSample(result: RouteResult, text: string, call: string): Omit<Sampl
 }
 
 /** The primary judge cannot be had: not its verdict, which is never a reason to ask another. */
-class Unavailable extends Error {}
+class Unavailable extends Error {
+	/** A 429, a 5xx or a timeout: the route is busy, so ask again before the fallback. */
+	retry = false;
+	retryAfterMs: number | null = null;
+}
+
+/** Retries per sample, with jittered backoff (Retry-After when sent). Never reached by a verdict. */
+const JUDGE_RETRIES = 3;
+
+async function retried<T>(
+	attempt: () => Promise<T>,
+	wait: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))
+): Promise<T> {
+	for (let n = 0; ; n++) {
+		try {
+			return await attempt();
+		} catch (error) {
+			if (!(error instanceof Unavailable) || !error.retry || n >= JUDGE_RETRIES) throw error;
+			const base = error.retryAfterMs ?? 2000 * 2 ** n;
+			await wait(Math.min(60_000, base * (0.5 + Math.random())));
+		}
+	}
+}
 
 /** A sample that cannot change the route's verdict, so nobody is asked for it. */
 class Settled extends Error {}
@@ -610,45 +632,58 @@ async function askSol(result: RouteResult): Promise<Sample> {
 		type: 'image_url',
 		image_url: { url: `data:image/png;base64,${readFileSync(p.file).toString('base64')}` }
 	}));
-	const controller = new AbortController();
-	const timer = setTimeout(() => controller.abort(), JUDGE_TIMEOUT_MS);
-	try {
-		const res = await fetch(`${process.env.LITELLM_URL!.replace(/\/$/, '')}/v1/chat/completions`, {
-			method: 'POST',
-			headers: {
-				'Content-Type': 'application/json',
-				Authorization: `Bearer ${process.env.LITELLM_VIRTUAL_KEY}`
-			},
-			body: JSON.stringify({
-				model: MODEL,
-				// All of it is the user's message: sol refuses a system message.
-				messages: [{ role: 'user', content: [{ type: 'text', text }, ...images] }],
-				response_format: {
-					type: 'json_schema',
-					json_schema: { name: 'judgement', strict: true, schema }
-				}
-			}),
-			signal: controller.signal
-		});
-		if (!res.ok) throw new Unavailable(`HTTP ${res.status} ${(await res.text()).slice(0, 300)}`);
-		const json = (await res.json()) as {
-			id?: string;
-			choices?: { message?: { content?: string } }[];
-		};
-		const call = res.headers.get('x-litellm-call-id') ?? json.id ?? '';
-		return {
-			...readSample(result, String(json.choices?.[0]?.message?.content ?? ''), call),
-			judge: MODEL
-		};
-	} catch (error) {
-		if (controller.signal.aborted) throw new Unavailable('timed out');
-		// fetch itself failing (no route, reset) is unavailable; a reply that does not parse is not.
-		throw error instanceof Unavailable || !(error instanceof TypeError)
-			? error
-			: new Unavailable(error.message);
-	} finally {
-		clearTimeout(timer);
-	}
+	const once = async (): Promise<Sample> => {
+		const controller = new AbortController();
+		const timer = setTimeout(() => controller.abort(), JUDGE_TIMEOUT_MS);
+		try {
+			const res = await fetch(`${process.env.LITELLM_URL!.replace(/\/$/, '')}/v1/chat/completions`, {
+				method: 'POST',
+				headers: {
+					'Content-Type': 'application/json',
+					Authorization: `Bearer ${process.env.LITELLM_VIRTUAL_KEY}`
+				},
+				body: JSON.stringify({
+					model: MODEL,
+					// All of it is the user's message: sol refuses a system message.
+					messages: [{ role: 'user', content: [{ type: 'text', text }, ...images] }],
+					response_format: {
+						type: 'json_schema',
+						json_schema: { name: 'judgement', strict: true, schema }
+					}
+				}),
+				signal: controller.signal
+			});
+			if (!res.ok) {
+				const refused = new Unavailable(`HTTP ${res.status} ${(await res.text()).slice(0, 300)}`);
+				refused.retry = res.status === 429 || res.status >= 500;
+				const after = Number(res.headers.get('retry-after'));
+				if (after > 0) refused.retryAfterMs = after * 1000;
+				throw refused;
+			}
+			const json = (await res.json()) as {
+				id?: string;
+				choices?: { message?: { content?: string } }[];
+			};
+			const call = res.headers.get('x-litellm-call-id') ?? json.id ?? '';
+			return {
+				...readSample(result, String(json.choices?.[0]?.message?.content ?? ''), call),
+				judge: MODEL
+			};
+		} catch (error) {
+			if (controller.signal.aborted) {
+				const late = new Unavailable('timed out');
+				late.retry = true;
+				throw late;
+			}
+			// fetch itself failing (no route, reset) is unavailable; a reply that does not parse is not.
+			throw error instanceof Unavailable || !(error instanceof TypeError)
+				? error
+				: new Unavailable(error.message);
+		} finally {
+			clearTimeout(timer);
+		}
+	};
+	return retried(once);
 }
 
 // One agy call at a time: the seat is one login, and the owner's rule for it is one lane.
