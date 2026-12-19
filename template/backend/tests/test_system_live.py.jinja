@@ -45,12 +45,14 @@ async def test_live_answers_503_once_the_real_lifespans_supervisor_is_cancelled(
     app = create_app()
     # The lifespan's own exit re-raises the cancelled supervisor it awaits; the reads are before it.
     with contextlib.suppress(asyncio.CancelledError):
-        async with app.router.lifespan_context(app):
-            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as live:
-                assert (await live.get(f"{API}/system/live")).status_code == 200
-                app.state.chores_supervisor.cancel()
-                await _ended(app.state.chores_supervisor)
-                assert (await live.get(f"{API}/system/live")).status_code == 503
+        async with (
+            app.router.lifespan_context(app),
+            AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as live,
+        ):
+            assert (await live.get(f"{API}/system/live")).status_code == 200
+            app.state.chores_supervisor.cancel()
+            await _ended(app.state.chores_supervisor)
+            assert (await live.get(f"{API}/system/live")).status_code == 503
 
 
 async def test_live_answers_200_when_the_supervisor_returned(app, client, supervisor):
