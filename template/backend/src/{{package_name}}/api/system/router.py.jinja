@@ -44,10 +44,10 @@ async def live_check(request: Request) -> LiveResponse:
     """
     supervisor = getattr(request.app.state, "chores_supervisor", None)
     stopping = getattr(request.app.state, "chores_stopping", None)
-    if supervisor is not None and supervisor.done() and not (stopping and stopping.is_set()):
-        if supervisor.cancelled() or supervisor.exception() is not None:
-            logger.error("Liveness check: the chores supervisor has stopped", exc_info=supervisor.exception())
-            raise ServiceUnavailableError("The chores supervisor has stopped")
+    died = supervisor is not None and supervisor.done() and (supervisor.cancelled() or supervisor.exception() is not None)
+    if died and not (stopping and stopping.is_set()):
+        logger.error("Liveness check: the chores supervisor has stopped")
+        raise ServiceUnavailableError("The chores supervisor has stopped")
     for check in getattr(app_hooks, "LIVE_CHECKS", ()):
         try:
             ok = check()

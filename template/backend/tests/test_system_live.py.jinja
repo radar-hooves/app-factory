@@ -11,7 +11,7 @@ from tests.support.api import API
 
 
 @pytest.fixture
-def supervisor(app):
+async def supervisor(app):
     """Put a supervisor task and stop event on the app as the lifespan does, and take them off after."""
     app.state.chores_stopping = asyncio.Event()
     task = asyncio.get_running_loop().create_task(asyncio.sleep(3600))
