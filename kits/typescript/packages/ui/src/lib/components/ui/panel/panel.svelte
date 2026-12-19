@@ -136,7 +136,7 @@
 					<p class="text-muted-foreground text-xs break-words">{subtitle}</p>
 				{/if}
 				{#if description}
-					<p class="text-muted-foreground mt-1 text-sm">{description}</p>
+					<p class="text-muted-foreground mt-1 text-sm text-pretty">{description}</p>
 				{/if}
 			</div>
 			{#if action || section}
