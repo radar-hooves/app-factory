@@ -239,8 +239,11 @@ async def _db_lifespan(app: FastAPI, settings: Settings) -> AsyncGenerator[None]
 
 
 @asynccontextmanager
-async def _chores_lifespan() -> AsyncGenerator[None]:
+async def _chores_lifespan(app: FastAPI) -> AsyncGenerator[None]:
     """Run the declared chores for the life of the worker (`api/chores/runner.py`).
+
+    The supervisor task and its stop event are left on `app.state` for
+    `/api/system/live`, which answers 503 once the task has died unasked.
 
     Entered after `app_hooks.lifespan_tasks`, so whatever an app opens there is
     open for a chore, and left before it closes. A run in flight is waited for,
@@ -249,6 +252,8 @@ async def _chores_lifespan() -> AsyncGenerator[None]:
     """
     stopping = asyncio.Event()
     supervisor = asyncio.create_task(chores.supervise(stopping))
+    app.state.chores_stopping = stopping
+    app.state.chores_supervisor = supervisor
     try:
         yield
     finally:
@@ -350,7 +355,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 _db_lifespan(app, settings),
                 raw_mcp_app.lifespan(raw_mcp_app),
                 lifespan_tasks(app),
-                _chores_lifespan(),
+                _chores_lifespan(app),
             ):
                 yield
         finally:
