@@ -1,6 +1,7 @@
 """An app updated across the release that dropped `check-colour-surface.mjs` ends with a `lint:colour` that resolves."""
 
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -32,14 +33,16 @@ def _git(cwd: Path, *args: str) -> None:
     )
 
 
-def _copier(cwd: Path, *args: str) -> None:
+def _copier(cwd: Path, *args: str, env: dict[str, str] | None = None) -> None:
     data = [f"--data={k}={v}" for k, v in ANSWERS.items()]
-    subprocess.run(
+    done = subprocess.run(
         ["uvx", "copier", *args, "--defaults", "--trust", *data],
         cwd=cwd,
-        check=True,
         capture_output=True,
+        text=True,
+        env=env,
     )
+    assert done.returncode == 0, done.stderr[-2000:]
 
 
 def test_update_across_the_dropped_script_repoints_lint_colour(tmp_path: Path) -> None:
@@ -53,7 +56,14 @@ def test_update_across_the_dropped_script_repoints_lint_colour(tmp_path: Path) -
     _git(app, "init", "-q")
     _git(app, "add", ".")
     _git(app, "commit", "-qm", "chore: stamp")
-    _copier(app, "update", "--vcs-ref=HEAD")
+    # The update's floor task re-locks with uv and pnpm, which need the private index; the lock is not under test.
+    shims = tmp_path / "shims"
+    shims.mkdir()
+    for tool in ("uv", "pnpm"):
+        (shims / tool).write_text("#!/bin/sh\nexit 0\n")
+        (shims / tool).chmod(0o755)
+    env = {**os.environ, "PATH": f"{shims}:{os.environ['PATH']}"}
+    _copier(app, "update", "--vcs-ref=HEAD", env=env)
     scripts = json.loads((app / "frontend/package.json").read_text())["scripts"]
     assert scripts["lint:colour"] == "ds-check-colour-surface"
     assert not re.search(r"check-colour-surface\.mjs", (app / "frontend/package.json").read_text())
