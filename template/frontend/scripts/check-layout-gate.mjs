@@ -17,7 +17,9 @@
 //     own is main's change, and a record main left stale is judged by main's own run.
 //   No base (CI with no CHANGE_BASE): the tree as it stands carries a judgement.
 // A factory update no agent committed a record for (Renovate's) is judged here, on a runner
-// that holds the judge's key (KEY_FILE; absent, nothing is judged and the rules above stand).
+// that holds the judge's key (KEY_FILE; absent, nothing is judged and the rules above stand):
+// the shell, the pages it changed, and every recorded route whose judgement is stale, whether
+// or not this update redrew them, so an update whose judge failed once is asked again at the next.
 // The verdicts are kept on the runner host, in STORE by repo and drawn tree, never in
 // GitHub's storage or the repo: the push after the merge reads the same judgement of the same
 // tree instead of asking again, and no job holds a credential that can push.
@@ -271,11 +273,10 @@ function main() {
 		const tip = mainTip();
 		const was_ = tip ? ownChanges(now, drawnFiles(base), tip) : drawnFiles(base);
 		const before = recordAt(base);
-		const redrawn = now.size !== was_.size || [...now].some(([p, blob]) => was_.get(p) !== blob);
-		const missing = routesToJudge(now, was_, update).filter(
-			(r) => record?.routes?.[r]?.tree !== routeKey(now, r)
-		);
-		if (repo && update && redrawn && missing.length && keyReadable()) {
+		const missing = [
+			...new Set([...routesToJudge(now, was_, update), ...Object.keys(record?.routes ?? {})])
+		].filter((r) => record?.routes?.[r]?.tree !== routeKey(now, r));
+		if (repo && update && missing.length && keyReadable()) {
 			record = withStored(judgeHere(missing, repo, now), repo, now, missing);
 		}
 		why = refusal(now, was_, record, { update, before });
