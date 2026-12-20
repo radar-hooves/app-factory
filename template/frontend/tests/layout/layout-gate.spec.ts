@@ -326,6 +326,19 @@ async function settle(page: Page): Promise<void> {
 	await page.waitForTimeout(750);
 }
 
+// A cold dev server's first page can render before the app has signed in (vite
+// re-optimising dependencies reloads it mid-load). A page that should draw the
+// shell and has not is reloaded, so the run never records a verdict for a page it saw signed out.
+async function reachShell(page: Page, path: string): Promise<void> {
+	const route = (path.split('#')[0] ?? path).split('?')[0] ?? path;
+	if (route === '/' || BARE.has(route)) return;
+	for (let attempt = 0; attempt < 3; attempt++) {
+		if ((await page.locator('.ds-shell').count()) > 0) return;
+		await page.reload().catch(() => {});
+		await settle(page);
+	}
+}
+
 async function railLinks(page: Page, origin: string): Promise<string[]> {
 	const hrefs = await page
 		.locator('.ds-shell-rail a[href]')
@@ -493,6 +506,7 @@ async function renderRoute(
 		try {
 			const response = await page.goto(path);
 			await settle(page);
+			await reachShell(page, path);
 			const { screen, tiles } = pictures(path, vp);
 			hash.update(`${vp.width}x${vp.height} `);
 			if (screen) {
