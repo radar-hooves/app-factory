@@ -198,3 +198,22 @@ def test_floors_task_is_inert_inside_the_gates_own_render(tmp_path: Path) -> Non
     subprocess.run(["rm", "-rf", str(app / ".git")], check=True)
     assert run(FLOORS, app, bin_dir).returncode == 0
     assert (app / "frontend/package.json").read_text() == PACKAGE
+
+
+PIN_A = "@sha256:" + "a" * 64
+PIN_B = "@sha256:" + "b" * 64
+
+
+def test_a_renovate_digest_bump_is_parity_neutral_and_an_old_manifest_still_passes(tmp_path: Path) -> None:
+    pinned = f"FROM python:3.13{PIN_A}\n"
+    app = stamped_app(tmp_path, files={"Dockerfile": sha(f"FROM python:3.13{'@sha256:'}\n")})
+    (app / "Dockerfile").write_text(pinned)
+    assert check(app).returncode == 0
+    (app / "Dockerfile").write_text(pinned.replace(PIN_A, PIN_B))
+    assert check(app).returncode == 0
+    (app / "Dockerfile").write_text(f"FROM python:3.14{PIN_B}\n")
+    assert check(app).returncode == 1
+
+    old = stamped_app(tmp_path / "old", files={"Dockerfile": sha(pinned)})
+    (old / "Dockerfile").write_text(pinned)
+    assert check(old).returncode == 0

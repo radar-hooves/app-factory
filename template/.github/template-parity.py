@@ -70,9 +70,17 @@ TEST_SUBJECTS = {
 }
 
 
-def digest(data: bytes) -> str:
+IMAGE_PIN = re.compile(rb"@sha256:[0-9a-f]{64}")
+
+
+def factory_part(data: bytes) -> bytes:
     index = data.find(APP_TAIL_MARKER)
-    return hashlib.sha256(data if index == -1 else data[: index + len(APP_TAIL_MARKER)]).hexdigest()
+    return data if index == -1 else data[: index + len(APP_TAIL_MARKER)]
+
+
+def digest(data: bytes) -> str:
+    """The sha256 of the factory's part with every `@sha256:<64 hex>` image pin blanked, so a Renovate digest bump is parity-neutral."""
+    return hashlib.sha256(IMAGE_PIN.sub(b"@sha256:", factory_part(data))).hexdigest()
 
 
 def as_hex(value: str) -> str:
@@ -85,9 +93,12 @@ def as_hex(value: str) -> str:
         return value
 
 
-def hash_file(path: pathlib.Path) -> str | None:
+def hash_file(path: pathlib.Path, stamped: str | None = None) -> str | None:
+    """The file's digest; a manifest written before pins were blanked holds the raw hash, which `stamped` still matches."""
     try:
-        return digest(path.read_bytes())
+        data = path.read_bytes()
+        raw = hashlib.sha256(factory_part(data)).hexdigest()
+        return raw if raw == stamped else digest(data)
     except OSError:
         return None
 
@@ -281,11 +292,11 @@ def check(root: pathlib.Path) -> int:
         if logical in variants or rel in variants:
             notes.append(f"ratified variant: {rel}")
             continue
-        if covering_slice(rel, cover) and hash_file(path) != stamped:
+        if covering_slice(rel, cover) and hash_file(path, stamped) != stamped:
             continue
         if key in granted:
             notes.append(f"exception: {rel}  ({granted[key]})")
-            if hash_file(path) == stamped:
+            if hash_file(path, stamped) == stamped:
                 retirable.append(key)
             continue
         subjects = TEST_SUBJECTS.get(logical, ())
@@ -295,7 +306,7 @@ def check(root: pathlib.Path) -> int:
         if any(s in variants for s in subjects):
             notes.append(f"ratified variant: {rel}  (its subject is a ratified variant)")
             continue
-        actual = hash_file(path)
+        actual = hash_file(path, stamped)
         if actual == stamped:
             matched += 1
         elif actual is None:
