@@ -279,6 +279,13 @@ function main() {
 		if (repo && update && missing.length && keyReadable()) {
 			record = withStored(judgeHere(missing, repo, now), repo, now, missing);
 		}
+		// The verdicts live on the runner host, so the log is where a person reads them.
+		if (repo && update)
+			for (const [p, r] of Object.entries(record?.routes ?? {}))
+				if (r.tree === routeKey(now, p))
+					console.log(
+						`layout gate: ${p} judges ${r.verdict}${(r.findings ?? []).map((f) => `; ${f.criterion} at ${f.width}px: ${f.what}`).join('')}`
+					);
 		why = refusal(now, was_, record, { update, before });
 	}
 	if (why) {
