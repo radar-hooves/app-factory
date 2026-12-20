@@ -473,6 +473,26 @@
 
 @layer base {
 	/**
+	 * A scroller is a containing block. `sr-only` is absolutely positioned and
+	 * clipped to 1px, but a box whose containing block sits OUTSIDE an
+	 * `overflow` scroller is not clipped by it, so its static position, deep in
+	 * the scroller's own content, stretched the shell's scroll height by the
+	 * scroller's whole length (10,000 to 21,000 px of empty page). `relative` in
+	 * the base layer: any positioning utility (`absolute`, `sticky`, `fixed`)
+	 * still wins.
+	 */
+	:where(
+		[class~='overflow-auto'],
+		[class~='overflow-y-auto'],
+		[class~='overflow-x-auto'],
+		[class~='overflow-scroll'],
+		[class~='overflow-y-scroll'],
+		[class~='overflow-x-scroll']
+	) {
+		position: relative;
+	}
+
+	/**
 	 * The label: a field's name, a column head, a fact's caption, a rail group.
 	 * Sentence case in the muted ink, never small caps: an uppercase tracked
 	 * eyebrow over every heading is the stock generated look (app-factory#171).

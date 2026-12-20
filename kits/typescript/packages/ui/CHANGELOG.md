@@ -2,6 +2,18 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.24] - 2026-12-20
+
+Need: `sr-only` text anywhere in a page inside the app shell must not grow the shell's scroll height (consumer: a household app's inbox page scrolled 10,000 to 21,000 px of empty space and clipped a line on phones). The shell's own scroll container was already `relative`; the cause is a nested `overflow` scroller with no position, whose absolutely positioned hidden text escapes its clip and adds its offset to the shell.
+
+### Changed
+
+- **Every `overflow-auto|scroll` (and `-x-`/`-y-`) scroller is a containing block**: a zero-specificity `position: relative` in `@layer base`, so any `absolute`, `sticky` or `fixed` utility still wins.
+
+### Consumer must change
+
+Nothing; take `^2026.12.24`.
+
 ## [2026.12.23] - 2026-12-20
 
 Need: an app's own settings page, judged ship on v2026.12.24, does not regress under the frame (consumers: two stamped apps; app-factory#231). The judge faulted an app's `/settings`, `/settings/profile` ("two short fields stretch across the whole pane") and `/settings/integrations`, and another's `/settings/account` (two panes spanning about 2,400 px for one short record).

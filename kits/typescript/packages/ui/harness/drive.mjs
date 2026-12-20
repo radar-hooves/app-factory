@@ -5978,6 +5978,33 @@ for (const surface of ['page-kit', 'document-reader']) {
 }
 
 }
+// ── sr-only text inside a scroller does not stretch the shell ───────────────
+// An absolutely positioned `sr-only` whose containing block stands outside an
+// `overflow` scroller is not clipped by it, so a hidden label near the end of a
+// 20,000px list added its offset to the shell's own scroll height.
+{
+	const { context, page } = await open('surface=pages', { width: 1280, height: 800 });
+	await page.waitForSelector('#ds-main');
+	const measured = await page.evaluate(() => {
+		const main = document.querySelector('#ds-main');
+		const scroller = document.createElement('div');
+		scroller.className = 'overflow-y-auto';
+		scroller.style.height = '200px';
+		const list = document.createElement('div');
+		list.style.height = '20000px';
+		scroller.append(list);
+		main.querySelector('.ds-page-main').append(scroller);
+		const before = main.scrollHeight;
+		const row = document.createElement('div');
+		row.style.marginTop = '19900px';
+		row.innerHTML = '<span class="sr-only">hidden label</span>';
+		list.append(row);
+		return { before, after: main.scrollHeight };
+	});
+	check('sr-only deep in a scroller leaves the shell scroll height unchanged', measured.after === measured.before, JSON.stringify(measured));
+	await context.close();
+}
+
 if (!fixture || fixture === 'phone') await checkPhone({ browser, check, baseURL: `http://127.0.0.1:${PORT}` });
 if (!fixture || fixture === 'tables') await checkTables({ browser, check, baseURL: `http://127.0.0.1:${PORT}` });
 
