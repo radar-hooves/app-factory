@@ -42,4 +42,4 @@ The skeleton's templates use `{{answer}}` alone, so rootstock's `:stamp` rendere
 
 ## Drift
 
-Master's template-parity gate lists the owed files from `template/` alone, so it measures neither a desktop app nor an Android app yet. The factory half is in place: the owned set is the factory's `_skip_if_exists`, and each app's answers sit at its module's root, where the gate looks for an app.
+An Android app is not covered by the factory's parity mechanism, by decision (21/12/2026). The stamp writes no `.template-parity.json` (copier's manifest task runs for `web` and `desktop` only) and ships no `.github/template-parity.py`; a manifest in an `apps/<app>` module is dead weight, read by nothing, and a consumer stamps with `copier` alone. Drift is held at the consumer instead: the suite's `:stamp` leg renders the skeleton at the pinned factory tag and builds it, and the owned set is the factory's `_skip_if_exists`. The Android module sits inside a Gradle project with no Python gate of its own, so a second, hash-based check would add a mechanism where the render comparison already answers the question.
