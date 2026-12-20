@@ -4,6 +4,7 @@
 # which gives the server a venv of its own and keeps it only if the server stays up. The
 # wheels reach the index only after that release succeeds, so a host following the index
 # installs only bytes this one has run.
+# Its wheel also carries the closure with hashes, dist-info/requirements.lock.
 # A wheel's version is the AEST committer time of the last commit that changed what it
 # carries: the server's directory, the lock and its libraries for the server; its own
 # directory for a library.
@@ -36,9 +37,10 @@ both() { [ -f "$1/server_config.json" ] && [ -f "$1/Dockerfile" ]; }
 # pinned one at the version its own release publishes, so the index never holds two builds
 # of a version. Its own libraries' wheels are built by the closure loop below.
 pinned_lib() {  # <name> <dir>
-  local a=(--frozen --no-hashes --no-header --no-annotate --package "$1" --all-extras --no-default-groups)
+  local a=(--no-hashes --frozen --no-header --no-annotate --package "$1" --all-extras --no-default-groups)
   local p="$out/pins.$1" ls=() rel l ln v
   (cd "$root" && uv export "${a[@]}" --no-emit-workspace) | grep -v '^[[:space:]]*\(#\|$\)' >"$p"
+  (cd "$root" && uv export "${a[@]:1}" --no-emit-workspace) | grep -v '^[[:space:]]*\(#\|$\)' >"$p.lock"
   while read -r rel; do
     l=$(cd "$root/$rel" && pwd -P)
     [ "$l" != "$2" ] || continue
@@ -49,12 +51,13 @@ pinned_lib() {  # <name> <dir>
   done < <(cd "$root" && uv export "${a[@]}" | sed -n 's/^-e \([^ ;]*\).*/\1/p')
   v=$(stamp "${2#"$root"/}" uv.lock "${ls[@]}")
   build "$1" "$2" "$v"
-  python3 "$here/pin_wheel.py" "$out/dist/$(tr - _ <<<"$1")-$v-"*.whl "$p" "https://github.com/$slug/commit/$sha"
+  python3 "$here/pin_wheel.py" "$out/dist/$(tr - _ <<<"$1")-$v-"*.whl "$p" "https://github.com/$slug/commit/$sha" "$p.lock"
   echo "$1==$v" >>"$out/pins"
 }
 
-args=(--frozen --no-hashes --no-header --no-annotate --package "$name" --all-extras --no-default-groups)
+args=(--no-hashes --frozen --no-header --no-annotate --package "$name" --all-extras --no-default-groups)
 (cd "$root" && uv export "${args[@]}" --no-emit-workspace) | grep -v '^[[:space:]]*\(#\|$\)' >"$out/pins"
+(cd "$root" && uv export "${args[@]:1}" --no-emit-workspace) | grep -v '^[[:space:]]*\(#\|$\)' >"$out/pins.lock"
 meta=$(cd "$root" && uv workspace metadata --preview-features workspace-metadata)
 # Captured first: a process substitution's failure never reaches set -e.
 (cd "$root" && uv export "${args[@]}") >"$out/closure"
@@ -95,7 +98,7 @@ fi
 build "$name" "$dir" "$version"
 whl=$(echo "$out/dist/$(tr - _ <<<"$name")-$version-"*.whl)
 [ -f "$whl" ] || die "no wheel for $name $version in $out/dist"
-python3 "$here/pin_wheel.py" "$whl" "$out/pins" "https://github.com/$slug/commit/$sha"
+python3 "$here/pin_wheel.py" "$whl" "$out/pins" "https://github.com/$slug/commit/$sha" "$out/pins.lock"
 
 note "releasing $server: $name $version on $(uname -n)"
 "$CHANGE_MCP_RELEASE" "$server" "$out"/dist/*.whl || die "$server did not release here, so nothing was published"

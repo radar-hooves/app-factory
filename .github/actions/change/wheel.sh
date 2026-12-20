@@ -21,8 +21,9 @@ sys.exit(sys.argv[2] not in c.get("pin", []))' "$root" "$1"
 }
 out=$(mktemp -d) sibs=()
 if pinned "$name"; then
-  args=(--frozen --no-hashes --no-header --no-annotate --package "$name" --all-extras --no-default-groups)
+  args=(--no-hashes --frozen --no-header --no-annotate --package "$name" --all-extras --no-default-groups)
   (cd "$root" && uv export "${args[@]}" --no-emit-workspace) | grep -v '^[[:space:]]*\(#\|$\)' >"$out/pins"
+  (cd "$root" && uv export "${args[@]:1}" --no-emit-workspace) | grep -v '^[[:space:]]*\(#\|$\)' >"$out/pins.lock"
   meta=$(cd "$root" && uv workspace metadata --preview-features workspace-metadata)
   closure=$(cd "$root" && uv export "${args[@]}")
   while read -r rel; do
@@ -45,7 +46,7 @@ whl=$(echo "$out"/dist/*.whl)
 [ "$(basename "$whl" | cut -d- -f2)" = "$version" ] || die "$whl does not carry the version $version"
 if [ -f "$out/pins" ]; then
   slug=${GITHUB_REPOSITORY:-$(cd "$root" && gh repo view --json nameWithOwner -q .nameWithOwner)}
-  python3 "$here/pin_wheel.py" "$whl" "$out/pins" "https://github.com/$slug/commit/$(git -C "$dir" rev-parse HEAD)"
+  python3 "$here/pin_wheel.py" "$whl" "$out/pins" "https://github.com/$slug/commit/$(git -C "$dir" rev-parse HEAD)" "$out/pins.lock"
 fi
 export TWINE_PASSWORD
 index_password

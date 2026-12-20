@@ -3,7 +3,10 @@
 An MCP server's deployable wheel installs the closure it was tested with on every
 host that follows it, so its metadata carries the lock's exact pins rather than the
 pyproject's ranges, plus the commit it was built from as Project-URL "Revision".
-Usage: pin_wheel.py <wheel> <pins-file> <revision-url>
+The hashed form of the same closure (`uv export` with hashes) rides inside as
+<dist>-<ver>.dist-info/requirements.lock, so a host that has only the wheel can run
+`uv pip install --no-deps --require-hashes -r` of it.
+Usage: pin_wheel.py <wheel> <pins-file> <revision-url> <lock-file>
 """
 
 import base64
@@ -21,7 +24,7 @@ def digest(data: bytes) -> str:
     )
 
 
-def main(wheel: str, pins_file: str, revision: str) -> None:
+def main(wheel: str, pins_file: str, revision: str, lock_file: str) -> None:
     with open(pins_file) as f:
         pins = [
             p.strip() for p in f if p.strip() and not p.lstrip().startswith(("#", "-"))
@@ -42,6 +45,7 @@ def main(wheel: str, pins_file: str, revision: str) -> None:
     kept += [f"Requires-Dist: {p}" for p in pins] + [
         f"Project-URL: Revision, {revision}"
     ]
+    items[meta.removesuffix("METADATA") + "requirements.lock"] = open(lock_file, "rb").read()
     items[meta] = ("\n".join(kept) + "\n\n" + body).encode()
     rows = [f"{n},{digest(d)},{len(d)}" for n, d in items.items() if n != record]
     items[record] = ("\n".join(rows + [f"{record},,"]) + "\n").encode()
