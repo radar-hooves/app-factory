@@ -27,8 +27,6 @@ concurrency:
 env:
   # What a stamped app or a fresh stamp receives; a change elsewhere (docs, CI) ships nothing.
   SHIPPED: template copier.yaml variants.yaml slices.yaml skeletons kits
-  # What the self-test runs on (factory-selftest.yaml's paths).
-  TESTED: template copier.yaml variants.yaml slices.yaml tests skeletons kits pyproject.toml uv.lock .github/workflows/factory-selftest.yaml
 
 jobs:
   tag:
@@ -53,17 +51,22 @@ jobs:
           fi
 
           # The newest finished self-test on main: it must have passed, and nothing
-          # after the commit it ran on may touch what it tests.
+          # after the commit it ran on may touch what it tests. What it tests is its own
+          # push trigger, read from the workflow, so a path that blocks the tag always starts a run.
+          tested=$(awk '/^  push:/{p=1;next} p&&/^  [a-z_]+:/{exit} p&&/^      - /{gsub(/^ *- *.|.$/,"");print}' \
+            .github/workflows/factory-selftest.yaml | tr '\n' ' ')
+          set -f # the paths are git pathspecs, never shell globs
+          [ -n "$tested" ] || { echo "no push paths read from factory-selftest.yaml" >&2; exit 1; }
           run=$(gh run list --workflow factory-selftest.yaml --branch main --status completed \
             --limit 1 --json conclusion,headSha --jq '.[0] | "\(.conclusion) \(.headSha)"')
           conclusion=${run% *}
-          tested=${run#* }
+          ran=${run#* }
           if [ "$conclusion" != success ]; then
             echo "the newest self-test on main is '$conclusion'; no tag."
             exit 0
           fi
-          if ! git diff --quiet "$tested" "$head" -- $TESTED; then
-            echo "main moved past the tested commit $tested in tested paths; no tag."
+          if ! git diff --quiet "$ran" "$head" -- $tested; then
+            echo "main moved past the tested commit $ran in tested paths; no tag."
             exit 0
           fi
           if gh run list --workflow factory-selftest.yaml --branch main --status in_progress \
