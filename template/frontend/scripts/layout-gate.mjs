@@ -299,6 +299,22 @@ export function renders(files, route) {
 export const routeKey = (files, route) =>
 	treeKey(new Map([...renders(files, route)].map((p) => [p, files.get(p)])));
 
+/** The log lines for every route not judged ship: its findings, as the judge raised them. The report lives only on the runner. */
+export function findingLines(report) {
+	const lines = [];
+	for (const r of report.routes) {
+		const found = r.review?.length ? r.review : r.samples.flatMap((s) => s.findings ?? []);
+		if (r.verdict === 'pass' && !found.length) continue;
+		const seen = new Set();
+		for (const f of found) {
+			const line = `layout-gate: ${r.path}: ${f.severity}, ${f.criterion}, ${f.width} px, ${f.where}: ${f.what} Fix: ${f.fix}`;
+			if (!seen.has(line)) lines.push(line), seen.add(line);
+		}
+		for (const f of r.failures ?? []) lines.push(`layout-gate: ${r.path}: ${f}`);
+	}
+	return lines;
+}
+
 function writeRecord(files, base) {
 	if (!existsSync(REPORT)) return;
 	const report = JSON.parse(readFileSync(REPORT, 'utf8'));
@@ -430,6 +446,7 @@ function writeRecord(files, base) {
 		Object.entries(record.routes).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
 	);
 	writeFileSync(RECORD, `${JSON.stringify(record, null, '\t')}\n`);
+	for (const line of findingLines(report)) console.log(line);
 	console.log(`layout-gate: recorded; commit ${RECORD} with the change.`);
 }
 

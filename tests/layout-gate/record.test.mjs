@@ -7,7 +7,7 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { routeKey } from '../../template/frontend/scripts/layout-gate.mjs';
+import { findingLines, routeKey } from '../../template/frontend/scripts/layout-gate.mjs';
 import { ownChanges, refusal, unmeasured } from '../../template/frontend/scripts/check-layout-gate.mjs';
 
 const SCRIPTS = path.resolve(
@@ -842,4 +842,19 @@ test('a route recorded as redirecting stands, and --prune drops a route no page 
 	assert.match(r.stdout, /pruned \/gone\./);
 	const routes = JSON.parse(readFileSync(path.join(fe, RECORD), 'utf8')).routes;
 	assert.ok(routes['/a'] && !routes['/gone']);
+});
+
+test('a fix verdict\'s findings are printed for the log, a ship\'s are not', () => {
+	const f = { severity: 'major', criterion: 'width', width: 1728, where: 'table', what: 'Stranded.', fix: 'Widen it.' };
+	const lines = findingLines({
+		routes: [
+			{ path: '/a', verdict: 'broken', samples: [{ verdict: 'fix', findings: [f] }, { verdict: 'fix', findings: [f] }] },
+			{ path: '/b', verdict: 'pass', samples: [{ verdict: 'ship', findings: [] }] },
+			{ path: '/c', verdict: 'broken', samples: [], failures: ['390 px: blank'] }
+		]
+	});
+	assert.deepEqual(lines, [
+		'layout-gate: /a: major, width, 1728 px, table: Stranded. Fix: Widen it.',
+		'layout-gate: /c: 390 px: blank'
+	]);
 });
