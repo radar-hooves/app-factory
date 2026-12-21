@@ -2766,26 +2766,42 @@ def answers(commit: str) -> dict[str, str]:
     return {".copier-answers.yml": f"_commit: {commit}\n_src_path: x\n"}
 
 
-def test_a_gated_leg_with_no_factory_update_names_no_runner(app):
+OWN = ["self-hosted", "household", "mine"]
+OWN_PKG = '{"name": "frontend", "packageManager": "pnpm@10.0.0", "change": {"test_on": ["self-hosted", "household", "mine"]}}\n'
+
+
+@pytest.mark.parametrize("update", [False, True])
+def test_a_gated_members_layout_row_asks_the_judge_runners_and_its_test_leg_none(app, update):
+    repo, _ = app
+    base = change(repo, GATED | answers("v1"))
+    head = change(repo, (answers("v2") if update else {}) | {"frontend/src/a.ts": "1\n"})
+    m = member(plan(repo, head, base), "frontend")
+    assert m["layout_on"] == JUDGE and "test_on" not in m
+
+
+@pytest.mark.parametrize("update", [False, True])
+def test_a_gated_members_own_test_on_is_kept_for_both_legs(app, update):
+    repo, _ = app
+    base = change(repo, GATED | answers("v1") | {"frontend/package.json": OWN_PKG})
+    head = change(repo, (answers("v2") if update else {}) | {"frontend/src/a.ts": "1\n"})
+    m = member(plan(repo, head, base), "frontend")
+    assert m["layout_on"] == OWN and m["test_on"] == OWN
+
+
+def test_an_ungated_member_has_no_layout_runners(app):
+    repo, _ = app
+    base = change(repo, answers("v1"))
+    head = change(repo, answers("v2") | {"frontend/src/a.ts": "1\n"})
+    m = member(plan(repo, head, base), "frontend")
+    assert "layout_on" not in m and "test_on" not in m
+
+
+def test_the_layout_job_rows_take_their_runners_from_layout_on(app, tmp_path):
     repo, _ = app
     base = change(repo, GATED | answers("v1"))
     head = change(repo, {"frontend/src/a.ts": "1\n"})
-    assert "test_on" not in member(plan(repo, head, base), "frontend")
-
-
-def test_a_gated_factory_update_leg_asks_the_judge_runners(app):
-    repo, _ = app
-    base = change(repo, GATED | answers("v1"))
-    head = change(repo, answers("v2") | {"frontend/src/a.ts": "1\n"})
-    assert member(plan(repo, head, base), "frontend")["test_on"] == JUDGE
-
-
-def test_a_gated_members_own_test_on_is_kept_on_a_factory_update(app):
-    repo, _ = app
-    pkg = '{"name": "frontend", "packageManager": "pnpm@10.0.0", "change": {"test_on": ["self-hosted", "household", "mine"]}}\n'
-    base = change(repo, GATED | answers("v1") | {"frontend/package.json": pkg})
-    head = change(repo, answers("v2") | {"frontend/src/a.ts": "1\n"})
-    assert member(plan(repo, head, base), "frontend")["test_on"] == ["self-hosted", "household", "mine"]
+    out = run_plan_sh(repo, head, [(base, "success")], tmp_path)
+    assert [r["test_on"] for r in json.loads(out["layouts"])] == [JUDGE]
 
 
 def test_a_gated_member_is_a_layout_row(app):
@@ -2798,13 +2814,6 @@ def test_an_ungated_member_is_no_layout_row(app):
     repo, _ = app
     base = change(repo, answers("v1"))
     assert member(plan(repo, change(repo, {"frontend/src/a.ts": "2\n"}), base), "frontend")["gated"] is False
-
-
-def test_an_ungated_factory_update_names_no_runner(app):
-    repo, _ = app
-    base = change(repo, answers("v1"))
-    head = change(repo, answers("v2") | {"frontend/src/a.ts": "1\n"})
-    assert "test_on" not in member(plan(repo, head, base), "frontend")
 
 
 def precommit_reused(repo: Path, head: str, base: str, tmp: Path, sha: str, event: str = "workflow_dispatch", jobs: str = "precommit", **extra: str) -> str:

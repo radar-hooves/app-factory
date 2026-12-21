@@ -16,10 +16,11 @@
 //   A branch (not main) is measured on what it changed itself: a file whose content is main's
 //     own is main's change, and a record main left stale is judged by main's own run.
 //   No base (CI with no CHANGE_BASE): the tree as it stands carries a judgement.
-// A factory update no agent committed a record for (Renovate's) is judged here, on a runner
-// that holds the judge's key (KEY_FILE; absent, nothing is judged and the rules above stand):
-// the shell, the pages it changed, and every recorded route whose judgement is stale, whether
-// or not this update redrew them, so an update whose judge failed once is asked again at the next.
+// On a runner that holds the judge's key (KEY_FILE; absent, nothing is judged and the rules above
+// stand) any change is judged here. A factory update: the shell, the pages it changed, and every
+// recorded route whose judgement is stale, whether or not this update redrew them, so an update
+// whose judge failed once is asked again at the next. An app's own change: only the routes it owes
+// (redrew or touched) that the record does not judge on this tree.
 // The verdicts are kept on the runner host, in STORE by repo and drawn tree, never in
 // GitHub's storage or the repo: the push after the merge reads the same judgement of the same
 // tree instead of asking again, and no job holds a credential that can push.
@@ -58,12 +59,22 @@ export function routesToJudge(now, was, update) {
 const keys = (record, files) =>
 	Object.fromEntries(Object.keys(record?.routes ?? {}).map((p) => [p, routeKey(files, p)]));
 
+/** What the change owes: `want`, the shell and the pages it redrew; `need`, what must be judged on
+ * this tree: `want` for a factory update, and for an app's own change every judged route whose files it touched too. */
+export function owed(now, was, record, update) {
+	const want = routesToJudge(now, was, update);
+	const touched = Object.keys(record?.routes ?? {}).filter(
+		(p) => routeKey(was, p) !== routeKey(now, p)
+	);
+	return { want, need: [...new Set(update ? want : [...want, ...touched])].sort() };
+}
+
 /** Why the change at `now` (path → blob) cannot land over `was`, or null when it can.
  * `before` is the base's record; `update` says the factory's _commit moved. */
 export function refusal(now, was, record, { update = false, before = null } = {}) {
 	const changed = [...now].filter(([p, blob]) => was.get(p) !== blob).map(([p]) => p);
 	if (!changed.length && now.size === was.size) return null;
-	const want = routesToJudge(now, was, update);
+	const { want, need } = owed(now, was, record, update);
 	if (!record) return `src/ is redrawn and no judgement of it is committed: ${ask(want)}.`;
 	const at = keys(record, now);
 	const key = (p) => at[p] ?? routeKey(now, p);
@@ -95,10 +106,6 @@ export function refusal(now, was, record, { update = false, before = null } = {}
 			baselineTree(r.baseline, p) === wasKey
 		);
 	};
-	// A judged route whose files this change touched is judged again, like a page it redrew.
-	const touched = Object.keys(at).filter((p) => routeKey(was, p) !== at[p]);
-	// A factory update owes the shell and the pages it changed; an app's own change also owes every judged route it touched.
-	const need = [...new Set(update ? want : [...want, ...touched])].sort();
 	const judged = Object.keys(record.routes ?? {}).filter(valid);
 	if (!update) {
 		// A drawn file no judged or asked route renders reaches routes nothing names.
@@ -244,10 +251,8 @@ function main() {
 	const repo = process.env.CI ? process.env.GITHUB_REPOSITORY : '';
 	const now = drawnFiles();
 	const recorded = existsSync(RECORD) ? JSON.parse(readFileSync(RECORD, 'utf8')) : null;
-	let record = withStored(recorded, repo, now, [
-		...SHELL_ROUTES,
-		...Object.keys(recorded?.routes ?? {})
-	]);
+	const stored = [...SHELL_ROUTES, ...Object.keys(recorded?.routes ?? {})];
+	let record = withStored(recorded, repo, now, stored);
 	const base =
 		process.env.CHANGE_BASE ||
 		(process.env.CI ? '' : git('merge-base', 'origin/main', 'HEAD').stdout.trim() || 'HEAD');
@@ -271,21 +276,35 @@ function main() {
 		const update =
 			was !== (existsSync(ANSWERS) ? factoryCommit(readFileSync(ANSWERS, 'utf8')) : null);
 		const tip = mainTip();
-		const was_ = tip ? ownChanges(now, drawnFiles(base), tip) : drawnFiles(base);
-		const before = recordAt(base);
-		const missing = [
-			...new Set([...routesToJudge(now, was_, update), ...Object.keys(record?.routes ?? {})])
-		].filter((r) => record?.routes?.[r]?.tree !== routeKey(now, r));
-		if (repo && update && missing.length && keyReadable()) {
-			record = withStored(judgeHere(missing, repo, now), repo, now, missing);
+		const baseFiles = drawnFiles(base);
+		const was_ = tip ? ownChanges(now, baseFiles, tip) : baseFiles;
+		// Verdicts judged on a runner are never committed: the base's own are read from the store.
+		const committed = recordAt(base);
+		const before = withStored(committed, repo, baseFiles, [
+			...new Set([
+				...Object.keys(committed?.routes ?? {}),
+				...Object.keys(record?.routes ?? {}),
+				...SHELL_ROUTES
+			])
+		]);
+		const unjudged = (r) => record?.routes?.[r]?.tree !== routeKey(now, r);
+		// An update judges every stale recorded route too; an app's own change only what it owes.
+		const owedHere = update
+			? [...new Set([...routesToJudge(now, was_, update), ...Object.keys(record?.routes ?? {})])]
+			: owed(now, was_, record, update).need;
+		const missing = owedHere.filter(unjudged);
+		if (repo && missing.length && keyReadable()) {
+			record = withStored(judgeHere(missing, repo, now), repo, now, [...stored, ...missing]);
 		}
 		// The verdicts live on the runner host, so the log is where a person reads them.
-		if (repo && update)
-			for (const [p, r] of Object.entries(record?.routes ?? {}))
-				if (r.tree === routeKey(now, p))
+		if (repo)
+			for (const p of update ? Object.keys(record?.routes ?? {}) : owedHere) {
+				const r = record?.routes?.[p];
+				if (r?.tree === routeKey(now, p))
 					console.log(
 						`layout gate: ${p} judges ${r.verdict}${(r.findings ?? []).map((f) => `; ${f.criterion} at ${f.width}px: ${f.what}`).join('')}`
 					);
+			}
 		why = refusal(now, was_, record, { update, before });
 	}
 	if (why) {
