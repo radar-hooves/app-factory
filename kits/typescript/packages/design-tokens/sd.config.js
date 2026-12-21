@@ -33,6 +33,7 @@ import StyleDictionary from 'style-dictionary';
 import { fileHeader } from 'style-dictionary/utils';
 import { readFileSync } from 'node:fs';
 import { contrastRatio, parseOklch } from './lib/contrast-math.js';
+import { choices, resolve } from './lib/resolver.js';
 
 /**
  * Normalise a token path to its public --ds-* name:
@@ -446,6 +447,33 @@ StyleDictionary.registerFormat({
 });
 
 // ---------------------------------------------------------------------------
+// Custom format: the drawn skins (household kit, Deepvue), resolved
+// ---------------------------------------------------------------------------
+
+/**
+ * Two hand-edited DTCG resolvers carry what was drawn rather than derived: the
+ * Household apps kit (per-app palettes, type styles) and the Deepvue skin. Each
+ * is built into every theme its modifiers allow, aliases followed, as
+ * `{ themes: { '<context>[/<context>]': { '<token.path>': { $type, $value } } } }`.
+ * They feed no --ds-* output; the existing files do not change.
+ */
+const skinThemes = (path) => {
+	const resolver = JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
+	const themes = {};
+	for (const choice of choices(resolver)) {
+		themes[Object.values(choice).join('/')] = resolve(resolver, choice);
+	}
+	return `${JSON.stringify({ name: resolver.name, source: path, themes }, null, 2)}\n`;
+};
+
+for (const [name, path] of [
+	['json/ds-household-kit', 'tokens/household-kit.resolver.json'],
+	['json/ds-deepvue', 'tokens/skins/deepvue.resolver.json']
+]) {
+	StyleDictionary.registerFormat({ name, format: () => skinThemes(path) });
+}
+
+// ---------------------------------------------------------------------------
 // Style Dictionary configuration
 // ---------------------------------------------------------------------------
 export default {
@@ -460,7 +488,9 @@ export default {
 				// Projected through the same ladder this platform emits, so the
 				// catalogue cannot drift from it (design-system#25).
 				{ destination: 'palettes.css', format: 'css/ds-palettes' },
-				{ destination: 'palettes.resolver.json', format: 'json/ds-palettes-resolver' }
+				{ destination: 'palettes.resolver.json', format: 'json/ds-palettes-resolver' },
+				{ destination: 'household-kit.themes.json', format: 'json/ds-household-kit' },
+				{ destination: 'deepvue.themes.json', format: 'json/ds-deepvue' }
 			]
 		},
 

@@ -1,0 +1,1267 @@
+{
+  "$schema": "https://www.designtokens.org/schemas/2025.10/resolver.json",
+  "name": "Household apps kit",
+  "version": "2025.10",
+  "description": "The Household apps kit as it was drawn: a base set and one colour palette per app and mode (hex, as drawn). Hand-edited source; the build resolves it into dist/household-kit.themes.json.",
+  "sets": {
+    "base": {
+      "sources": [
+        {
+          "font": {
+            "family": {
+              "display": {
+                "$type": "fontFamily",
+                "$value": [
+                  "Fraunces"
+                ]
+              },
+              "body": {
+                "$type": "fontFamily",
+                "$value": [
+                  "Avenir Next"
+                ]
+              },
+              "code": {
+                "$type": "fontFamily",
+                "$value": [
+                  "JetBrains Mono"
+                ]
+              }
+            }
+          },
+          "radius": {
+            "sm": {
+              "$type": "dimension",
+              "$value": "3.6px"
+            },
+            "md": {
+              "$type": "dimension",
+              "$value": "6.8px"
+            },
+            "lg": {
+              "$type": "dimension",
+              "$value": "10px"
+            },
+            "xl": {
+              "$type": "dimension",
+              "$value": "13.2px"
+            },
+            "full": {
+              "$type": "dimension",
+              "$value": "9999px"
+            }
+          },
+          "typography": {
+            "heading": {
+              "$type": "typography",
+              "$value": {
+                "fontFamily": [
+                  "Avenir Next"
+                ],
+                "fontSize": "15px",
+                "fontWeight": 600,
+                "letterSpacing": "0px",
+                "lineHeight": 1.4666666666666666
+              }
+            },
+            "body": {
+              "$type": "typography",
+              "$value": {
+                "fontFamily": [
+                  "Avenir Next"
+                ],
+                "fontSize": "14px",
+                "fontWeight": 400,
+                "letterSpacing": "0px",
+                "lineHeight": 1.4285714285714286
+              }
+            },
+            "caption-strong": {
+              "$type": "typography",
+              "$value": {
+                "fontFamily": [
+                  "Avenir Next"
+                ],
+                "fontSize": "12px",
+                "fontWeight": 600,
+                "letterSpacing": "0px",
+                "lineHeight": 1.3333333333333333
+              }
+            },
+            "brand": {
+              "$type": "typography",
+              "$value": {
+                "fontFamily": [
+                  "Fraunces"
+                ],
+                "fontSize": "15px",
+                "fontWeight": 600,
+                "letterSpacing": "-0.375px",
+                "lineHeight": 1.4666666666666666
+              }
+            },
+            "stat": {
+              "$type": "typography",
+              "$value": {
+                "fontFamily": [
+                  "Avenir Next"
+                ],
+                "fontSize": "17px",
+                "fontWeight": 600,
+                "letterSpacing": "0px",
+                "lineHeight": 1.411764705882353
+              }
+            },
+            "body-strong": {
+              "$type": "typography",
+              "$value": {
+                "fontFamily": [
+                  "Avenir Next"
+                ],
+                "fontSize": "14px",
+                "fontWeight": 600,
+                "letterSpacing": "0px",
+                "lineHeight": 1.4285714285714286
+              }
+            },
+            "display": {
+              "$type": "typography",
+              "$value": {
+                "fontFamily": [
+                  "Fraunces"
+                ],
+                "fontSize": "28px",
+                "fontWeight": 600,
+                "letterSpacing": "-0.56px",
+                "lineHeight": 1.2142857142857142
+              }
+            },
+            "eyebrow": {
+              "$type": "typography",
+              "$value": {
+                "fontFamily": [
+                  "Avenir Next"
+                ],
+                "fontSize": "11px",
+                "fontWeight": 600,
+                "letterSpacing": "0.66px",
+                "lineHeight": 1.4545454545454546
+              }
+            },
+            "caption": {
+              "$type": "typography",
+              "$value": {
+                "fontFamily": [
+                  "Avenir Next"
+                ],
+                "fontSize": "12px",
+                "fontWeight": 400,
+                "letterSpacing": "0px",
+                "lineHeight": 1.3333333333333333
+              }
+            },
+            "answer": {
+              "$type": "typography",
+              "$value": {
+                "fontFamily": [
+                  "Fraunces"
+                ],
+                "fontSize": "20px",
+                "fontWeight": 600,
+                "letterSpacing": "0px",
+                "lineHeight": 1.35
+              }
+            },
+            "code": {
+              "$type": "typography",
+              "$value": {
+                "fontFamily": [
+                  "JetBrains Mono"
+                ],
+                "fontSize": "12px",
+                "fontWeight": 400,
+                "letterSpacing": "0px",
+                "lineHeight": 1.3333333333333333
+              }
+            }
+          },
+          "$description": "Household apps kit, base set: the kit's drawn faces and corner radii, and the composite type styles built on them. Spacing is not repeated: tokens.tokens.json holds the same xs..2xl values in rem."
+        }
+      ]
+    }
+  },
+  "modifiers": {
+    "palette": {
+      "contexts": {
+        "library-light": [
+          {
+            "color": {
+              "ring": {
+                "$type": "color",
+                "$value": "#0089ed"
+              },
+              "chart-2": {
+                "$type": "color",
+                "$value": "#0d9298"
+              },
+              "surface-1": {
+                "$type": "color",
+                "$value": "#d9d6d2"
+              },
+              "chart-3": {
+                "$type": "color",
+                "$value": "#6b90cc"
+              },
+              "surface-3": {
+                "$type": "color",
+                "$value": "#ffffff"
+              },
+              "chrome-foreground": {
+                "$type": "color",
+                "$value": "#231f17"
+              },
+              "chart-1": {
+                "$type": "color",
+                "$value": "#3275b4"
+              },
+              "status-warning": {
+                "$type": "color",
+                "$value": "#985700"
+              },
+              "border": {
+                "$type": "color",
+                "$value": "#b7b4ac"
+              },
+              "status-error": {
+                "$type": "color",
+                "$value": "#c51e21"
+              },
+              "chart-4": {
+                "$type": "color",
+                "$value": "#cc8f5c"
+              },
+              "foreground": {
+                "$type": "color",
+                "$value": "#231f17"
+              },
+              "primary-foreground": {
+                "$type": "color",
+                "$value": "#ffffff"
+              },
+              "primary": {
+                "$type": "color",
+                "$value": "#0089ed"
+              },
+              "muted-foreground": {
+                "$type": "color",
+                "$value": "#605c54"
+              },
+              "status-success": {
+                "$type": "color",
+                "$value": "#007a2d"
+              },
+              "status-neutral": {
+                "$type": "color",
+                "$value": "#5e646a"
+              },
+              "border-strong": {
+                "$type": "color",
+                "$value": "#817c73"
+              },
+              "chrome": {
+                "$type": "color",
+                "$value": "#d9d6d2"
+              },
+              "destructive-foreground": {
+                "$type": "color",
+                "$value": "#fdf9f8"
+              },
+              "chart-5": {
+                "$type": "color",
+                "$value": "#b05baa"
+              },
+              "surface-2": {
+                "$type": "color",
+                "$value": "#fcfcfa"
+              },
+              "status-info": {
+                "$type": "color",
+                "$value": "#006f98"
+              },
+              "background": {
+                "$type": "color",
+                "$value": "#e1dfdc"
+              },
+              "destructive": {
+                "$type": "color",
+                "$value": "#c51e21"
+              }
+            }
+          }
+        ],
+        "library-dark": [
+          {
+            "color": {
+              "ring": {
+                "$type": "color",
+                "$value": "#0089ed"
+              },
+              "chart-2": {
+                "$type": "color",
+                "$value": "#40b1b7"
+              },
+              "surface-1": {
+                "$type": "color",
+                "$value": "#0b0f16"
+              },
+              "chart-3": {
+                "$type": "color",
+                "$value": "#80a5e3"
+              },
+              "surface-3": {
+                "$type": "color",
+                "$value": "#2f3641"
+              },
+              "chrome-foreground": {
+                "$type": "color",
+                "$value": "#e2e9ee"
+              },
+              "chart-1": {
+                "$type": "color",
+                "$value": "#5194d5"
+              },
+              "status-warning": {
+                "$type": "color",
+                "$value": "#f9b64f"
+              },
+              "border": {
+                "$type": "color",
+                "$value": "#4f5764"
+              },
+              "status-error": {
+                "$type": "color",
+                "$value": "#fa6863"
+              },
+              "chart-4": {
+                "$type": "color",
+                "$value": "#dd9f6b"
+              },
+              "foreground": {
+                "$type": "color",
+                "$value": "#e2e9ee"
+              },
+              "primary-foreground": {
+                "$type": "color",
+                "$value": "#ffffff"
+              },
+              "primary": {
+                "$type": "color",
+                "$value": "#0089ed"
+              },
+              "muted-foreground": {
+                "$type": "color",
+                "$value": "#9ba3ab"
+              },
+              "status-success": {
+                "$type": "color",
+                "$value": "#61cb7c"
+              },
+              "status-neutral": {
+                "$type": "color",
+                "$value": "#8d9399"
+              },
+              "border-strong": {
+                "$type": "color",
+                "$value": "#798292"
+              },
+              "chrome": {
+                "$type": "color",
+                "$value": "#0b0f16"
+              },
+              "destructive-foreground": {
+                "$type": "color",
+                "$value": "#fdf2f1"
+              },
+              "chart-5": {
+                "$type": "color",
+                "$value": "#d179ca"
+              },
+              "surface-2": {
+                "$type": "color",
+                "$value": "#232932"
+              },
+              "status-info": {
+                "$type": "color",
+                "$value": "#36bddd"
+              },
+              "background": {
+                "$type": "color",
+                "$value": "#13171e"
+              },
+              "destructive": {
+                "$type": "color",
+                "$value": "#fa6863"
+              }
+            }
+          }
+        ],
+        "eight-light": [
+          {
+            "color": {
+              "ring": {
+                "$type": "color",
+                "$value": "#b8890f"
+              },
+              "chart-2": {
+                "$type": "color",
+                "$value": "#0d9298"
+              },
+              "surface-1": {
+                "$type": "color",
+                "$value": "#d9d6d2"
+              },
+              "chart-3": {
+                "$type": "color",
+                "$value": "#6b90cc"
+              },
+              "surface-3": {
+                "$type": "color",
+                "$value": "#ffffff"
+              },
+              "chrome-foreground": {
+                "$type": "color",
+                "$value": "#231f17"
+              },
+              "chart-1": {
+                "$type": "color",
+                "$value": "#b8890f"
+              },
+              "status-warning": {
+                "$type": "color",
+                "$value": "#985700"
+              },
+              "border": {
+                "$type": "color",
+                "$value": "#b7b4ac"
+              },
+              "status-error": {
+                "$type": "color",
+                "$value": "#c51e21"
+              },
+              "chart-4": {
+                "$type": "color",
+                "$value": "#cc8f5c"
+              },
+              "foreground": {
+                "$type": "color",
+                "$value": "#231f17"
+              },
+              "primary-foreground": {
+                "$type": "color",
+                "$value": "#18181b"
+              },
+              "primary": {
+                "$type": "color",
+                "$value": "#b8890f"
+              },
+              "muted-foreground": {
+                "$type": "color",
+                "$value": "#605c54"
+              },
+              "status-success": {
+                "$type": "color",
+                "$value": "#007a2d"
+              },
+              "status-neutral": {
+                "$type": "color",
+                "$value": "#5e646a"
+              },
+              "border-strong": {
+                "$type": "color",
+                "$value": "#817c73"
+              },
+              "chrome": {
+                "$type": "color",
+                "$value": "#f7f5f1"
+              },
+              "destructive-foreground": {
+                "$type": "color",
+                "$value": "#fdf9f8"
+              },
+              "chart-5": {
+                "$type": "color",
+                "$value": "#b05baa"
+              },
+              "surface-2": {
+                "$type": "color",
+                "$value": "#fcfcfa"
+              },
+              "status-info": {
+                "$type": "color",
+                "$value": "#006f98"
+              },
+              "background": {
+                "$type": "color",
+                "$value": "#e1dfdc"
+              },
+              "destructive": {
+                "$type": "color",
+                "$value": "#c51e21"
+              }
+            }
+          }
+        ],
+        "eight-dark": [
+          {
+            "color": {
+              "ring": {
+                "$type": "color",
+                "$value": "#d9a421"
+              },
+              "chart-2": {
+                "$type": "color",
+                "$value": "#40b1b7"
+              },
+              "surface-1": {
+                "$type": "color",
+                "$value": "#181818"
+              },
+              "chart-3": {
+                "$type": "color",
+                "$value": "#80a5e3"
+              },
+              "surface-3": {
+                "$type": "color",
+                "$value": "#282828"
+              },
+              "chrome-foreground": {
+                "$type": "color",
+                "$value": "#dedede"
+              },
+              "chart-1": {
+                "$type": "color",
+                "$value": "#d9a421"
+              },
+              "status-warning": {
+                "$type": "color",
+                "$value": "#f9b64f"
+              },
+              "border": {
+                "$type": "color",
+                "$value": "#303030"
+              },
+              "status-error": {
+                "$type": "color",
+                "$value": "#fa6863"
+              },
+              "chart-4": {
+                "$type": "color",
+                "$value": "#dd9f6b"
+              },
+              "foreground": {
+                "$type": "color",
+                "$value": "#f2f2f2"
+              },
+              "primary-foreground": {
+                "$type": "color",
+                "$value": "#18181b"
+              },
+              "primary": {
+                "$type": "color",
+                "$value": "#d9a421"
+              },
+              "muted-foreground": {
+                "$type": "color",
+                "$value": "#989898"
+              },
+              "status-success": {
+                "$type": "color",
+                "$value": "#61cb7c"
+              },
+              "status-neutral": {
+                "$type": "color",
+                "$value": "#8d9399"
+              },
+              "border-strong": {
+                "$type": "color",
+                "$value": "#484848"
+              },
+              "chrome": {
+                "$type": "color",
+                "$value": "#161616"
+              },
+              "destructive-foreground": {
+                "$type": "color",
+                "$value": "#fdf2f1"
+              },
+              "chart-5": {
+                "$type": "color",
+                "$value": "#d179ca"
+              },
+              "surface-2": {
+                "$type": "color",
+                "$value": "#1e1e1e"
+              },
+              "status-info": {
+                "$type": "color",
+                "$value": "#36bddd"
+              },
+              "background": {
+                "$type": "color",
+                "$value": "#0b0b0b"
+              },
+              "destructive": {
+                "$type": "color",
+                "$value": "#fa6863"
+              }
+            }
+          }
+        ],
+        "godswood-light": [
+          {
+            "color": {
+              "ring": {
+                "$type": "color",
+                "$value": "#6158bb"
+              },
+              "chart-2": {
+                "$type": "color",
+                "$value": "#00829d"
+              },
+              "surface-1": {
+                "$type": "color",
+                "$value": "#eeebe5"
+              },
+              "chart-3": {
+                "$type": "color",
+                "$value": "#ce871b"
+              },
+              "surface-3": {
+                "$type": "color",
+                "$value": "#fffffd"
+              },
+              "chrome-foreground": {
+                "$type": "color",
+                "$value": "#18211a"
+              },
+              "chart-1": {
+                "$type": "color",
+                "$value": "#008039"
+              },
+              "status-warning": {
+                "$type": "color",
+                "$value": "#985700"
+              },
+              "border": {
+                "$type": "color",
+                "$value": "#d7d4cc"
+              },
+              "status-error": {
+                "$type": "color",
+                "$value": "#c51e21"
+              },
+              "chart-4": {
+                "$type": "color",
+                "$value": "#8059bb"
+              },
+              "foreground": {
+                "$type": "color",
+                "$value": "#18211a"
+              },
+              "primary-foreground": {
+                "$type": "color",
+                "$value": "#fbfbff"
+              },
+              "primary": {
+                "$type": "color",
+                "$value": "#6158bb"
+              },
+              "muted-foreground": {
+                "$type": "color",
+                "$value": "#585f52"
+              },
+              "status-success": {
+                "$type": "color",
+                "$value": "#007a2d"
+              },
+              "status-neutral": {
+                "$type": "color",
+                "$value": "#5e646a"
+              },
+              "border-strong": {
+                "$type": "color",
+                "$value": "#bab5ac"
+              },
+              "chrome": {
+                "$type": "color",
+                "$value": "#ecebf6"
+              },
+              "destructive-foreground": {
+                "$type": "color",
+                "$value": "#fdf9f8"
+              },
+              "chart-5": {
+                "$type": "color",
+                "$value": "#cc572a"
+              },
+              "surface-2": {
+                "$type": "color",
+                "$value": "#fffefb"
+              },
+              "status-info": {
+                "$type": "color",
+                "$value": "#006f98"
+              },
+              "background": {
+                "$type": "color",
+                "$value": "#f8f5f1"
+              },
+              "destructive": {
+                "$type": "color",
+                "$value": "#c51e21"
+              }
+            }
+          }
+        ],
+        "godswood-dark": [
+          {
+            "color": {
+              "ring": {
+                "$type": "color",
+                "$value": "#a2a0f4"
+              },
+              "chart-2": {
+                "$type": "color",
+                "$value": "#2ba9c2"
+              },
+              "surface-1": {
+                "$type": "color",
+                "$value": "#141a15"
+              },
+              "chart-3": {
+                "$type": "color",
+                "$value": "#eba941"
+              },
+              "surface-3": {
+                "$type": "color",
+                "$value": "#232a24"
+              },
+              "chrome-foreground": {
+                "$type": "color",
+                "$value": "#e7e9e3"
+              },
+              "chart-1": {
+                "$type": "color",
+                "$value": "#4fb772"
+              },
+              "status-warning": {
+                "$type": "color",
+                "$value": "#f9b64f"
+              },
+              "border": {
+                "$type": "color",
+                "$value": "#2b332c"
+              },
+              "status-error": {
+                "$type": "color",
+                "$value": "#fa6863"
+              },
+              "chart-4": {
+                "$type": "color",
+                "$value": "#a17adf"
+              },
+              "foreground": {
+                "$type": "color",
+                "$value": "#eeefeb"
+              },
+              "primary-foreground": {
+                "$type": "color",
+                "$value": "#141329"
+              },
+              "primary": {
+                "$type": "color",
+                "$value": "#a2a0f4"
+              },
+              "muted-foreground": {
+                "$type": "color",
+                "$value": "#969a92"
+              },
+              "status-success": {
+                "$type": "color",
+                "$value": "#61cb7c"
+              },
+              "status-neutral": {
+                "$type": "color",
+                "$value": "#8d9399"
+              },
+              "border-strong": {
+                "$type": "color",
+                "$value": "#414b43"
+              },
+              "chrome": {
+                "$type": "color",
+                "$value": "#16151f"
+              },
+              "destructive-foreground": {
+                "$type": "color",
+                "$value": "#fdf2f1"
+              },
+              "chart-5": {
+                "$type": "color",
+                "$value": "#e97c48"
+              },
+              "surface-2": {
+                "$type": "color",
+                "$value": "#1a201b"
+              },
+              "status-info": {
+                "$type": "color",
+                "$value": "#36bddd"
+              },
+              "background": {
+                "$type": "color",
+                "$value": "#080c09"
+              },
+              "destructive": {
+                "$type": "color",
+                "$value": "#e6443d"
+              }
+            }
+          }
+        ],
+        "casefile-light": [
+          {
+            "color": {
+              "ring": {
+                "$type": "color",
+                "$value": "#a67c52"
+              },
+              "chart-2": {
+                "$type": "color",
+                "$value": "#a57260"
+              },
+              "surface-1": {
+                "$type": "color",
+                "$value": "#d9d6d2"
+              },
+              "chart-3": {
+                "$type": "color",
+                "$value": "#9d6b6a"
+              },
+              "surface-3": {
+                "$type": "color",
+                "$value": "#ffffff"
+              },
+              "chrome-foreground": {
+                "$type": "color",
+                "$value": "#231f17"
+              },
+              "chart-1": {
+                "$type": "color",
+                "$value": "#a67c52"
+              },
+              "status-warning": {
+                "$type": "color",
+                "$value": "#985700"
+              },
+              "border": {
+                "$type": "color",
+                "$value": "#b7b4ac"
+              },
+              "status-error": {
+                "$type": "color",
+                "$value": "#c51e21"
+              },
+              "chart-4": {
+                "$type": "color",
+                "$value": "#697c56"
+              },
+              "foreground": {
+                "$type": "color",
+                "$value": "#231f17"
+              },
+              "primary-foreground": {
+                "$type": "color",
+                "$value": "#ffffff"
+              },
+              "primary": {
+                "$type": "color",
+                "$value": "#a67c52"
+              },
+              "muted-foreground": {
+                "$type": "color",
+                "$value": "#605c54"
+              },
+              "status-success": {
+                "$type": "color",
+                "$value": "#007a2d"
+              },
+              "status-neutral": {
+                "$type": "color",
+                "$value": "#5e646a"
+              },
+              "border-strong": {
+                "$type": "color",
+                "$value": "#817c73"
+              },
+              "chrome": {
+                "$type": "color",
+                "$value": "#d9d6d2"
+              },
+              "destructive-foreground": {
+                "$type": "color",
+                "$value": "#fdf9f8"
+              },
+              "chart-5": {
+                "$type": "color",
+                "$value": "#56718e"
+              },
+              "surface-2": {
+                "$type": "color",
+                "$value": "#fcfcfa"
+              },
+              "status-info": {
+                "$type": "color",
+                "$value": "#006f98"
+              },
+              "background": {
+                "$type": "color",
+                "$value": "#e1dfdc"
+              },
+              "destructive": {
+                "$type": "color",
+                "$value": "#c51e21"
+              }
+            }
+          }
+        ],
+        "casefile-dark": [
+          {
+            "color": {
+              "ring": {
+                "$type": "color",
+                "$value": "#c0a080"
+              },
+              "chart-2": {
+                "$type": "color",
+                "$value": "#c19688"
+              },
+              "surface-1": {
+                "$type": "color",
+                "$value": "#0b0f16"
+              },
+              "chart-3": {
+                "$type": "color",
+                "$value": "#b98f8f"
+              },
+              "surface-3": {
+                "$type": "color",
+                "$value": "#2f3641"
+              },
+              "chrome-foreground": {
+                "$type": "color",
+                "$value": "#e2e9ee"
+              },
+              "chart-1": {
+                "$type": "color",
+                "$value": "#c0a080"
+              },
+              "status-warning": {
+                "$type": "color",
+                "$value": "#f9b64f"
+              },
+              "border": {
+                "$type": "color",
+                "$value": "#4f5764"
+              },
+              "status-error": {
+                "$type": "color",
+                "$value": "#fa6863"
+              },
+              "chart-4": {
+                "$type": "color",
+                "$value": "#8c9c7d"
+              },
+              "foreground": {
+                "$type": "color",
+                "$value": "#e2e9ee"
+              },
+              "primary-foreground": {
+                "$type": "color",
+                "$value": "#050302"
+              },
+              "primary": {
+                "$type": "color",
+                "$value": "#c0a080"
+              },
+              "muted-foreground": {
+                "$type": "color",
+                "$value": "#9ba3ab"
+              },
+              "status-success": {
+                "$type": "color",
+                "$value": "#61cb7c"
+              },
+              "status-neutral": {
+                "$type": "color",
+                "$value": "#8d9399"
+              },
+              "border-strong": {
+                "$type": "color",
+                "$value": "#798292"
+              },
+              "chrome": {
+                "$type": "color",
+                "$value": "#0b0f16"
+              },
+              "destructive-foreground": {
+                "$type": "color",
+                "$value": "#fdf2f1"
+              },
+              "chart-5": {
+                "$type": "color",
+                "$value": "#7b92aa"
+              },
+              "surface-2": {
+                "$type": "color",
+                "$value": "#232932"
+              },
+              "status-info": {
+                "$type": "color",
+                "$value": "#36bddd"
+              },
+              "background": {
+                "$type": "color",
+                "$value": "#13171e"
+              },
+              "destructive": {
+                "$type": "color",
+                "$value": "#fa6863"
+              }
+            }
+          }
+        ],
+        "core-memory-light": [
+          {
+            "color": {
+              "ring": {
+                "$type": "color",
+                "$value": "#a97f0a"
+              },
+              "chart-2": {
+                "$type": "color",
+                "$value": "#1b7a43"
+              },
+              "surface-1": {
+                "$type": "color",
+                "$value": "#f1eee9"
+              },
+              "chart-3": {
+                "$type": "color",
+                "$value": "#1f628f"
+              },
+              "surface-3": {
+                "$type": "color",
+                "$value": "#ffffff"
+              },
+              "chrome-foreground": {
+                "$type": "color",
+                "$value": "#1c1917"
+              },
+              "chart-1": {
+                "$type": "color",
+                "$value": "#a97f0a"
+              },
+              "status-warning": {
+                "$type": "color",
+                "$value": "#b4560d"
+              },
+              "border": {
+                "$type": "color",
+                "$value": "#e4dfd7"
+              },
+              "status-error": {
+                "$type": "color",
+                "$value": "#b03030"
+              },
+              "chart-4": {
+                "$type": "color",
+                "$value": "#b4560d"
+              },
+              "foreground": {
+                "$type": "color",
+                "$value": "#1c1917"
+              },
+              "primary-foreground": {
+                "$type": "color",
+                "$value": "#ffffff"
+              },
+              "primary": {
+                "$type": "color",
+                "$value": "#a97f0a"
+              },
+              "muted-foreground": {
+                "$type": "color",
+                "$value": "#78716c"
+              },
+              "status-success": {
+                "$type": "color",
+                "$value": "#1b7a43"
+              },
+              "status-neutral": {
+                "$type": "color",
+                "$value": "#6e675e"
+              },
+              "border-strong": {
+                "$type": "color",
+                "$value": "#c9c1b4"
+              },
+              "chrome": {
+                "$type": "color",
+                "$value": "#f1eee9"
+              },
+              "destructive-foreground": {
+                "$type": "color",
+                "$value": "#ffffff"
+              },
+              "chart-5": {
+                "$type": "color",
+                "$value": "#6d5a9e"
+              },
+              "surface-2": {
+                "$type": "color",
+                "$value": "#fdfcfa"
+              },
+              "status-info": {
+                "$type": "color",
+                "$value": "#1f628f"
+              },
+              "background": {
+                "$type": "color",
+                "$value": "#f7f5f2"
+              },
+              "destructive": {
+                "$type": "color",
+                "$value": "#b03030"
+              }
+            }
+          }
+        ],
+        "core-memory-dark": [
+          {
+            "color": {
+              "ring": {
+                "$type": "color",
+                "$value": "#d9a514"
+              },
+              "chart-2": {
+                "$type": "color",
+                "$value": "#4fbf7a"
+              },
+              "surface-1": {
+                "$type": "color",
+                "$value": "#131110"
+              },
+              "chart-3": {
+                "$type": "color",
+                "$value": "#5aa7d6"
+              },
+              "surface-3": {
+                "$type": "color",
+                "$value": "#262019"
+              },
+              "chrome-foreground": {
+                "$type": "color",
+                "$value": "#f5f0ea"
+              },
+              "chart-1": {
+                "$type": "color",
+                "$value": "#d9a514"
+              },
+              "status-warning": {
+                "$type": "color",
+                "$value": "#e8842a"
+              },
+              "border": {
+                "$type": "color",
+                "$value": "#2e2822"
+              },
+              "status-error": {
+                "$type": "color",
+                "$value": "#e05d5d"
+              },
+              "chart-4": {
+                "$type": "color",
+                "$value": "#e8842a"
+              },
+              "foreground": {
+                "$type": "color",
+                "$value": "#f5f0ea"
+              },
+              "primary-foreground": {
+                "$type": "color",
+                "$value": "#1c1917"
+              },
+              "primary": {
+                "$type": "color",
+                "$value": "#d9a514"
+              },
+              "muted-foreground": {
+                "$type": "color",
+                "$value": "#a8a29e"
+              },
+              "status-success": {
+                "$type": "color",
+                "$value": "#4fbf7a"
+              },
+              "status-neutral": {
+                "$type": "color",
+                "$value": "#9a938a"
+              },
+              "border-strong": {
+                "$type": "color",
+                "$value": "#453c31"
+              },
+              "chrome": {
+                "$type": "color",
+                "$value": "#131110"
+              },
+              "destructive-foreground": {
+                "$type": "color",
+                "$value": "#1c1917"
+              },
+              "chart-5": {
+                "$type": "color",
+                "$value": "#a78bfa"
+              },
+              "surface-2": {
+                "$type": "color",
+                "$value": "#1e1a17"
+              },
+              "status-info": {
+                "$type": "color",
+                "$value": "#5aa7d6"
+              },
+              "background": {
+                "$type": "color",
+                "$value": "#171412"
+              },
+              "destructive": {
+                "$type": "color",
+                "$value": "#e05d5d"
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "resolutionOrder": [
+    {
+      "$ref": "#/sets/base"
+    },
+    {
+      "$ref": "#/modifiers/palette"
+    }
+  ]
+}

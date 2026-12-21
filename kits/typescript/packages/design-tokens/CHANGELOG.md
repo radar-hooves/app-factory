@@ -2,6 +2,16 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.3] - 2026-12-21
+
+Need: no design token lives only in the design tool, so it can be retired (consumer: the operator's ruling, 21/12/2026). Additive; the `--ds-*` output, `tokens.css`, `tokens.tw.css`, `palettes.*` and `tokens.js` are byte-identical to 2026.12.2.
+
+### Added
+
+- **`tokens/household-kit.resolver.json`**: the Household apps kit as drawn, a DTCG 2025.10 resolver with a `palette` modifier of ten contexts (five per-app palettes, each light and dark, 25 hex colours each) over a base set of three faces, five radii and eleven composite type styles. Hex stays hex. Not carried: its spacing (`tokens.tokens.json` holds the same xs..2xl in rem).
+- **`tokens/skins/deepvue.resolver.json`**: the Deepvue skin as drawn, with `mode` (dark, light) and `accent` (three accent sets) modifiers over 8 type styles, spacing, sizes, radii and border width; mode colours alias the accent, and the popover shadow differs by mode.
+- **`dist/household-kit.themes.json`, `dist/deepvue.themes.json`**: every theme resolved, aliases followed; exported with the sources. `lib/resolver.js` does the resolving; `test/skins.test.js` checks the composite, shadow and alias tokens against the values the design tool computed.
+
 ## [2026.12.2] - 2026-12-12
 
 Need: a form field must meet WCAG contrast on the kit's own page (consumer: godswood, whose Inventory design lane measured every screen). Every stamped app takes it by version bump.

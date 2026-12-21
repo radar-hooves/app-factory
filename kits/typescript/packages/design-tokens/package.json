@@ -1,6 +1,6 @@
 {
   "name": "@poodle64/design-tokens",
-  "version": "2026.12.2",
+  "version": "2026.12.3",
   "description": "Household canonical design tokens \u2014 DTCG source, Style Dictionary build, --ds-* CSS custom properties, Tailwind v4 @theme block, JS constants.",
   "type": "module",
   "license": "MIT",
@@ -32,6 +32,10 @@
     "./palettes.css": "./dist/palettes.css",
     "./palettes.json": "./tokens/palettes.json",
     "./palettes.resolver.json": "./dist/palettes.resolver.json",
+    "./household-kit.resolver.json": "./tokens/household-kit.resolver.json",
+    "./household-kit.themes.json": "./dist/household-kit.themes.json",
+    "./deepvue.resolver.json": "./tokens/skins/deepvue.resolver.json",
+    "./deepvue.themes.json": "./dist/deepvue.themes.json",
     "./palettes": {
       "types": "./dist/palettes.d.ts",
       "default": "./dist/palettes.js"

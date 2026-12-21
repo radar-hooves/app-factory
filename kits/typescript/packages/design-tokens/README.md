@@ -8,6 +8,8 @@ The household web design-language factory. One DTCG token source, built by Style
 tokens/
   tokens.tokens.json    DTCG 2025.10 token source — the single source of truth
   palettes.json         Palette catalogue: 20 named personalities (accent + tone)
+  household-kit.resolver.json  The Household apps kit as drawn: per-app hex palettes, type styles (DTCG resolver)
+  skins/deepvue.resolver.json  The Deepvue skin as drawn: type, sizes, mode and accent modifiers (DTCG resolver)
 sd.config.js            Style Dictionary v4 config (css / tw / js platforms)
 test/                   `pnpm test` — compiles real Tailwind against the build
 dist/                   Generated — run `pnpm build`; never edit by hand
@@ -19,6 +21,8 @@ dist/                   Generated — run `pnpm build`; never edit by hand
   palettes.resolver.json  The catalogue as a DTCG 2025.10 resolver (base set + `palette` modifier)
   palettes.js           The catalogue as data (DS_PALETTES, DS_PALETTE_NAMES)
   palettes.d.ts         Type declarations for palettes.js
+  household-kit.themes.json  Every kit theme (app × mode) resolved: { themes: { 'library-light': { 'color.primary': { $type, $value } } } }
+  deepvue.themes.json   Every Deepvue theme (mode/accent) resolved, aliases followed
 ```
 
 ## Binding constraints
