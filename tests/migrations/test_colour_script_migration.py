@@ -34,6 +34,14 @@ def _git(cwd: Path, *args: str) -> None:
 
 
 def _copier(cwd: Path, *args: str, env: dict[str, str] | None = None) -> None:
+    # copier's commits in its throwaway repos start git's detached `maintenance run --auto`, which packs objects while
+    # copier deletes the repo (`Directory not empty: .git/objects/pack`).
+    env = {
+        **(env or os.environ),
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": "maintenance.auto",
+        "GIT_CONFIG_VALUE_0": "false",
+    }
     data = [f"--data={k}={v}" for k, v in ANSWERS.items()]
     done = subprocess.run(
         ["uvx", "copier", *args, "--defaults", "--trust", *data],
