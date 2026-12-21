@@ -203,11 +203,21 @@ def _fake_vend(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
-def calls(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[tuple[str, dict[str, Any]]]]:
+def active_lessons() -> list[str]:
+    """The statements the fake lesson store already holds as active lessons under every key; none by default."""
+    return []
+
+
+@pytest.fixture
+def calls(monkeypatch: pytest.MonkeyPatch, active_lessons: list[str]) -> Iterator[list[tuple[str, dict[str, Any]]]]:
     """Every tool call a fake core-memory `Client` would have received, without a real one."""
     made: list[tuple[str, dict[str, Any]]] = []
 
     async def _tool_call(tool: str, arguments: dict[str, Any]) -> SimpleNamespace:
+        if arguments["action"] == "audit":
+            # The duplicate check before a report: the active lessons the test declared, none by default.
+            held = [{"statement": statement} for statement in active_lessons]
+            return SimpleNamespace(structured_content={"result": {"lessons": held, "total": len(held)}})
         made.append((tool, arguments))
         if arguments["action"] == "load":
             # The live server's shape: FastMCP wraps the payload under one `result` key.
@@ -750,6 +760,27 @@ async def test_retry_unsettled_delivers_the_evidence_on_each_correction(
     await lessons.retry_unsettled(get_session_factory(), with_core_memory, asyncio.Event())
 
     assert calls[0][1]["corrections"] == corrections
+
+
+@pytest.mark.parametrize("active", [["Zero-dollar  interest lines\nare not rows."]])
+async def test_retry_unsettled_drops_a_correction_restating_an_active_lesson(
+    workspace_id: uuid.UUID,
+    with_core_memory: AgentSettings,
+    calls: list[tuple[str, dict[str, Any]]],
+    active_lessons: list[str],
+    active: list[str],
+) -> None:
+    active_lessons.extend(active)
+    corrections = [
+        {"statement": "Zero-dollar interest lines are not rows."},
+        {"statement": "Totals are filed in cents."},
+        {"statement": "Totals  are filed in cents."},
+    ]
+    _seed_report(workspace_id, lessons_used=[BELIEF_1], corrections=corrections)
+
+    await lessons.retry_unsettled(get_session_factory(), with_core_memory, asyncio.Event())
+
+    assert calls[0][1]["corrections"] == [{"statement": "Totals are filed in cents."}]
 
 
 async def test_retry_unsettled_delivers_a_later_revision_under_its_own_run_ref(

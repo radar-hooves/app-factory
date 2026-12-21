@@ -43,7 +43,7 @@ def _report_dict(report: FeedbackReport) -> dict[str, object]:
 def register_feedback_tools(mcp: FastMCP) -> None:
     """Register `feedback_get` and `feedback_list` on `mcp`."""
 
-    @mcp.tool(meta=requires("admin"))
+    @mcp.tool(meta=requires("admin"), annotations={"readOnlyHint": True})
     def feedback_get(id: uuid.UUID) -> dict[str, object]:
         """Return one feedback report by id, without its screenshot bytes.
 
@@ -53,7 +53,7 @@ def register_feedback_tools(mcp: FastMCP) -> None:
         with get_session_factory()() as session:
             return _report_dict(service.get_report(session, id))
 
-    @mcp.tool(meta=requires("admin"))
+    @mcp.tool(meta=requires("admin"), annotations={"readOnlyHint": True})
     def feedback_list(status: str | None = None, limit: int = 20) -> list[dict[str, object]]:
         """List feedback reports, newest first, optionally filtered by status.
 

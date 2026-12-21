@@ -433,6 +433,43 @@ async def _note_transient(
     return stale
 
 
+def _same_words(statement: str) -> str:
+    return " ".join(statement.split())
+
+
+async def _new_corrections(settings: AgentSettings, report: _Pending) -> list[dict[str, str]]:
+    """`report`'s corrections less any whose statement restates (trimmed, whitespace collapsed) an active lesson
+    under its key, or an earlier correction in the same report: each copy would take a slot in every later brief."""
+    held: dict[str, set[str]] = {}
+    kept: list[dict[str, str]] = []
+    for correction in report.corrections:
+        key = correction.get("key") or report.situation[-1]
+        if key not in held:
+            held[key] = set()
+            offset = 0
+            while True:
+                page = await _call(
+                    settings,
+                    {
+                        "action": "audit",
+                        "domain_name": report.domain_name,
+                        "key": key,
+                        "limit": 100,
+                        "offset": offset,
+                    },
+                    timeout=_CALL_TIMEOUT_SECONDS,
+                )
+                held[key] |= {_same_words(item["statement"]) for item in page["lessons"]}
+                offset += len(page["lessons"])
+                if not page["lessons"] or offset >= page["total"]:
+                    break
+        statement = _same_words(correction["statement"])
+        if statement not in held[key]:
+            held[key].add(statement)
+            kept.append(correction)
+    return kept
+
+
 async def _deliver_or_abandon(
     db_session_factory: sessionmaker[Session], settings: AgentSettings, report: _Pending
 ) -> bool:
@@ -482,6 +519,8 @@ async def _deliver_or_abandon(
     if report.contradicts:
         arguments["contradicts"] = report.contradicts
     try:
+        if report.corrections:
+            arguments["corrections"] = await _new_corrections(settings, report)
         # Idempotent on run_ref (the job id, with the revision after the first): a retry after a lost response counts once.
         await _call(settings, arguments, timeout=_DELIVER_TIMEOUT_SECONDS)
     except ToolError as exc:

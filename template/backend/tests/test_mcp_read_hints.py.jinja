@@ -1,0 +1,24 @@
+"""The tools a factory slice registers say in the tool list which of them only read, and a tool name
+registered twice is an error rather than a silent replacement."""
+
+import pytest
+from fastmcp import Client
+
+from {{ package_name }}.mcp.server import create_mcp_server
+
+
+async def test_the_read_only_tools_carry_the_read_only_hint() -> None:
+    async with Client(create_mcp_server()) as mcp:
+        hinted = {tool.name for tool in await mcp.list_tools() if tool.annotations and tool.annotations.readOnlyHint}
+
+    assert "health_check" in hinted
+{%- if 'feedback' not in omitted_slices %}
+    assert {"feedback_get", "feedback_list"} <= hinted
+{%- endif %}
+
+
+async def test_a_tool_registered_twice_is_refused() -> None:
+    mcp = create_mcp_server()
+
+    with pytest.raises(Exception, match="health_check"):
+        mcp.tool(lambda: {}, name="health_check")

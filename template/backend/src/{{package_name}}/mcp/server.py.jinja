@@ -59,6 +59,7 @@ def create_mcp_server() -> FastMCP:
             "Available tools are listed below. "
             "Prefer action-dispatcher tools (action= parameter) over per-operation tools."
         ),
+        on_duplicate="error",
     )
 
     # Gate every HTTP tool call on a registered actor. Self-exempts stdio, so a
@@ -88,7 +89,7 @@ def create_mcp_server() -> FastMCP:
     if dashboards.all_components():
         register_dashboard_tools(mcp)
 
-    @mcp.tool(meta=requires())
+    @mcp.tool(meta=requires(), annotations={"readOnlyHint": True})
     def health_check() -> dict[str, str]:
         """Check that the MCP server is reachable and report the calling actor.
 
