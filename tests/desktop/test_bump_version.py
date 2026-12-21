@@ -98,6 +98,7 @@ class BumpVersionTests(unittest.TestCase):
         (self.root / "pnpm-lock.yaml").write_text('version: "0.1.0"\n')
         (self.root / "notes.md").write_text("It shipped 0.1.0 once.\n")
         (self.root / "dep.nix").write_text('  version = "1.13.2";\n')
+        (self.root / "manifest.json").write_text('{"min_app_version": "0.1.0", "last_run_version": "0.1.0"}\n')
         self.commit_all(tag="v0.1.0")
         self.assertEqual(self.run_script("0.2.0").returncode, 0)
 
