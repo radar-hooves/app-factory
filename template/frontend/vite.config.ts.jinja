@@ -7,9 +7,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { defineConfig, type ProxyOptions } from 'vite';
 
 import { appProxy } from './app-proxy.ts';
-import { databaseEnvironment, refuseWritesToNonLocal } from './database-guard.ts';
 import { HOUSEHOLD_DEV_UID_ENV, resolveDevIdentity } from './dev-identity.ts';
-import { apiPrefix } from './tests/e2e/app-web-server.ts';
 
 // The REAL path of node_modules, for Vite's serve allow-list.
 //
@@ -133,19 +131,8 @@ export default defineConfig(({ command, isPreview }) => {
 		])
 	);
 
-	// No development database: the backend this proxy reaches may be the app's real
-	// one, so a write goes through only when it declares itself `local`.
-	const refuseNonLocalWrites = {
-		name: 'refuse-non-local-writes',
-		configureServer(server: { middlewares: { use(fn: unknown): void } }) {
-			server.middlewares.use(
-				refuseWritesToNonLocal(() => databaseEnvironment(backendTarget, apiPrefix))
-			);
-		}
-	};
-
 	return {
-		plugins: [...plugins, requireDevIdentity, refuseNonLocalWrites],
+		plugins: [...plugins, requireDevIdentity],
 		define: { __APP_BACKEND_PREFIXES__: JSON.stringify(Object.keys(appRoutes)) },
 		// What src/hooks.client.ts imports: the optimizer's start-up scan does not
 		// reach that file, so without this the first request after a dev-server start

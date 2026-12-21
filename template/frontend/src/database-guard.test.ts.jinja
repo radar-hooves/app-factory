@@ -1,12 +1,12 @@
 /**
- * No development database: the dev proxy and the layout gate reach whatever
- * backend they are pointed at, which may be the app's real one. Both refuse a
- * write to a database that does not declare itself `local`.
+ * The layout gate reaches whatever backend it is pointed at, which may be the
+ * app's real one, and seeds fixtures into it. It refuses a database that does
+ * not declare itself `local`.
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { assertLocalOrAbsent, refuseWritesToNonLocal } from '../database-guard';
+import { assertLocalOrAbsent } from '../database-guard';
 
 function answer(status: number, body: unknown) {
 	vi.stubGlobal('fetch', async () => new Response(JSON.stringify(body), { status }));
@@ -47,43 +47,5 @@ describe('the layout gate', () => {
 		await expect(
 			assertLocalOrAbsent('http://localhost:1', '/api', 'layout gate')
 		).resolves.toBeUndefined();
-	});
-});
-
-describe('the dev proxy', () => {
-	function run(method: string, environment: string | null) {
-		const res = {
-			statusCode: 200,
-			headers: {} as Record<string, string>,
-			body: '',
-			setHeader() {},
-			end(b: string) {
-				this.body = b;
-			}
-		};
-		const next = vi.fn();
-		return refuseWritesToNonLocal(async () => environment)({ method }, res, next).then(() => ({
-			res,
-			next
-		}));
-	}
-
-	it('carries no write to a production backend', async () => {
-		for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
-			const { res, next } = await run(method, 'production');
-			expect(res.statusCode).toBe(403);
-			expect(next).not.toHaveBeenCalled();
-		}
-	});
-
-	it('still carries a read to a production backend', async () => {
-		for (const method of ['GET', 'HEAD', 'OPTIONS']) {
-			expect((await run(method, 'production')).next).toHaveBeenCalled();
-		}
-	});
-
-	it('carries a write to a local backend, and to none', async () => {
-		expect((await run('POST', 'local')).next).toHaveBeenCalled();
-		expect((await run('POST', null)).next).toHaveBeenCalled();
 	});
 });

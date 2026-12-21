@@ -103,26 +103,3 @@ export async function assertLocalOrAbsent(
 		);
 	}
 }
-
-/**
- * Connect middleware for the dev server, before the proxy: a write (anything but
- * GET, HEAD or OPTIONS) is refused with 403 unless the backend declares `local`.
- * A backend that does not answer is no refusal; the proxy fails the request.
- */
-export function refuseWritesToNonLocal(environment: () => Promise<string | null>) {
-	return async (
-		req: { method?: string },
-		res: { statusCode: number; setHeader(k: string, v: string): void; end(body: string): void },
-		next: () => void
-	): Promise<void> => {
-		if (['GET', 'HEAD', 'OPTIONS'].includes(req.method ?? 'GET')) return next();
-		const found = await environment();
-		if (found === null || found === ALLOWED_ENVIRONMENT) return next();
-		res.statusCode = 403;
-		res.setHeader('content-type', 'text/plain');
-		res.end(
-			`The dev server carries no write to a backend whose database is "${found}", not "${ALLOWED_ENVIRONMENT}". ` +
-				`Run a local backend (python -m {{ package_name }}.db.stamp local) and set the dev backend target to it.`
-		);
-	};
-}

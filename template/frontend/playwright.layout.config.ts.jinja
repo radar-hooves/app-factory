@@ -4,8 +4,7 @@ import base from './playwright.config';
 
 // The layout gate reuses the app's own E2E config, so it is signed in the way
 // the E2E suite is: the same webServer boots `vite dev` with the dev identity.
-// Its own globalSetup refuses a backend whose database is not `local`, as the E2E guard does;
-// the dev server it boots refuses a write to one as well (vite.config.ts).
+// Its own globalSetup refuses a backend whose database is not `local`, as the E2E guard does.
 // What the gate sees is the app as its owner does: the E2E identity plus the
 // admin entitlement, so an admin-gated page renders rather than its refusal.
 // LAYOUT_GATE_BASE_URL gates a server already running instead of booting one.
