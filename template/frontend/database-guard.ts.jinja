@@ -1,9 +1,9 @@
 /**
- * The one probe of a backend's database environment, shared by everything that
- * could write through it: the E2E setup (tests/e2e/global-setup.ts), the layout
- * gate (tests/layout/global-setup.ts) and the dev proxy (vite.config.ts). There
- * is no development database, so a backend a fixture or a form writes to may be
- * the app's real one; the route reports `local` only for a throwaway.
+ * The one probe of a backend's database environment, shared by the E2E setup
+ * (tests/e2e/global-setup.ts) and the layout gate (tests/layout/global-setup.ts),
+ * both of which seed fixtures. The dev server points at the app's real database
+ * by design, so a backend they reach may be it; the route reports `local` only
+ * for a throwaway.
  */
 export const ALLOWED_ENVIRONMENT = 'local';
 
