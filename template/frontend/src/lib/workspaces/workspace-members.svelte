@@ -375,7 +375,7 @@
 									{/snippet}
 								</Form.Control>
 								<Form.FieldErrors />
-								<p class="text-muted-foreground text-xs">
+								<p class="text-muted-foreground max-w-prose text-xs text-pretty">
 									An owner may invite and remove members and rename the {noun}; that is all the role
 									decides.
 								</p>
