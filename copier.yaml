@@ -181,6 +181,7 @@ _exclude:
   - "{% if not factory_selftest %}backend/tests/test_version.py{% endif %}"
   - "{% if not factory_selftest %}frontend/src/playwright-config.test.ts{% endif %}"
   - "{% if not factory_selftest %}frontend/src/dev-identity.test.ts{% endif %}"
+  - "{% if not factory_selftest %}frontend/src/database-guard.test.ts{% endif %}"
   - "{% if not factory_selftest %}frontend/src/hooks.client.test.ts{% endif %}"
   - "{% if not factory_selftest %}frontend/src/lib/api/client.test.ts{% endif %}"
   - "{% if not factory_selftest %}frontend/src/lib/api/error.test.ts{% endif %}"
