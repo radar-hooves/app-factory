@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
+// The test reads the webServer list only; the real Playwright loads cold on each import.
+vi.mock('@playwright/test', () => ({
+	defineConfig: (config: unknown) => config,
+	devices: { 'Desktop Chrome': {} }
+}));
+
 describe('Playwright web servers', () => {
 	it('keeps the frontend server by default and appends app servers', async () => {
 		const { default: config } = await import('../playwright.config');
