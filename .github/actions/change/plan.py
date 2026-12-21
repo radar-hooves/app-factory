@@ -1426,6 +1426,7 @@ def plan(
         out.append(
             row
             | {
+                "gated": m.toolchain == "pnpm" and join(m.path, GATE) in tree(repo, head),
                 "test": test,
                 "deploy_now": ship and m.deploy != "none",
                 "build_on": runners(m.change or {}, "build_on"),

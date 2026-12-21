@@ -2788,6 +2788,18 @@ def test_a_gated_members_own_test_on_is_kept_on_a_factory_update(app):
     assert member(plan(repo, head, base), "frontend")["test_on"] == ["self-hosted", "household", "mine"]
 
 
+def test_a_gated_member_is_a_layout_row(app):
+    repo, _ = app
+    base = change(repo, GATED)
+    assert member(plan(repo, change(repo, {"frontend/src/a.ts": "1\n"}), base), "frontend")["gated"] is True
+
+
+def test_an_ungated_member_is_no_layout_row(app):
+    repo, _ = app
+    base = change(repo, answers("v1"))
+    assert member(plan(repo, change(repo, {"frontend/src/a.ts": "2\n"}), base), "frontend")["gated"] is False
+
+
 def test_an_ungated_factory_update_names_no_runner(app):
     repo, _ = app
     base = change(repo, answers("v1"))

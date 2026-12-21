@@ -29,6 +29,7 @@ outputs:
   groups: { description: 'group legs: members that share one runner and run one after another', value: '${{ steps.run.outputs.groups }}' }
   carriers: { description: 'member rows that ship with a library of this run: legs that start once the library legs end', value: '${{ steps.run.outputs.carriers }}' }
   carrier_groups: { description: 'group legs of carriers', value: '${{ steps.run.outputs.carrier_groups }}' }
+  layouts: { description: 'member rows whose layout gate runs, each as a job of its own so a red gate is told from a red test', value: '${{ steps.run.outputs.layouts }}' }
   libraries: { description: 'member rows needing a library leg', value: '${{ steps.run.outputs.libraries }}' }
   deploys: { description: 'root artefacts to build: kind, path, name, markers, runner labels', value: '${{ steps.run.outputs.deploys }}' }
   builds: { description: 'the deploys whose build runs on another runner than their deploy', value: '${{ steps.run.outputs.builds }}' }
