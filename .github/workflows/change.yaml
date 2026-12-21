@@ -319,7 +319,7 @@ jobs:
   # fails the run all the same, and a member does not ship until it passes (wait.sh).
   layout:
     needs: plan
-    if: needs.plan.outputs.layouts != '[]'
+    if: needs.plan.outputs.layouts && needs.plan.outputs.layouts != '[]'
     name: layout ${{ matrix.member.name }}
     runs-on: *member-runs-on
     timeout-minutes: 75
