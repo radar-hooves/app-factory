@@ -35,6 +35,32 @@
 		grid-template-columns: 1fr 2fr;
 		gap: 16px;
 	}
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		margin: -1px;
+		padding: 0;
+		overflow: hidden;
+		clip: rect(0, 0, 0, 0);
+		white-space: nowrap;
+		border: 0;
+	}
+	#board {
+		position: relative;
+		height: 200px;
+	}
+	#board > .card {
+		position: absolute;
+		top: 0;
+		left: 0;
+		width: 30%;
+		height: 80px;
+	}
+	#board > .card + .card {
+		top: 100px;
+		width: 80%;
+	}
 	#toolbar {
 		display: flex;
 		flex-wrap: wrap;
@@ -64,6 +90,12 @@
 			<div>A narrow column</div>
 			<div>A wider column doing another job</div>
 		</section>
+		<div id="board">
+			<p class="sr-only" id="board-help">Arrow keys move the focused card one cell.</p>
+			<div class="sr-only" role="status">Picked up a card</div>
+			<div class="card">A narrow card placed by offsets</div>
+			<div class="card">A wider card placed beneath it</div>
+		</div>
 		<div id="toolbar">
 			<div>A search box that fills its row</div>
 			<div>A chip group wrapped beneath it</div>

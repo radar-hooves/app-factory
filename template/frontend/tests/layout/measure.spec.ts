@@ -27,6 +27,7 @@ test('DOM gate measures capped text, clipped text and short sections at every re
 			`${width}: ${findings}`
 		);
 		assert.ok(!findings.some((f) => /column|short section div/.test(f)), `${width}: ${findings}`);
+		assert.ok(!findings.some((f) => f.includes('board-help')), `${width}: ${findings}`);
 		await page.addStyleTag({
 			content:
 				'#capped { max-width: none; } #short { width: auto; } #clipped { width: auto; overflow: visible; white-space: normal; }'
