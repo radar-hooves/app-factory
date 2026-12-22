@@ -48,7 +48,26 @@
 	}
 	#board {
 		position: relative;
-		height: 200px;
+		height: 300px;
+	}
+	#board > section {
+		position: absolute;
+		left: 0;
+		margin: 0;
+		height: 40px;
+	}
+	#stray {
+		top: 200px;
+		width: 20%;
+	}
+	#stray-wide {
+		top: 250px;
+		width: 80%;
+	}
+	#squeezed {
+		width: 1px;
+		overflow: hidden;
+		white-space: nowrap;
 	}
 	#board > .card {
 		position: absolute;
@@ -86,6 +105,7 @@
 		</section>
 		<section id="short">A section that stops before its wider sibling.</section>
 		<section><p id="clipped">This text is hidden beyond its own box.</p></section>
+		<section><p id="squeezed">A paragraph a reader would see squeezed to one pixel.</p></section>
 		<section id="columns">
 			<div>A narrow column</div>
 			<div>A wider column doing another job</div>
@@ -93,8 +113,10 @@
 		<div id="board">
 			<p class="sr-only" id="board-help">Arrow keys move the focused card one cell.</p>
 			<div class="sr-only" role="status">Picked up a card</div>
-			<div class="card">A narrow card placed by offsets</div>
-			<div class="card">A wider card placed beneath it</div>
+			<div class="card" data-slot="dashboard-card">A narrow card placed by offsets</div>
+			<div class="card" data-slot="dashboard-card">A wider card placed beneath it</div>
+			<section id="stray">An absolutely placed section that is not a card</section>
+			<section id="stray-wide">Its wider sibling beneath it</section>
 		</div>
 		<div id="toolbar">
 			<div>A search box that fills its row</div>

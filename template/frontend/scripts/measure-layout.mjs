@@ -7,12 +7,29 @@ export function measureLayout() {
 	const reading = main.closest('[data-page]')?.getAttribute('data-page') === 'reading';
 	/** @param {Element} el */
 	const name = (el) => el.tagName.toLowerCase() + (el.id ? `#${el.id}` : '');
-	/** A 1 px box is the screen-reader-only idiom (clipped by design), never content a reader sees. */
+	/** The screen-reader-only idiom: at most 1 px each way, overflow hidden, fully clipped. Never content a reader sees. */
+	/** @param {HTMLElement} el */
+	const srOnly = (el) => {
+		const r = el.getBoundingClientRect();
+		const s = getComputedStyle(el);
+		return (
+			r.width <= 1 &&
+			r.height <= 1 &&
+			/hidden|clip/.test(s.overflowX) &&
+			/hidden|clip/.test(s.overflowY) &&
+			(s.clip === 'rect(0px, 0px, 0px, 0px)' || /^inset\(50%/.test(s.clipPath))
+		);
+	};
 	/** @param {Element} el */
 	const visible = (el) => {
 		const r = el.getBoundingClientRect();
 		const style = getComputedStyle(el);
-		return r.width > 1 && r.height > 1 && style.visibility === 'visible';
+		return (
+			r.width > 0 &&
+			r.height > 0 &&
+			style.visibility === 'visible' &&
+			!(el instanceof HTMLElement && srOnly(el))
+		);
 	};
 	/** @param {Element} el */
 	const content = (el) => {
@@ -53,7 +70,7 @@ export function measureLayout() {
 	}
 	// Compare stacked blocks in one column, never side-by-side grid or flex cells.
 	// A wrapping flex row or grid places its cells by design; only block flow or a flex column stacks.
-	// An absolutely positioned child (a dashboard card) is placed by its own offsets, never stacked.
+	// A kit dashboard card is placed by the grid's own offsets, never stacked.
 	for (const parent of [main, ...main.querySelectorAll('div, section, article')]) {
 		const display = getComputedStyle(parent);
 		if (
@@ -64,7 +81,7 @@ export function measureLayout() {
 		const blocks = Array.from(parent.children).filter(
 			(el) =>
 				/^(DIV|SECTION|ARTICLE|TABLE|UL|OL)$/.test(el.tagName) &&
-				!/^(absolute|fixed)$/.test(getComputedStyle(el).position) &&
+				el.getAttribute('data-slot') !== 'dashboard-card' &&
 				visible(el)
 		);
 		for (const el of blocks) {

@@ -26,11 +26,19 @@ test('DOM gate measures capped text, clipped text and short sections at every re
 			findings.some((f) => f.startsWith('short section section#short')),
 			`${width}: ${findings}`
 		);
+		assert.ok(
+			findings.some((f) => f.startsWith('clipped text in p#squeezed')),
+			`${width}: ${findings}`
+		);
+		assert.ok(
+			findings.some((f) => f.startsWith('short section section#stray ')),
+			`${width}: ${findings}`
+		);
 		assert.ok(!findings.some((f) => /column|short section div/.test(f)), `${width}: ${findings}`);
 		assert.ok(!findings.some((f) => f.includes('board-help')), `${width}: ${findings}`);
 		await page.addStyleTag({
 			content:
-				'#capped { max-width: none; } #short { width: auto; } #clipped { width: auto; overflow: visible; white-space: normal; }'
+				'#capped { max-width: none; } #short { width: auto; } #squeezed { width: auto; overflow: visible; white-space: normal; } #stray { width: 80%; } #clipped { width: auto; overflow: visible; white-space: normal; }'
 		});
 		assert.deepEqual(await page.evaluate(measureLayout), []);
 	}
@@ -44,6 +52,8 @@ test('reading prose, padding, hidden content and side-by-side columns stay clean
 	await page.evaluate(() => {
 		document.querySelector('.ds-page')!.setAttribute('data-page', 'reading');
 		document.querySelector('#short')!.remove();
+		document.querySelector('#stray')!.remove();
+		(document.querySelector('#squeezed')!.parentElement as HTMLElement).style.display = 'none';
 		(document.querySelector('#clipped')!.parentElement as HTMLElement).style.display = 'none';
 	});
 	assert.deepEqual(await page.evaluate(measureLayout), []);
