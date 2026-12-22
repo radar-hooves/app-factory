@@ -308,7 +308,10 @@ export function findingLines(report) {
 		const seen = new Set();
 		for (const f of found) {
 			const line = `layout-gate: ${r.path}: ${f.severity}, ${f.criterion}, ${f.width} px, ${f.where}: ${f.what} Fix: ${f.fix}`;
-			if (!seen.has(line)) (lines.push(line), seen.add(line));
+			if (!seen.has(line)) {
+				lines.push(line);
+				seen.add(line);
+			}
 		}
 		for (const f of r.failures ?? []) lines.push(`layout-gate: ${r.path}: ${f}`);
 	}
