@@ -2,6 +2,19 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.25] - 2026-12-22
+
+Need: a tool page whose main block is a table lets the main column take the table's own width, with the column and the aside centred as one pair, and an aside wide enough for a search field and three quick-filter chips on one line (consumer: a household finance app's table pages).
+
+### Changed
+
+- **A tool page with an aside whose main holds a Ledger or RecordList sizes its main to the table** (`width: fit-content`, still capped at 84rem), so no band of ground stands between a table narrower than 84rem and the aside.
+- **`--ds-page-aside-tool` is `clamp(22rem, 31cqi, 36rem)`** (was `20rem, 24cqi, 36rem`): about 432px at a 1393px region, 576px at 2550px.
+
+### Consumer must change
+
+Nothing; take `^2026.12.25`. The table's width is now its content's: a Ledger on such a page that sat at 84rem in the wide layout shrinks to its columns, so set `layout="wide"` on one that must keep the wide column set. Re-judge tool pages with an aside.
+
 ## [2026.12.24] - 2026-12-20
 
 Need: `sr-only` text anywhere in a page inside the app shell must not grow the shell's scroll height (consumer: a household app's inbox page scrolled 10,000 to 21,000 px of empty space and clipped a line on phones). The shell's own scroll container was already `relative`; the cause is a nested `overflow` scroller with no position, whose absolutely positioned hidden text escapes its clip and adds its offset to the shell.

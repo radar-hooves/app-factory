@@ -1957,6 +1957,13 @@
 {:else if surface === 'ledger' && params.has('page')}
 	<!-- The ledger as a tool page's last block, under a header and a summary: a phone's list scrolls with the page. -->
 	<AppShell nav={[{ label: 'Spending', href: '#/spending', icon: LayoutDashboard }]} currentPath="#/spending" brandTitle="Harness" title="Transactions" onSearch={() => {}} pageType="tool">
+		{#if params.get('aside') === '1'}
+			<PageAside label="Find">
+				<Panel title="Find" data-probe="page-aside-card">
+					<p class="text-sm">A search field and three quick filters.</p>
+				</Panel>
+			</PageAside>
+		{/if}
 		<PageContainer>
 			<PageLead title="Transactions" byline="1,204 lines since 1 July, newest first." />
 			<div class="bg-card h-40 flex-none rounded-lg border p-4 text-sm" data-probe="ledger-summary">A summary and its filters.</div>

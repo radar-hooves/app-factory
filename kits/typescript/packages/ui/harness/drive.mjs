@@ -2133,6 +2133,32 @@ if (!fixture) {
 		await context.close();
 	}
 
+	// A tool whose main block is a table takes the table's own width, and the
+	// aside is wide enough for a search field and three chips on one line
+	//: no band between table and aside, the pair centred.
+	for (const width of [2550, 1728]) {
+		const where = `tool table + aside @${width}px`;
+		const { context, page } = await open('surface=ledger&page=1&aside=1', { width, height: 1100 });
+		await page.waitForSelector('aside.ds-page-aside');
+		await page.evaluate(() => document.fonts.ready);
+		const g = await page.evaluate(() => {
+			const box = (s) => document.querySelector(s).getBoundingClientRect();
+			const frame = box('.ds-page');
+			const main = box('.ds-page-main');
+			const table = box('[data-slot="ledger"]');
+			const aside = box('.ds-page-aside');
+			return { left: main.left - frame.left, right: frame.right - aside.right, band: aside.left - table.right, aside: aside.width, region: frame.width };
+		});
+		check(`${where}: the table's right edge is within one gutter of the aside`, g.band <= 56, JSON.stringify(g));
+		check(
+			`${where}: the aside is 31% of the region, between 22rem and 36rem`,
+			Math.abs(g.aside - Math.min(36 * 16, Math.max(22 * 16, 0.31 * g.region))) <= 1,
+			JSON.stringify(g)
+		);
+		if (width === 2550) check(`${where}: the pair is centred in the frame`, Math.abs(g.left - g.right) <= 1, JSON.stringify(g));
+		await context.close();
+	}
+
 	// A pane beside an aside: the pane is flush against the rail, the content
 	// between the two never claims the pane's width, and nothing overflows the
 	// frame, wherever the layout gate judges (godswood, radar-hooves/master-project#567).

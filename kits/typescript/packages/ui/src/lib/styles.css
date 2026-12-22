@@ -369,7 +369,7 @@
 	   ──────────────────────────────────────────────────────────────────────── */
 	--ds-page-reading: 44rem;
 	--ds-page-aside: 20rem;
-	--ds-page-aside-tool: clamp(20rem, 24cqi, 36rem);
+	--ds-page-aside-tool: clamp(22rem, 31cqi, 36rem);
 	--ds-page-tool-main: 84rem;
 	--ds-page-aside-gap: 3rem;
 	--ds-page-pane: var(--ds-shell-rail-width);
@@ -1489,6 +1489,14 @@
 
 	.ds-page[data-page='tool'][data-aside='column'] > .ds-page-main {
 		max-width: var(--ds-page-tool-main);
+	}
+
+	/* A tool whose main block is a table takes the table's own width, up to the
+	   same cap, so the pair centres with no band of ground between table and aside. */
+	.ds-page[data-page='tool'][data-aside='column']
+		> .ds-page-main:has(> :is([data-slot='record-list'], [data-slot='ledger']), > [data-slot='page-container'] > :is([data-slot='record-list'], [data-slot='ledger'])) {
+		flex: 0 1 auto;
+		width: fit-content;
 	}
 
 	/* The pane: flush against the rail, as wide as the rail and folded as
