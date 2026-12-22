@@ -210,6 +210,35 @@ const midProbe = (page, id) => () =>
 	s = await snap(page);
 	check('arranging shows a handle per unpinned card (28 move + 28 resize)', s.handles === 56, `handles ${s.handles}`);
 	check('arranging paints the dot grid', await page.evaluate(() => getComputedStyle(document.querySelector('[data-slot=dashboard-grid]')).backgroundImage.includes('radial-gradient')), 'background-image radial-gradient');
+	// A card's own strip: in the header beside the title, truncating before it, and clicked, never dragged by.
+	const strip = await page.evaluate(() => {
+		const cards = [...document.querySelectorAll('[data-slot=dashboard-card]')];
+		const bad = [];
+		let truncated = 0;
+		for (const c of cards) {
+			const h = c.querySelector('h3');
+			const st = c.querySelector('[data-slot=dashboard-card-strip]');
+			if (!st || !st.querySelector('[data-strip-link]')) { bad.push(`${c.dataset.id} no strip`); continue; }
+			const hr = h.getBoundingClientRect();
+			const sr = st.getBoundingClientRect();
+			if (sr.left < hr.right - 0.5 || sr.height > 34) bad.push(`${c.dataset.id} strip placed ${Math.round(sr.left)}<${Math.round(hr.right)}`);
+			if (st.scrollWidth > st.clientWidth) truncated++;
+			if (h.scrollWidth > h.clientWidth && sr.width > 2) bad.push(`${c.dataset.id} title truncated while strip is ${Math.round(sr.width)}px`);
+		}
+		return { cards: cards.length, bad, truncated };
+	});
+	check('every card shows its strip right of the title; the title truncates only once the strip is gone', strip.bad.length === 0 && strip.cards === 30, `cards ${strip.cards}, problems ${strip.bad.slice(0, 3).join('; ')}, strips truncated ${strip.truncated}`);
+	{
+		const link = await page.locator('[data-id=c0] [data-strip-link]').boundingBox();
+		const was = await snap(page);
+		await page.mouse.move(link.x + 3, link.y + 3);
+		await page.mouse.down();
+		for (let i = 1; i <= 20; i++) await page.mouse.move(link.x + 3 + i * 10, link.y + 3 + i * 10);
+		await page.mouse.up();
+		await page.waitForTimeout(400);
+		const now = await snap(page);
+		check('pressing a strip link does not start a drag', !moved(was.cards.c0, now.cards.c0) && now.puts === was.puts, `c0 ${was.cards.c0.x | 0},${was.cards.c0.y | 0}→${now.cards.c0.x | 0},${now.cards.c0.y | 0}, PUTs ${was.puts}→${now.puts}`);
+	}
 	const base = { renders: s.renders, fetches: s.fetches };
 	let before = s;
 	const flat = (name, now) => check(`${name}: render and fetch counts flat`, now.renders === base.renders && now.fetches === base.fetches, `renders ${base.renders}→${now.renders}, fetches ${base.fetches}→${now.fetches}`);

@@ -11,12 +11,13 @@
 	captured at pointer-down, never from the live one.
 -->
 <script lang="ts">
-	import { tick, untrack } from 'svelte';
+	import { tick, untrack, type Snippet } from 'svelte';
 	import { cn } from '#lib/utils.js';
 	import Grip from '#lib/icons/dots-six-vertical.svelte';
 	import Pin from '#lib/icons/push-pin.svelte';
 	import X from '#lib/icons/x.svelte';
 	import { Button } from '../button/index.js';
+	import CardBody from './dashboard-card-body.svelte';
 	import {
 		clampSize,
 		compact,
@@ -119,6 +120,8 @@
 	let content = $state.raw<Record<string, Entry>>({});
 	/** DOM order: reading order (y, then x) after every committed gesture, never mid-gesture. */
 	let ids = $state.raw<string[]>([]);
+	/** id -> what the card's body put in its header strip. */
+	let strips = $state<Record<string, Snippet | undefined>>({});
 	let drag = $state<Drag | null>(null);
 	let holdRows = $state(0);
 	let width = $state(0);
@@ -298,7 +301,7 @@
 		const t = e.target as Element;
 		const handle = t.closest<HTMLElement>('[data-handle]');
 		const card = t.closest<HTMLElement>('[data-id]');
-		if (!handle || !card || t.closest('button')) return;
+		if (!handle || !card || t.closest('button, a')) return;
 		const id = card.dataset.id!;
 		const p = place[id];
 		const mode = handle.dataset.handle as 'move' | 'resize';
@@ -647,7 +650,15 @@
 					{#if canEdit}
 						<Grip class="text-muted-foreground size-4 flex-none" />
 					{/if}
-					<h3 class="text-heading min-w-0 flex-1 truncate text-sm font-semibold">{titleOf(id)}</h3>
+					<h3 class="text-heading min-w-0 grow truncate text-sm font-semibold">{titleOf(id)}</h3>
+					{#if strips[id]}
+						<div
+							data-slot="dashboard-card-strip"
+							class="text-muted-foreground min-w-0 shrink-[1000] truncate text-xs whitespace-nowrap"
+						>
+							{@render strips[id]!()}
+						</div>
+					{/if}
 					{#if canEdit}
 						<Button
 							variant="ghost"
@@ -669,7 +680,7 @@
 					{/if}
 				</div>
 				<div class="min-h-0 flex-1 overflow-hidden p-2.5">
-					{#if Body && entry}<Body config={entry.config} />{:else}<p class="text-muted-foreground text-xs">This card is not available in this app.</p>{/if}
+					{#if Body && entry}<CardBody body={Body} config={entry.config} setStrip={(c) => (strips[id] = c)} />{:else}<p class="text-muted-foreground text-xs">This card is not available in this app.</p>{/if}
 				</div>
 				{#if canEdit && !pinned}
 					<div

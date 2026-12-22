@@ -1,4 +1,5 @@
 export { default as DashboardGrid } from './dashboard-grid.svelte';
+export { default as DashboardCardStrip } from './dashboard-card-strip.svelte';
 export { default as Dashboard } from './dashboard.svelte';
 export { default } from './dashboard.svelte';
 export {

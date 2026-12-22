@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DashboardCardStrip from '../dist/components/ui/dashboard/dashboard-card-strip.svelte';
 	/**
 	 * A dashboard card body at the weight of a real one: it loads its data once
 	 * per mount, keyed by its config, and draws a 200-point SVG. `__renders`
@@ -31,6 +32,8 @@
 
 	const path = $derived(series.map((v, i) => `${i ? 'L' : 'M'}${(i * 300) / 199},${100 - v}`).join(''));
 </script>
+
+<DashboardCardStrip><span data-strip-period>{config.n} to 21 December</span> · <a href="#review" data-strip-link>Review</a></DashboardCardStrip>
 
 {#if config.mode === 'text'}
 	<p data-phone-text class="text-sm">A short note.</p>

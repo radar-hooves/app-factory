@@ -2,6 +2,31 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.25] - 2026-12-23
+
+Need: a dashboard card puts a small piece of its own context at the right of its header strip, beside the title: a period ("Income · 2026 to 21 December") or one action link ("Review budget lines"), read from the same data as the card body (consumer: a household finance app's spending page, which drew both in the strip and could only put them in the body).
+
+### Added
+
+- **`DashboardCardStrip`** (`@poodle64/ui/dashboard`). Render it anywhere in a card body; it draws nothing there, and the grid shows its children in that card's header strip, right of the title, from the body's own state. It truncates (ellipsis) before the title does, sits beside the drag handle, pin and remove buttons without touching them, and a link or button in it is pressed, never dragged by. A card body is still a plain component that gets `{ config }`.
+
+### Changed
+
+- **Pressing a link in a card's header no longer starts a drag**, as a button never did.
+
+### Consumer must change
+
+Nothing; take `^2026.12.25` to use it:
+
+```svelte
+<script lang="ts">
+	import { DashboardCardStrip } from '@poodle64/ui/dashboard';
+	let { config } = $props();
+</script>
+
+<DashboardCardStrip>{period} · <a href="/budget">Review budget lines</a></DashboardCardStrip>
+```
+
 ## [2026.12.24] - 2026-12-20
 
 Need: `sr-only` text anywhere in a page inside the app shell must not grow the shell's scroll height (consumer: a household app's inbox page scrolled 10,000 to 21,000 px of empty space and clipped a line on phones). The shell's own scroll container was already `relative`; the cause is a nested `overflow` scroller with no position, whose absolutely positioned hidden text escapes its clip and adds its offset to the shell.

@@ -1342,6 +1342,7 @@ Exports on the instance (`bind:this`): `fit()`, `focus(id)` (select and frame th
 - **Chrome.** The switcher, Arrange / Done and the actions menu (new, reset to a preset, delete) sit in a toolbar row above the grid; the palette of declared components appears while arranging.
 - **Saving.** Every committed gesture (a drop, a keyboard step) saves once with the version it was read at; on a stale version the server's copy is shown and a toast says so.
 - **Keyboard and touch.** A focused card moves with the arrows and resizes with Shift and the arrows; Escape cancels a drag. On touch a long press arms the drag, so a swipe still scrolls. Moves are announced in an `aria-live` region.
+- **Card strip.** A card shows a period or one action link at the right of its header, beside the title: render `<DashboardCardStrip>` anywhere in its body (`import { DashboardCardStrip } from '@poodle64/ui/dashboard'`). Its children are drawn in the strip from the body's own state, truncate before the title does, and a link in it is clicked, never dragged by.
 - **Narrow.** Below 768 px of the grid's own width it is one column in reading order with no editing.
 - **`DashboardGrid`** is the grid alone (`items`, `components`, `constraints`, `titles`, `editing`, `onchange`, `onremove`, `onpin`) for an app that persists layouts itself. The layout maths (`compact`, `moveElement`, `resolveMove`, `resolveResize`, `firstFree`) is a port of react-grid-layout's core (MIT, notice kept in the file), checked against the npm package by a seeded fuzz test.
 
