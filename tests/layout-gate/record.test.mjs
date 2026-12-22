@@ -900,6 +900,17 @@ test('a ruling covers the named finding class on the named routes only, and the 
 	rule(ruling());
 	find();
 	assert.equal(check().status, 1);
+	// a recorded failure (an HTTP 500, a sideways scroll) is never ruled, whatever the findings
+	find(major('width'));
+	assert.equal(check().status, 0);
+	const failing = JSON.parse(readFileSync(path.join(fe, RECORD), 'utf8'));
+	failing.routes['/a'].failures = ['1280 px: server error (HTTP 500)'];
+	writeFileSync(path.join(fe, RECORD), JSON.stringify(failing));
+	const failed = check();
+	assert.equal(failed.status, 1);
+	assert.match(failed.stderr, /\/a judges fix on this tree/);
+	delete failing.routes['/a'].failures;
+	writeFileSync(path.join(fe, RECORD), JSON.stringify(failing));
 	// a malformed ruling refuses the change, saying why
 	find(major('width'));
 	rule(ruling({ ruledOn: '15/12/2026' }));

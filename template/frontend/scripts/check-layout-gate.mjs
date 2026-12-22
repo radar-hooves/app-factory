@@ -83,9 +83,11 @@ export function parseRulings(text) {
 	return list;
 }
 
-/** The rulings that cover every major finding the record holds for a route, or null: no findings
+/** The rulings that cover every major finding the record holds for a route, or null: not a fix, a
+ * measured failure recorded (a ruling is a judge's opinion; a failure is a fact), no findings
  * recorded, a major one of a class no ruling names for the route, or no ruling at all. */
 export function ruledBy(route, entry, rulings) {
+	if (entry?.verdict !== 'fix' || entry.failures?.length) return null;
 	const major = (entry?.findings ?? []).filter((f) => f.severity !== 'minor');
 	if (!major.length) return null;
 	const covering = major.map((f) =>
