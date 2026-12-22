@@ -102,22 +102,27 @@ jobs:
       - name: Verify the index serves our wheel, not the PyPI mirror
         run: |
           set -euo pipefail
+          # The index refuses an anonymous read, so log in and install as a consumer does.
+          # devpi lists an upload a moment after the POST returns, hence the poll.
+          export UV_INDEX_KIT_USERNAME="${DEVPI_USER}"
+          export UV_INDEX_KIT_PASSWORD
+          UV_INDEX_KIT_PASSWORD="$(keyring get "${INDEX_URL}" "${DEVPI_USER}")" && [ -n "${UV_INDEX_KIT_PASSWORD}" ] ||
+            { echo "::error::keyring has no login for ${INDEX_URL} as ${DEVPI_USER}"; exit 1; }
+          echo "::add-mask::${UV_INDEX_KIT_PASSWORD}"
           for pkg in kits/python/*/; do
             name="$(basename "${pkg}")"
-            # Read the page whole, then grep it: `curl | grep -q` under pipefail
-            # fails on a match whenever grep exits before curl finishes writing
-            # (SIGPIPE), about one run in three on this page. devpi also lists an
-            # upload a moment after the POST returns, hence the poll.
             served=false
             for _ in $(seq 1 15); do
-              page="$(curl -s "${INDEX_URL}+simple/${name}/")"
-              if grep -q "${name//-/_}-${STAMP}" <<<"${page}"; then served=true; break; fi
+              if out="$(uv pip install --quiet --no-config --no-cache --no-deps --only-binary :all: \
+                --target "$(mktemp -d -p "${RUNNER_TEMP}")" --default-index "kit=${INDEX_URL}+simple/" \
+                "${name}==${STAMP}" 2>&1)"; then served=true; break; fi
               sleep 2
             done
             if "${served}"; then
               echo "verified: ${name} ${STAMP} served from poodle64/prod"
             else
-              echo "::error::${name} ${STAMP} is not on poodle64/prod"
+              printf '%s\n' "${out}"
+              echo "::error::${name} ${STAMP} could not be installed from the index"
               exit 1
             fi
           done
