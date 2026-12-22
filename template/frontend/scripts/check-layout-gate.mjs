@@ -25,6 +25,11 @@
 // GitHub's storage or the repo: the push after the merge reads the same judgement of the same
 // tree instead of asking again, and no job holds a credential that can push.
 // A change that redraws nothing is never asked.
+// A ruling (RULINGS, a committed file the app's owner reviews like code) records who ruled, when, on
+// which finding class (a judge criterion) and on which routes by name. A route judged fix whose every
+// major finding is of a class a ruling names for that route is ruled: it no longer refuses the change,
+// and its verdict and findings still print, marked as ruled. A major finding of any other class, or a
+// route no ruling names, refuses as before.
 // A verdict carried from a baseline commit (`baseline` in the record) is fetched when the clone lacks it.
 //   CHANGE_BASE  the commit the change is measured from (the pipeline's plan); by hand, the
 //                merge-base with origin/main.
@@ -37,6 +42,18 @@ import { RECORD, drawnFiles, renders, routeKey, routesFromChanges } from './layo
 // What a factory update is judged on, whatever it changed: the home and the factory's own
 // settings page, both drawn in the shell. Six judge calls an app.
 export const SHELL_ROUTES = ['/', '/settings'];
+export const RULINGS = '.layout-gate-rulings.json';
+const CRITERIA = [
+	'legibility',
+	'hierarchy',
+	'typography',
+	'alignment',
+	'edges',
+	'width',
+	'ai-tells',
+	'colour-and-icons',
+	'craft'
+];
 const ANSWERS = '../.copier-answers.yml';
 const STORE = process.env.LAYOUT_GATE_STORE ?? '/var/lib/github-runner-home/shared/layout-gate';
 const KEY_FILE = process.env.LAYOUT_GATE_KEY_FILE ?? '/etc/litellm/layout-gate';
@@ -44,6 +61,39 @@ const GATEWAY = process.env.LAYOUT_GATE_URL ?? 'http://172.38.0.8:4000';
 
 // A route that lands on another page stands as recorded; only a judged fix is a failure.
 const standing = (r) => r.verdict === 'ship' || r.verdict === 'redirect';
+/** The rulings in `text` (RULINGS' content): `{ "rulings": [{ ruledBy, ruledOn: "YYYY-MM-DD", criterion, routes: ["/path"], reason }] }`. Throws on a malformed one. */
+export function parseRulings(text) {
+	const list = JSON.parse(text)?.rulings;
+	if (!Array.isArray(list)) throw new Error(`${RULINGS} holds no "rulings" list`);
+	list.forEach((r, i) => {
+		const bad = (what) => {
+			throw new Error(`${RULINGS} ruling ${i + 1}: ${what}`);
+		};
+		for (const k of ['ruledBy', 'reason'])
+			if (typeof r?.[k] !== 'string' || !r[k].trim()) bad(`${k} is required`);
+		if (!/^\d{4}-\d{2}-\d{2}$/.test(r.ruledOn ?? '')) bad('ruledOn is a YYYY-MM-DD date');
+		if (!CRITERIA.includes(r.criterion)) bad(`criterion is one of ${CRITERIA.join(', ')}`);
+		if (
+			!Array.isArray(r.routes) ||
+			!r.routes.length ||
+			!r.routes.every((p) => typeof p === 'string' && p.startsWith('/'))
+		)
+			bad('routes names the covered routes, each starting with /');
+	});
+	return list;
+}
+
+/** The rulings that cover every major finding the record holds for a route, or null: no findings
+ * recorded, a major one of a class no ruling names for the route, or no ruling at all. */
+export function ruledBy(route, entry, rulings) {
+	const major = (entry?.findings ?? []).filter((f) => f.severity !== 'minor');
+	if (!major.length) return null;
+	const covering = major.map((f) =>
+		rulings.find((r) => r.criterion === f.criterion && r.routes.includes(route))
+	);
+	return covering.every(Boolean) ? [...new Set(covering)] : null;
+}
+
 const ask = (routes) =>
 	`run \`pnpm layout-gate ${routes.join(' ') || '<the routes that show it>'}\` and commit ${RECORD}`;
 const list = (routes) => `${routes.join(', ')} ${routes.length > 1 ? 'judge' : 'judges'}`;
@@ -71,7 +121,7 @@ export function owed(now, was, record, update) {
 
 /** Why the change at `now` (path → blob) cannot land over `was`, or null when it can.
  * `before` is the base's record; `update` says the factory's _commit moved. */
-export function refusal(now, was, record, { update = false, before = null } = {}) {
+export function refusal(now, was, record, { update = false, before = null, rulings = [] } = {}) {
 	const changed = [...now].filter(([p, blob]) => was.get(p) !== blob).map(([p]) => p);
 	if (!changed.length && now.size === was.size) return null;
 	const { want, need } = owed(now, was, record, update);
@@ -124,7 +174,7 @@ export function refusal(now, was, record, { update = false, before = null } = {}
 		const fix = need.filter((p) => {
 			const now = record.routes[p];
 			const was = before?.routes?.[p];
-			if (standing(now)) return false;
+			if (standing(now) || ruledBy(p, now, rulings)) return false;
 			// A page this change redrew itself ships, whatever it judged before.
 			if (want.includes(p)) return true;
 			// A route already at fix by the same judge is the backlog's, not this change's, whatever
@@ -135,7 +185,9 @@ export function refusal(now, was, record, { update = false, before = null } = {}
 			return `${list(fix)} fix on this tree, and an app's own redraw lands only when every route it shows on ships or already judged fix before it, by the same judge; the record names each sample's call.`;
 		return null;
 	}
-	const fix = judged.filter((p) => !standing(record.routes[p]));
+	const fix = judged.filter(
+		(p) => !standing(record.routes[p]) && !ruledBy(p, record.routes[p], rulings)
+	);
 	const fell = fix.filter((p) => {
 		const was = before?.routes?.[p];
 		const now = record.routes[p];
@@ -256,6 +308,13 @@ function main() {
 	const base =
 		process.env.CHANGE_BASE ||
 		(process.env.CI ? '' : git('merge-base', 'origin/main', 'HEAD').stdout.trim() || 'HEAD');
+	let rulings = [];
+	try {
+		if (existsSync(RULINGS)) rulings = parseRulings(readFileSync(RULINGS, 'utf8'));
+	} catch (e) {
+		console.error(`layout gate: ${e.message}`);
+		return 1;
+	}
 	let why;
 	if (!base) why = unmeasured(now, record);
 	else {
@@ -300,12 +359,14 @@ function main() {
 		if (repo)
 			for (const p of update ? Object.keys(record?.routes ?? {}) : owedHere) {
 				const r = record?.routes?.[p];
-				if (r?.tree === routeKey(now, p))
+				if (r?.tree === routeKey(now, p)) {
+					const ruled = ruledBy(p, r, rulings);
 					console.log(
-						`layout gate: ${p} judges ${r.verdict}${(r.findings ?? []).map((f) => `; ${f.criterion} at ${f.width}px: ${f.what}`).join('')}`
+						`layout gate: ${p} judges ${r.verdict}${(r.findings ?? []).map((f) => `; ${f.criterion} at ${f.width}px: ${f.what}`).join('')}${ruled && !standing(r) ? ` (ruled: ${ruled.map((x) => `${x.criterion}, ${x.ruledBy} on ${x.ruledOn}`).join('; ')})` : ''}`
 					);
+				}
 			}
-		why = refusal(now, was_, record, { update, before });
+		why = refusal(now, was_, record, { update, before, rulings });
 	}
 	if (why) {
 		console.error(`layout gate: ${why}`);

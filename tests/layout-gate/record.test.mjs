@@ -858,3 +858,52 @@ test('a fix verdict\'s findings are printed for the log, a ship\'s are not', () 
 		'layout-gate: /c: 390 px: blank'
 	]);
 });
+
+test('a ruling covers the named finding class on the named routes only, and the verdict still prints', () => {
+	const major = (criterion) => ({ severity: 'major', criterion, width: 1728, where: 'table', what: 'x', fix: 'y' });
+	const ruling = (over = {}) => ({
+		ruledBy: 'the director',
+		ruledOn: '2026-12-15',
+		criterion: 'width',
+		routes: ['/a'],
+		reason: 'registers run full width',
+		...over
+	});
+	const rule = (...rulings) => put('.layout-gate-rulings.json', JSON.stringify({ rulings }));
+	const find = (...findings) => {
+		const record = JSON.parse(readFileSync(path.join(fe, RECORD), 'utf8'));
+		record.routes['/a'].findings = findings;
+		writeFileSync(path.join(fe, RECORD), JSON.stringify(record));
+	};
+	answers('v1');
+	put('src/routes/a/+page.svelte', '<p>a, ruled</p>\n');
+	assert.equal(judge({ '/a': 'fix' }).status, 0);
+
+	// no ruling file: refused as before
+	find(major('width'));
+	assert.equal(check().status, 1);
+	// a width finding on a route the ruling names lands, and prints marked as ruled
+	rule(ruling());
+	const ok = check({ CHANGE_BASE: base, CI: 'true', GITHUB_REPOSITORY: 'o/r' });
+	assert.equal(ok.status, 0, ok.stderr);
+	assert.match(ok.stdout, /\/a judges fix; width at 1728px: x \(ruled: width, the director on 2026-12-15\)/);
+	// a finding of another class on the same route still refuses
+	find(major('width'), major('hierarchy'));
+	assert.equal(check().status, 1);
+	// a minor finding never needed ruling
+	find(major('width'), { ...major('hierarchy'), severity: 'minor' });
+	assert.equal(check().status, 0);
+	// a ruling that does not name the route covers nothing
+	rule(ruling({ routes: ['/b'] }));
+	assert.equal(check().status, 1);
+	// a fix with no findings recorded is not covered
+	rule(ruling());
+	find();
+	assert.equal(check().status, 1);
+	// a malformed ruling refuses the change, saying why
+	find(major('width'));
+	rule(ruling({ ruledOn: '15/12/2026' }));
+	const bad = check();
+	assert.equal(bad.status, 1);
+	assert.match(bad.stderr, /ruling 1: ruledOn is a YYYY-MM-DD date/);
+});
