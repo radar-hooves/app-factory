@@ -65,10 +65,17 @@ def test_update_across_the_dropped_script_repoints_lint_colour(tmp_path: Path) -
     _git(app, "add", ".")
     _git(app, "commit", "-qm", "chore: stamp")
     # The update's floor task re-locks with uv and pnpm, which need the private index; the lock is not under test.
+    # BEFORE's own tasks also call the retired parity command (no later release does) and read the manifest it writes;
+    # that manifest is not under test either.
     shims = tmp_path / "shims"
     shims.mkdir()
-    for tool in ("uv", "pnpm"):
-        (shims / tool).write_text("#!/bin/sh\nexit 0\n")
+    bodies = {
+        "uv": "#!/bin/sh\nexit 0\n",
+        "pnpm": "#!/bin/sh\nexit 0\n",
+        "household-precommit-template-parity": "#!/bin/sh\necho '{\"deps\": {}}' > .template-parity.json\n",
+    }
+    for tool, body in bodies.items():
+        (shims / tool).write_text(body)
         (shims / tool).chmod(0o755)
     env = {**os.environ, "PATH": f"{shims}:{os.environ['PATH']}"}
     _copier(app, "update", "--vcs-ref=HEAD", env=env)
