@@ -142,7 +142,7 @@ const screen = (width: number, i: number) =>
 	width < 768 ? 'a phone' : i === 0 ? 'a desktop monitor (his main screen)' : 'a laptop';
 
 // A reading page's measure is the type scale's, so its prose column never fills a wide screen.
-const READING = `This is a reading page: one centred column sized for prose. Prose held at a readable measure, with bands beside it, is its design and never a width fault at any width; a short list or table (a few dozen rows, a couple of columns) held at its readable width and centred is the layout rule's §4 case: the space around it is margin, never a fault, and never a reason to add a pane with no job of its own. A long or wide table, a grid or a dashboard held in that column still is a fault.
+const READING = `This is a reading page: prose keeps its reading measure, and tables run as wide as their columns need. Where content offers too little for panes with distinct jobs, centre it at its readable width and treat surrounding space as margin. All other layout criteria remain in force, including necessary list-detail panes, clipped columns and dashboard composition.
 
 `;
 
