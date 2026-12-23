@@ -2,6 +2,19 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.26] - 2026-12-23
+
+Need: a pressed filter chip can be told from an unpressed one by sight (consumer: a household app, app-factory#285). A pressed `info`, `success` or `neutral` chip was the same muted text as the rest.
+
+### Changed
+
+- **`DataTableToolbar`'s pressed chip is filled, outlined and heavier.** Its text is full strength; `warning` and `error` keep their status colour. The outline marks it on a card, which has the fill's own colour. Text on the fill is at least 5.04:1 on the default palette, light and dark.
+- Every chip has padding and a keyboard focus ring, so a row of chips is wider: on a phone two groups that shared a line may take two.
+
+### Consumer must change
+
+Nothing; take `^2026.12.26`. An app that styles the pressed chip itself deletes that override. A page with this toolbar looks different, so the layout gate judges it again.
+
 ## [2026.12.25] - 2026-12-23
 
 Need: the feedback widget hands its report to an app's own intake route, so an app whose reports must pass a redactor and a triage step before anything is stored keeps that path while using the widget (consumer: a household app, app-factory#281).

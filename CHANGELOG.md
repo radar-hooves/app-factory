@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: a pressed filter chip can be told from an unpressed one by sight (consumer: a household app, app-factory#285). `DataTableToolbar`'s pressed chip is filled, outlined and heavier (`@poodle64/ui` 2026.12.26, the stamp's new floor). Consumer must change: take the update; an app that styles the pressed chip itself deletes that override.
+
 Need: a script driving a stamped app's plain dev server cannot write made-up data into the live database (consumer: every stamped app, app-factory#278). `vite.config.ts` refuses a write (anything but GET, HEAD or OPTIONS) with a 403 unless the backend answers, for that request, that its database is `local`; `production`, any other answer, an error status, a timeout and nothing answering are all refused. The message, in the backend's own error envelope so the app's toast shows it, says what was found and how to go on. Reads are unchanged, so development still reads the real database. `<APP>_DEV_WRITE_PRODUCTION=true pnpm dev` lets writes through for that run and says so at startup. The guard is `devWriteGuard` in `frontend/database-guard.ts`; it tries the probe under `/api` and at the root. `/api/system/database-environment` is exempt from the rate limit, since the dev server asks it before every write. A WebSocket opened through the proxy is not covered. Consumer must change:
 
 - Take the update and regenerate `.template-parity.json`.

@@ -77,14 +77,22 @@
 
 	<!-- Chip groups -->
 	{#each chipGroups as group (group.columnId)}
-		<div class="flex min-w-0 flex-wrap items-center gap-1.5">
+		<div class="flex min-w-0 flex-wrap items-center gap-1">
 			{#each group.chips as chip (chip.value)}
+				{@const pressed = group.activeValue === chip.value}
+				<!-- The pressed fill is surface-2: on surface-3, dark error ink is under 4.5:1.
+				     A card is surface-2 too, so the hairline marks the chip there. Warning and
+				     error keep their status ink when pressed. -->
 				<button
 					type="button"
-					aria-pressed={group.activeValue === chip.value}
-					class="ds-chip {group.activeValue === chip.value
-						? `ds-chip-${chip.status}`
-						: 'ds-chip-neutral'}"
+					aria-pressed={pressed}
+					class={[
+						'ds-chip rounded-sm px-2 py-0.5 transition-colors',
+						pressed ? `ds-chip-${chip.status}` : 'ds-chip-neutral',
+						'focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none',
+						'aria-pressed:bg-surface-2 aria-pressed:inset-ring aria-pressed:inset-ring-border not-aria-pressed:hover:text-foreground aria-pressed:font-semibold',
+						chip.status !== 'warning' && chip.status !== 'error' && 'aria-pressed:text-foreground'
+					]}
 					onclick={() => group.onSelect(chip.value)}
 				>
 					{chip.label}
