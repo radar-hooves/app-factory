@@ -4,6 +4,16 @@
 	// below its `let`s, so a type both declared and referenced there turns
 	// into "used before its declaration".
 	type WidgetState = 'idle' | 'submitting' | 'done' | 'error';
+
+	/** What the widget gathers: the factory's body, which `toBody` may reshape. */
+	export type FeedbackReport = {
+		message: string;
+		route: string;
+		user_agent: string;
+		viewport: { width: number; height: number };
+		session_id: string | null;
+		screenshot: string | null;
+	};
 </script>
 
 <script lang="ts">
@@ -43,11 +53,17 @@
 		team = 'support',
 		/** Fired with the id the endpoint returned, once, on the success leg. */
 		onSubmitted,
+		/** Reshapes the report into the body an app's own intake route takes. Default: the report as is. */
+		toBody = (report: FeedbackReport): unknown => report,
+		/** Reads the reference to show from the route's JSON reply. Default: its `id`. */
+		toId = (reply: unknown): string => (reply as { id: string }).id,
 		/** The request function; the app's own where its API client stamps every call (View as colleague, workspace). */
 		fetch: send
 	}: {
 		endpoint?: string;
 		fetch?: typeof fetch;
+		toBody?: (report: FeedbackReport) => unknown;
+		toId?: (reply: unknown) => string;
 		team?: string;
 		onSubmitted?: (id: string) => void;
 	} = $props();
@@ -93,14 +109,16 @@
 			const response = await (send ?? fetch)(endpoint, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({
-					message: form.data.message,
-					route: location.pathname,
-					user_agent: navigator.userAgent,
-					viewport: { width: window.innerWidth, height: window.innerHeight },
-					session_id: getSessionId(),
-					screenshot
-				})
+				body: JSON.stringify(
+					toBody({
+						message: form.data.message,
+						route: location.pathname,
+						user_agent: navigator.userAgent,
+						viewport: { width: window.innerWidth, height: window.innerHeight },
+						session_id: getSessionId(),
+						screenshot
+					})
+				)
 			});
 
 			if (response.status === 422) {
@@ -140,7 +158,7 @@
 
 			if (!response.ok) throw new Error(`the feedback endpoint answered ${response.status}`);
 
-			const { id } = (await response.json()) as { id: string };
+			const id = toId(await response.json());
 			submittedId = id;
 			phase = 'done';
 			onSubmitted?.(id);

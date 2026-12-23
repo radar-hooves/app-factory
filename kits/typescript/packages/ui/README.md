@@ -1831,6 +1831,13 @@ A failure keeps the draft and offers Retry — the message the user typed is
 the hard half to reproduce, and losing it to a flaky connection would make
 the retry cost more than the first attempt.
 
+An app whose reports go to its own intake route (a redactor and a triage step
+before anything is stored) sets `endpoint` and two optional props:
+`toBody(report)` returns the body that route takes (the report above is its
+argument, typed `FeedbackReport`), and `toId(reply)` returns the reference to
+show from the route's JSON reply. Unset, the body is the one above and the
+reference is the reply's `id`.
+
 The widget lives under `components/feedback/`, not `components/ui/`: it is
 mounted by the layout, once, alongside the telemetry init — not composed into
 routes by situation, so it stands outside the situation→component registry

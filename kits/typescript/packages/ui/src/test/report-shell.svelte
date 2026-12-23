@@ -3,13 +3,13 @@
 	// shell, as the template does, and the shell draws its trigger. `actions` and
 	// `identity` stand in for an app's own bar items, to prove the order.
 	import AppShell from '#lib/components/ui/app-shell/app-shell.svelte';
+	import type { ComponentProps } from 'svelte';
 	import ReportWidget from '#lib/components/feedback/report-widget.svelte';
 
 	let {
 		mounted = true,
 		...widget
-	}: { mounted?: boolean; endpoint?: string; team?: string; onSubmitted?: (id: string) => void; fetch?: typeof fetch } =
-		$props();
+	}: { mounted?: boolean } & ComponentProps<typeof ReportWidget> = $props();
 </script>
 
 <AppShell nav={[{ label: 'Overview', href: '/overview' }]} currentPath="/overview" brandTitle="Harness">

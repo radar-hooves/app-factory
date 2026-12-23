@@ -132,6 +132,43 @@ describe('ReportWidget — the POST', () => {
 		expect(fetchMock.mock.calls[0][0]).toBe('/api/support-ticket');
 	});
 
+	it("hands an app's own intake the body and reads the reference it chooses", async () => {
+		vi.mocked(toPng).mockResolvedValue('data:image/png;base64,SCREEN');
+		const fetchMock = vi.fn().mockResolvedValue({
+			ok: true,
+			json: () => Promise.resolve({ report: { ref: 'BR-7' } })
+		});
+		vi.stubGlobal('fetch', fetchMock);
+		const onSubmitted = vi.fn();
+
+		render(ReportWidget, {
+			props: {
+				endpoint: '/api/bug-reports',
+				onSubmitted,
+				toBody: (r: { message: string; route: string; screenshot: string | null }) => ({
+					body: r.message,
+					page: r.route,
+					image: r.screenshot
+				}),
+				toId: (reply: unknown) => (reply as { report: { ref: string } }).report.ref
+			}
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Report a problem' }));
+		await fireEvent.input(screen.getByLabelText('What happened?'), { target: { value: 'Broken' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Send report' }));
+
+		await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+		const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+		expect(url).toBe('/api/bug-reports');
+		expect(JSON.parse(init.body as string)).toEqual({
+			body: 'Broken',
+			page: location.pathname,
+			image: 'data:image/png;base64,SCREEN'
+		});
+		expect(await screen.findByTestId('feedback-id')).toHaveTextContent('BR-7');
+		expect(onSubmitted).toHaveBeenCalledWith('BR-7');
+	});
+
 	it('skips the capture entirely when the checkbox is unchecked', async () => {
 		const fetchMock = okFetch();
 		vi.stubGlobal('fetch', fetchMock);
