@@ -7,9 +7,9 @@
 	shell.ts; what a screen is, `pageType`, `title` and `breadcrumbs`, is its
 	route's load data. The rail, the sidebar and the page frames are the kit's
 	(@poodle64/ui/app-shell), in one fixed shape: the rail
-	runs, from the far right, account, day/night, alerts, report, search;
-	breadcrumbs on the left; the sidebar toggle on the sidebar's top; Settings
-	in the account menu.
+	runs, from the far right, account, day/night, alerts, the app's own item
+	(`shell.barItem`), report, search; breadcrumbs on the left; the sidebar
+	toggle on the sidebar's top; Settings in the account menu.
 
 	THE extension point for routes/(protected)/+layout.svelte, which renders this
 	around every signed-in route: the layout owns the session, the workspace and
@@ -172,8 +172,10 @@
 		<WorkspaceMenu {membersHref} label={shell.workspaceLabel} />
 	{/snippet}
 
-	<!-- The bell (app-factory docs/design/alerts.md), admin-gated by the component itself. -->
+	<!-- The app's own item, for someone signed in, then the alert bell
+	     (app-factory docs/design/alerts.md), admin-gated by the component itself. -->
 	{#snippet actions()}
+		{#if shell.barItem && auth.user}<shell.barItem />{/if}
 		{#if AdminAlertBell}<AdminAlertBell />{/if}
 	{/snippet}
 

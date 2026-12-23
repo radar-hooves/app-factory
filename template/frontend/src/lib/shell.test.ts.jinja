@@ -1,12 +1,15 @@
 import { fireEvent, render, screen, {% if 'agent' not in omitted_slices %}waitFor, {% endif %}within } from '@testing-library/svelte';
 import { createRawSnippet, tick } from 'svelte';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PAGE_TYPES } from '@poodle64/ui/app-shell';
 
 import Layout from '../routes/(protected)/+layout.svelte';
 import { page as route } from '../test/mocks/app-state.svelte';
+import BarItem from '../test/stubs/bar-item.svelte';
 import TitledPage from '../test/stubs/titled-page.svelte';
+import { unread } from '../test/stubs/unread.svelte';
+import { auth } from './auth.svelte.js';
 import { shell } from './shell.js';
 
 // The shell, as this app wears it: the factory's frame fed by this app's own
@@ -16,9 +19,9 @@ import { shell } from './shell.js';
 // rather than in front of the operator. It reads what the DOM does, never how
 // the app wrote it, and it is not the app's to edit or delete.
 //
-//   the bar, from the far right: account, day/night, alerts, report, search;
-//   breadcrumbs on the left; the sidebar's toggle on the sidebar's top;
-//   Settings in the account menu; no page title, one hidden heading;
+//   the bar, from the far right: account, day/night, alerts, the app's own
+//   item, report, search; breadcrumbs on the left; the sidebar's toggle on the
+//   sidebar's top; Settings in the account menu; no page title, one hidden heading;
 //   each page type its own frame.
 
 vi.mock('#lib/api/client.js', () => ({
@@ -76,8 +79,25 @@ const children = createRawSnippet(() => ({
 const follows = (a: Element, b: Element) =>
 	Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 
+// What the tests below assign on `shell` and `auth`, put back after each one.
+const declared = {
+	barItem: shell.barItem,
+	nav: shell.nav,
+	railCollapsed: shell.railCollapsed
+};
+const signedIn = auth.user;
+
 beforeEach(() => {
 	localStorage.clear();
+	// The app's own item is left out unless a test is about it: what it fetches
+	// is not mocked here.
+	shell.barItem = undefined;
+});
+
+afterEach(() => {
+	Object.assign(shell, declared);
+	Object.assign(auth, { user: signedIn });
+	unread.count = undefined;
 });
 
 describe('the app declares its shell as data', () => {
@@ -167,6 +187,77 @@ describe('the bar', () => {
 		const headings = screen.getAllByRole('heading', { level: 1 });
 		expect(headings).toHaveLength(1);
 		expect(headings[0]).toHaveClass('sr-only');
+	});
+});
+
+describe("the app's own bar item", () => {
+	it('is drawn after {% if 'feedback' not in omitted_slices %}report{% else %}search{% endif %} and before {% if 'alerts' not in omitted_slices %}alerts{% else %}day/night{% endif %}', async () => {
+		shell.barItem = BarItem;
+		render(Layout, { props: { children } });
+		const bar = [
+			screen.getByTestId('ds-shell-search'),
+{%- if 'feedback' not in omitted_slices %}
+			await screen.findByTestId('ds-shell-report'),
+{%- endif %}
+			screen.getByTestId('bar-item'),
+{%- if 'alerts' not in omitted_slices %}
+			screen.getByTestId('alerts'),
+{%- endif %}
+			screen.getByTestId('ds-shell-theme'),
+			await screen.findByRole('button', { name: 'Account' })
+		];
+
+		bar.reduce((before, control) => {
+			expect(follows(before, control)).toBe(true);
+			return control;
+		});
+	});
+
+	it('adds nothing to the bar when none is declared', async () => {
+		const controls = async () => {
+			const { unmount } = render(Layout, { props: { children } });
+{%- if 'feedback' not in omitted_slices %}
+			await screen.findByTestId('ds-shell-report');
+{%- endif %}
+			await screen.findByRole('button', { name: 'Account' });
+			const count = document.querySelectorAll('header button, header a').length;
+			unmount();
+			return count;
+		};
+
+		const without = await controls();
+		shell.barItem = BarItem;
+		expect(await controls()).toBe(without + 1);
+	});
+
+	it('is not drawn until someone is signed in', () => {
+		shell.barItem = BarItem;
+		Object.assign(auth, { user: null });
+		render(Layout, { props: { children } });
+
+		expect(screen.getByTestId('ds-shell-search')).toBeInTheDocument();
+		expect(screen.queryByTestId('bar-item')).not.toBeInTheDocument();
+	});
+});
+
+describe('a nav badge', () => {
+	it('follows the state its nav reads, and draws nothing for undefined', async () => {
+		shell.nav = () => [{ items: [{ label: 'Inbox', href: '/inbox', badge: unread.count }] }];
+		shell.railCollapsed = false;
+		render(Layout, { props: { children } });
+		const rail = within(document.querySelector<HTMLElement>('.ds-shell-rail')!);
+		const badge = () =>
+			rail.getByText('Inbox').closest('.ds-nav-item')!.querySelector('.ds-nav-badge');
+
+		expect(badge()).toBeNull();
+		for (const count of [3, 4]) {
+			unread.count = count;
+			await tick();
+			expect(badge()).toHaveTextContent(String(count));
+		}
+		unread.count = undefined;
+		await tick();
+		expect(badge()).toBeNull();
 	});
 });
 

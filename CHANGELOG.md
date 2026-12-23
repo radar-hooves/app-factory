@@ -6,6 +6,11 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: an app badges a nav row, places its own item in the header and hides nav rows a person's entitlements do not reach, without editing a shell file (consumer: a household app, app-factory#280). Two were there already: a row's `badge`, and `nav: (viewer) => [...]` with `viewer.can('name')`; `shell.ts` now says how a badge follows a live count. New is `barItem` in `shell.ts`: one component, drawn between the report button and the alerts once someone is signed in (`@poodle64/ui` 2026.12.27, the stamp's new floor). An app that declares none renders as before. Consumer must change:
+
+- Take `app-frame.svelte`, `shell.test.ts`, `src/test/stubs/bar-item.svelte` and `src/test/stubs/unread.svelte.ts`, and regenerate `.template-parity.json`.
+- An app with its own frame for these three moves them to `shell.ts` and drops the parity exceptions for it.
+
 Need: a pressed filter chip can be told from an unpressed one by sight (consumer: a household app, app-factory#285). `DataTableToolbar`'s pressed chip is filled, outlined and heavier (`@poodle64/ui` 2026.12.26, the stamp's new floor). Consumer must change: take the update; an app that styles the pressed chip itself deletes that override.
 
 Need: a script driving a stamped app's plain dev server cannot write made-up data into the live database (consumer: every stamped app, app-factory#278). `vite.config.ts` refuses a write (anything but GET, HEAD or OPTIONS) with a 403 unless the backend answers, for that request, that its database is `local`; `production`, any other answer, an error status, a timeout and nothing answering are all refused. The message, in the backend's own error envelope so the app's toast shows it, says what was found and how to go on. Reads are unchanged, so development still reads the real database. `<APP>_DEV_WRITE_PRODUCTION=true pnpm dev` lets writes through for that run and says so at startup. The guard is `devWriteGuard` in `frontend/database-guard.ts`; it tries the probe under `/api` and at the root. `/api/system/database-environment` is exempt from the rate limit, since the dev server asks it before every write. A WebSocket opened through the proxy is not covered. Consumer must change:
