@@ -1469,6 +1469,10 @@ async def test_a_turn_runs_at_the_effort_and_thinking_the_app_hook_returns(
     failed = await chat.agent(agent_settings, persona, asking, turn=True)
     assert (failed.settings.effort, failed.settings.thinking) == (agent_settings.chat_effort, agent_settings.thinking)
 
+    monkeypatch.setattr(app_hooks, "agent_turn_settings", lambda *_: ("max", None), raising=False)
+    wrong = await chat.agent(agent_settings, persona, asking, turn=True)
+    assert (wrong.settings.effort, wrong.settings.thinking) == (agent_settings.chat_effort, agent_settings.thinking)
+
 
 async def test_the_app_hook_supplies_the_engine_a_turn_and_the_paths_without_a_caller_use(
     app: FastAPI,
