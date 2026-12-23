@@ -34,6 +34,13 @@ test('the layout gate opens no page before the backend declares itself local', (
 	}
 });
 
+test('home is judged for its shell like every route: only a declared bare route is exempt', () => {
+	const spec = readFileSync(path.join(ROOT, 'template/frontend/tests/layout/layout-gate.spec.ts'), 'utf8');
+	const reach = spec.slice(spec.indexOf('async function reachShell('));
+	assert.match(reach.slice(0, reach.indexOf('\n}\n')), /if \(BARE\.has\(route\)\) return;/);
+	assert.doesNotMatch(spec, /path !== '\/' && !BARE/);
+});
+
 // The spec is Playwright's, so its pure `deterministic` is lifted out of the source and run.
 async function deterministic() {
 	const { stripTypeScriptTypes } = await import('node:module');

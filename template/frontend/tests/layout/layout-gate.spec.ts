@@ -342,7 +342,7 @@ async function settle(page: Page): Promise<void> {
 // shell and has not is reloaded, so the run never records a verdict for a page it saw signed out.
 async function reachShell(page: Page, baseURL: string, path: string): Promise<void> {
 	const route = (path.split('#')[0] ?? path).split('?')[0] ?? path;
-	if (route === '/' || BARE.has(route)) return;
+	if (BARE.has(route)) return;
 	for (let attempt = 0; attempt < 3; attempt++) {
 		if ((await page.locator('.ds-shell').count()) > 0) return;
 		await assertLocal(baseURL, apiPrefix, 'layout gate');
@@ -511,8 +511,8 @@ function deterministic(path: string, origin: string, shots: Shot[]): string[] {
 		for (const finding of x.layoutFindings ?? []) out.push(`${at}${finding}`);
 		if (x.missing) out.push(`${at}${x.missing}`);
 		if (x.landedOrigin !== origin) out.push(`${at}left the app for ${x.landedOrigin}`);
-		// Home may stand outside the shell (a landing); every other route is a signed-in page.
-		else if (!x.shell && path !== '/' && !BARE.has(route ?? ''))
+		// A route outside the shell is declared bare (LAYOUT_GATE_BARE), home included.
+		else if (!x.shell && !BARE.has(route ?? ''))
 			out.push(`${at}no shell (not signed in, or the route left the app)`);
 		if (x.status >= 400) out.push(`${at}server error (HTTP ${x.status})`);
 		if (x.errorOverlay) out.push(`${at}dev error overlay showing`);

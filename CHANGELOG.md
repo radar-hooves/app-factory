@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: the layout gate never judges a cold dev server's blank first load of `/` as the app's home (consumer: a household app). `/` was exempt from the reload-until-shell and from the "no shell" finding by its path; it is now decided as every route is, by `LAYOUT_GATE_BARE`. Consumer must change: an app whose home is a landing outside the shell names it a `(bare)` route (the gate reads the file tree); regenerate `.template-parity.json`.
+
 Need: a stamped app's image builds, and uid 1000 can enter `/app/backend` and read `system-packages.txt`, whatever file modes the build context carries (consumer: a household app, app-factory#288; a runner's checkout leaves files 0600). `COPY --chmod=0644` also set 0644 on the `/app/backend` directory it created, so the build failed at `chmod +x ./backend/entrypoint.sh`. The line is now `--chown=1000:1000` like every other runtime `COPY`, and the template test refuses `--chmod` there. Consumer must change: take the Copier update, regenerate `.template-parity.json`, and drop any `parity:Dockerfile` exception carried for this line.
 
 Need: an app's Postgres log carries no warning for a chore another worker holds (consumer: every stamped app). A connection whose lock was refused is returned without an unlock. Consumer must change: take the Copier update and regenerate `.template-parity.json`.
