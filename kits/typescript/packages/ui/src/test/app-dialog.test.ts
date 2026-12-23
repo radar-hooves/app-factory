@@ -1,5 +1,5 @@
 /**
- * `AppDialog`'s width scale.
+ * `AppDialog`'s width scale and its opening focus.
  *
  * Three sizes was one adopter's whole reason for keeping a local dialogue frame:
  * it had five, and a component that offers a subset of the widths an app needs
@@ -14,8 +14,9 @@
  * compiled and required to be five DISTINCT, real container values.
  */
 import { describe, it, expect } from 'vitest';
-import { render } from '@testing-library/svelte';
+import { fireEvent, render, screen } from '@testing-library/svelte';
 import AppDialogHarness from './app-dialog.svelte';
+import AppDialogFocus from './app-dialog-focus.svelte';
 import { compile, declaration } from './tailwind-probe';
 
 const SIZES = {
@@ -83,5 +84,47 @@ describe('the width scale in a consuming app', () => {
 		// Five sizes that resolve to fewer than five widths is a scale with a
 		// duplicate in it: the API would offer a choice that changes nothing.
 		expect(new Set(resolved).size).toBe(bareUtilities.length);
+	});
+});
+
+describe('AppDialog opening focus', () => {
+	/** Past the frame in which the focus scope's own default would have run. */
+	const settled = () => new Promise((resolve) => setTimeout(resolve, 100));
+
+	async function openWith(props: { body: string; info?: string }) {
+		render(AppDialogFocus, { props: props as never });
+		const opener = screen.getByRole('button', { name: 'Open' });
+		opener.focus();
+		await fireEvent.click(opener);
+		await settled();
+		return opener;
+	}
+
+	const focused = () =>
+		document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent?.trim();
+
+	for (const [body, expected] of [
+		['text', 'First'],
+		['select', 'Choice'],
+		['checkbox', 'Agree'],
+		['marked', 'Marked'],
+		['none', 'Close']
+	]) {
+		it(`opens a "${body}" body on ${expected}`, async () => {
+			await openWith({ body });
+			expect(focused()).toBe(expected);
+		});
+
+		it(`opens a "${body}" body on ${expected} with an info tip in the header`, async () => {
+			await openWith({ body, info: 'What this means' });
+			expect(focused()).toBe(expected);
+		});
+	}
+
+	it('returns focus to the opener on Escape', async () => {
+		const opener = await openWith({ body: 'text' });
+		await fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+		await settled();
+		expect(document.activeElement).toBe(opener);
 	});
 });

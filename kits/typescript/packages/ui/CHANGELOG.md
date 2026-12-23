@@ -2,6 +2,19 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.26] - 2026-12-24
+
+Need: a form in `AppDialog` takes typing as soon as it opens, so an app can move its hand-composed dialogues onto the frame (consumer: a household app).
+
+### Changed
+
+- **`AppDialog` opens on the body's first field**: an input, textarea, select, contenteditable, or a kit select, combobox, checkbox, switch, radio or slider; one marked `autofocus` wins. It opened on Close, or on the `info` tip. With no field in the body it opens on Close, never the tip or a footer action. A body whose fields arrive after opening also opens on Close.
+- **On a phone**, a dialogue with no text field focuses nothing that raises the keyboard. One whose first field is a text field focuses it; whether the keyboard then rises is the browser's call for focus set by script (not measured on a device).
+
+### Consumer must change
+
+Nothing; take `^2026.12.26`.
+
 ## [2026.12.25] - 2026-12-23
 
 Need: the feedback widget hands its report to an app's own intake route, so an app whose reports must pass a redactor and a triage step before anything is stored keeps that path while using the widget (consumer: a household app, app-factory#281).
