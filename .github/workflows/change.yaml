@@ -569,8 +569,8 @@ jobs:
 
   # A wheel or an MCP server publishes on a light `release` unit (`release`: only runners holding the
   # release environment, CHANGE_MCP_RELEASE and CHANGE_INDEX_*, carry it) once its test leg passed,
-  # so no publish queues behind a test, and no test waits for a unit that can publish. No plan, build
-  # or deploy leg may wait on a `published-` marker: those legs hold the light units a publish needs.
+  # so a publish never queues for a test unit. No plan, build or deploy leg may wait on a `published-`
+  # marker: those legs hold the light units a publish needs.
   # The order the legs had holds: libraries first (`publish-library`, one at a time, dependencies
   # first), then the rest (`publish`), each of which waits for its libraries' own publish. A member
   # of a group publishes inside its group's leg (group.sh), which starts after the libraries published.
