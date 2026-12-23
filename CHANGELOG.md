@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: a form in the kit's `AppDialog` takes typing as soon as it opens (consumer: a household app). `@poodle64/ui` 2026.12.26 opens the dialogue on the body's first field (one marked `autofocus` wins), or on Close when it has none, never the `info` tip or a footer action; the template pins it. Consumer must change: nothing beyond `^2026.12.26` (regenerate `.template-parity.json`: the template's `package.json` changed).
+
 Need: a wheel or an MCP server that has passed its tests is published without queuing behind other tests (consumer: every repo on the change pipeline). `publish` and `publish-library` asked for a `linux` `release` unit, the pool the test legs hold for up to their whole timeout, so a publish of a few minutes waited behind them. They now ask for a `light` `release` unit, whose job environment is the same. A `publish` leg still starts only once every test and library leg of its own run has ended. Consumer must change: nothing.
 
 Need: a stamped app that takes the agent slice passes its own type check (consumer: every such app). `uv run mypy src` refused `api/agent/chat.py` (`no-any-return`): `app_hooks.agent_turn_settings`'s answer was returned unchecked. The answer is now checked, and a hook returning anything but a `(str, bool)` is logged and the turn runs at the deployment's settings, as for one that raises. The factory self-test type-checks the full render, where it checked only the render without the slice. Consumer must change: take the Copier update and regenerate `.template-parity.json`.
