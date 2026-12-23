@@ -2,7 +2,7 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
-## [2026.12.27] - 2026-12-23
+## [2026.12.28] - 2026-12-24
 
 Need: an app places its own item in the header without editing the shell (consumer: a household app, app-factory#280).
 
@@ -12,9 +12,9 @@ Need: an app places its own item in the header without editing the shell (consum
 
 ### Consumer must change
 
-Nothing; take `^2026.12.27` with the factory's `app-frame.svelte`, which draws it.
+Nothing; take `^2026.12.28` with the factory's `app-frame.svelte`, which draws it.
 
-## [2026.12.26] - 2026-12-23
+## [2026.12.27] - 2026-12-24
 
 Need: a pressed filter chip can be told from an unpressed one by sight (consumer: a household app, app-factory#285). A pressed `info`, `success` or `neutral` chip was the same muted text as the rest.
 
@@ -25,7 +25,20 @@ Need: a pressed filter chip can be told from an unpressed one by sight (consumer
 
 ### Consumer must change
 
-Nothing; take `^2026.12.26`. An app that styles the pressed chip itself deletes that override. A page with this toolbar looks different, so the layout gate judges it again.
+Nothing; take `^2026.12.27`. An app that styles the pressed chip itself deletes that override. A page with this toolbar looks different, so the layout gate judges it again.
+
+## [2026.12.26] - 2026-12-24
+
+Need: a form in `AppDialog` takes typing as soon as it opens, so an app can move its hand-composed dialogues onto the frame (consumer: a household app).
+
+### Changed
+
+- **`AppDialog` opens on the body's first field**: an input, textarea, select, contenteditable, or a kit select, combobox, checkbox, switch, radio or slider; one marked `autofocus` wins. It opened on Close, or on the `info` tip. With no field in the body it opens on Close, never the tip or a footer action. A body whose fields arrive after opening also opens on Close.
+- **On a phone**, a dialogue with no text field focuses nothing that raises the keyboard. One whose first field is a text field focuses it; whether the keyboard then rises is the browser's call for focus set by script (not measured on a device).
+
+### Consumer must change
+
+Nothing; take `^2026.12.26`.
 
 ## [2026.12.25] - 2026-12-23
 

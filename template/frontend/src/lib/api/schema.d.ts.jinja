@@ -385,7 +385,7 @@ export interface paths {
         };
         /**
          * List Alerts
-         * @description The newest-raised alerts, with the total and unread counts of all of them.
+         * @description The caller's newest-raised alerts, with the total and unread counts of all of them.
          */
         get: operations["listAlerts"];
         put?: never;
@@ -410,7 +410,7 @@ export interface paths {
          * @description Mark one alert read.
          *
          *     Raises:
-         *         NotFoundError: no such alert exists.
+         *         NotFoundError: there is no such alert of the caller's.
          */
         post: operations["markAlertRead"];
         delete?: never;
@@ -434,7 +434,7 @@ export interface paths {
          * @description Dismiss one alert. It returns, unread, if its producer raises it again.
          *
          *     Raises:
-         *         NotFoundError: no such alert exists.
+         *         NotFoundError: there is no such alert of the caller's.
          */
         delete: operations["dismissAlert"];
         options?: never;
@@ -1414,7 +1414,9 @@ export interface components {
              */
             autonomy: "R0" | "R1" | "R2";
             /** Period Seconds */
-            period_seconds: number;
+            period_seconds: number | null;
+            /** Schedule */
+            schedule: string | null;
             /** Mechanism */
             mechanism: string;
             /**

@@ -18,12 +18,11 @@ from typing import Any
 import fastmcp
 import pytest
 from fastmcp.exceptions import ToolError
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 
 from {{ package_name }}.api.agent import jobs, jobs_models, lessons
 from {{ package_name }}.api.agent.jobs_models import AgentJobLessonReport, RunSpec
-from {{ package_name }}.api.alerts import service as alerts_service
 from {{ package_name }}.api.alerts.models import Alert
 from {{ package_name }}.api.users import service as users_service
 from {{ package_name }}.api.workspaces import service as workspaces_service
@@ -906,7 +905,7 @@ def test_raise_failing_alert_does_not_undo_a_dismissal_for_an_unchanged_reason()
     raised = _failing_alert()
     assert raised is not None
     with factory() as db:
-        alerts_service.mark_read(db, raised.id)
+        db.execute(update(Alert).where(Alert.id == raised.id).values(read_at=func.now()))
         db.commit()
 
     lessons._raise_failing_alert(factory, "still broken")  # unchanged -- must not re-mark unread

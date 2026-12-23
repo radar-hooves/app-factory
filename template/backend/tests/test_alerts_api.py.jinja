@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from {{ package_name }}.api.alerts import service
 from {{ package_name }}.api.alerts.schemas import AlertRaise
+from {{ package_name }}.api.users import service as users_service
 from {{ package_name }}.mcp.dispatchers import alerts as alerts_dispatcher
 from {{ package_name }}.mcp.server import create_mcp_server
 
@@ -158,6 +159,110 @@ async def test_acting_on_an_alert_needs_admin_write(client: AsyncClient, session
     assert (await client.get(f"{API}/alerts/", headers=READ_ONLY_ADMIN)).status_code == 200
     assert (await client.post(f"{API}/alerts/{alert.id}/read", headers=READ_ONLY_ADMIN)).status_code == 403
     assert (await client.delete(f"{API}/alerts/{alert.id}", headers=READ_ONLY_ADMIN)).status_code == 403
+
+
+# ── Addressed to a person or an entitlement ──────────────────────────────────
+
+
+def _person(uid: str, entitlements: str = "things") -> dict[str, str]:
+    return {"x-authentik-uid": uid, "x-authentik-username": uid, "x-authentik-entitlements": entitlements}
+
+
+ALICE = _person("alice", "things|approvals:write")
+BOB = _person("bob", "things|approvals")
+CAROL = _person("carol")
+
+
+async def _titles(client: AsyncClient, who: dict[str, str]) -> list[str]:
+    response = await client.get(f"{API}/alerts/", headers=who)
+    assert response.status_code == 200, response.text
+    listed = response.json()
+    assert listed["total"] == len(listed["alerts"])
+    assert listed["unread"] == sum(alert["read_at"] is None for alert in listed["alerts"])
+    return [alert["title"] for alert in listed["alerts"]]
+
+
+async def _refused(client: AsyncClient, who: dict[str, str], alert_id: uuid.UUID) -> None:
+    assert (await client.post(f"{API}/alerts/{alert_id}/read", headers=who)).status_code == 404
+    assert (await client.delete(f"{API}/alerts/{alert_id}", headers=who)).status_code == 404
+
+
+async def _user_id(client: AsyncClient, session: Session, who: dict[str, str]) -> uuid.UUID:
+    await _titles(client, who)
+    user = users_service.get_by_uid(session, who["x-authentik-uid"])
+    assert user is not None
+    return user.id
+
+
+async def test_one_member_never_sees_or_touches_anothers_alert(client: AsyncClient, session: Session) -> None:
+    alice = await _user_id(client, session, ALICE)
+    mine = service.raise_alert(session, AlertRaise(key="k", title="alice's"), user_id=alice)
+
+    assert await _titles(client, ALICE) == ["alice's"]
+    assert await _titles(client, BOB) == []
+    await _refused(client, BOB, mine.id)
+    assert await _titles(client, ADMIN) == []
+    await _refused(client, ADMIN, mine.id)
+
+    assert (await client.post(f"{API}/alerts/{mine.id}/read", headers=ALICE)).status_code == 204
+    assert (await client.delete(f"{API}/alerts/{mine.id}", headers=ALICE)).status_code == 204
+    assert await _titles(client, ALICE) == []
+
+
+async def test_one_key_is_one_alert_at_each_address(client: AsyncClient, session: Session) -> None:
+    alice = await _user_id(client, session, ALICE)
+    bob = await _user_id(client, session, BOB)
+    service.raise_alert(session, AlertRaise(key="k", title="operator's"))
+    service.raise_alert(session, AlertRaise(key="k", title="alice's"), user_id=alice)
+    service.raise_alert(session, AlertRaise(key="k", title="bob's"), user_id=bob)
+    service.raise_alert(session, AlertRaise(key="k", title="bob's again"), user_id=bob)
+
+    assert await _titles(client, ADMIN) == ["operator's"]
+    assert await _titles(client, ALICE) == ["alice's"]
+    assert await _titles(client, BOB) == ["bob's again"]
+
+    assert service.clear_alert(session, "k", user_id=bob)
+    assert await _titles(client, BOB) == []
+    assert await _titles(client, ALICE) == ["alice's"]
+
+
+async def test_each_holder_reads_and_dismisses_their_own(client: AsyncClient, session: Session) -> None:
+    held = service.raise_alert(session, AlertRaise(key="k", title="to approve"), entitlement="approvals")
+
+    assert await _titles(client, ALICE) == ["to approve"]  # the write grade holds the entitlement too
+    assert await _titles(client, CAROL) == []
+    await _refused(client, CAROL, held.id)
+
+    assert (await client.post(f"{API}/alerts/{held.id}/read", headers=ALICE)).status_code == 204
+    [hers] = (await client.get(f"{API}/alerts/", headers=ALICE)).json()["alerts"]
+    [his] = (await client.get(f"{API}/alerts/", headers=BOB)).json()["alerts"]
+    assert hers["read_at"] is not None and his["read_at"] is None
+
+    assert (await client.delete(f"{API}/alerts/{held.id}", headers=ALICE)).status_code == 204
+    assert await _titles(client, ALICE) == []
+    assert await _titles(client, BOB) == ["to approve"]
+    # A grant taken away takes the alert with it.
+    assert await _titles(client, _person("bob")) == []
+    await _refused(client, _person("bob"), held.id)
+
+    service.raise_alert(session, AlertRaise(key="k", title="to approve again"), entitlement="approvals")
+    [hers] = (await client.get(f"{API}/alerts/", headers=ALICE)).json()["alerts"]
+    assert hers["title"] == "to approve again" and hers["read_at"] is None
+
+    assert service.clear_alert(session, "k", entitlement="approvals")
+    assert await _titles(client, BOB) == []
+
+
+async def test_a_member_sees_nothing_of_the_operators(client: AsyncClient, session: Session) -> None:
+    alert = service.raise_alert(session, AlertRaise(key="k", title="t"))
+
+    assert await _titles(client, ALICE) == []
+    await _refused(client, ALICE, alert.id)
+
+
+def test_an_alert_has_one_address(session: Session) -> None:
+    with pytest.raises(ValueError, match="not both"):
+        service.raise_alert(session, AlertRaise(key="k", title="t"), user_id=uuid.uuid7(), entitlement="approvals")
 
 
 # ── The producer's door: the `alerts` MCP tool ───────────────────────────────

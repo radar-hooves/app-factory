@@ -172,8 +172,8 @@
 		<WorkspaceMenu {membersHref} label={shell.workspaceLabel} />
 	{/snippet}
 
-	<!-- The app's own item, for someone signed in, then the alert bell
-	     (app-factory docs/design/alerts.md), admin-gated by the component itself. -->
+	<!-- The app's own item, for someone signed in, then the alerts bell
+	     (app-factory docs/design/alerts.md), which decides itself who sees it. -->
 	{#snippet actions()}
 		{#if shell.barItem && auth.user}<shell.barItem />{/if}
 		{#if AdminAlertBell}<AdminAlertBell />{/if}

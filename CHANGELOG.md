@@ -6,18 +6,31 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
-Need: an app badges a nav row, places its own item in the header and hides nav rows a person's entitlements do not reach, without editing a shell file (consumer: a household app, app-factory#280). Two were there already: a row's `badge`, and `nav: (viewer) => [...]` with `viewer.can('name')`; `shell.ts` now says how a badge follows a live count. New is `barItem` in `shell.ts`: one component, drawn between the report button and the alerts once someone is signed in (`@poodle64/ui` 2026.12.27, the stamp's new floor). An app that declares none renders as before. Consumer must change:
+Need: an app badges a nav row, places its own item in the header and hides nav rows a person's entitlements do not reach, without editing a shell file (consumer: a household app, app-factory#280). Two were there already: a row's `badge`, and `nav: (viewer) => [...]` with `viewer.can('name')`; `shell.ts` now says how a badge follows a live count. New is `barItem` in `shell.ts`: one component, drawn between the report button and the alerts once someone is signed in (`@poodle64/ui` 2026.12.28, the stamp's new floor). An app that declares none renders as before. Consumer must change:
 
 - Take `app-frame.svelte`, `shell.test.ts`, `src/test/stubs/bar-item.svelte` and `src/test/stubs/unread.svelte.ts`, and regenerate `.template-parity.json`.
 - An app with its own frame for these three moves them to `shell.ts` and drops the parity exceptions for it.
 
-Need: a pressed filter chip can be told from an unpressed one by sight (consumer: a household app, app-factory#285). `DataTableToolbar`'s pressed chip is filled, outlined and heavier (`@poodle64/ui` 2026.12.26, the stamp's new floor). Consumer must change: take the update; an app that styles the pressed chip itself deletes that override.
+Need: a pressed filter chip can be told from an unpressed one by sight (consumer: a household app, app-factory#285). `DataTableToolbar`'s pressed chip is filled, outlined and heavier (`@poodle64/ui` 2026.12.27, the stamp's new floor). Consumer must change: take the update; an app that styles the pressed chip itself deletes that override.
 
 Need: a script driving a stamped app's plain dev server cannot write made-up data into the live database (consumer: every stamped app, app-factory#278). `vite.config.ts` refuses a write (anything but GET, HEAD or OPTIONS) with a 403 unless the backend answers, for that request, that its database is `local`; `production`, any other answer, an error status, a timeout and nothing answering are all refused. The message, in the backend's own error envelope so the app's toast shows it, says what was found and how to go on. Reads are unchanged, so development still reads the real database. `<APP>_DEV_WRITE_PRODUCTION=true pnpm dev` lets writes through for that run and says so at startup. The guard is `devWriteGuard` in `frontend/database-guard.ts`; it tries the probe under `/api` and at the root. `/api/system/database-environment` is exempt from the rate limit, since the dev server asks it before every write. A WebSocket opened through the proxy is not covered. Consumer must change:
 
 - Take the update and regenerate `.template-parity.json`.
 - Whoever writes to the real database from `pnpm dev` on purpose sets `<APP>_DEV_WRITE_PRODUCTION=true` on that command, never in a file.
 - A script that seeds through the dev server points `<APP>_DEV_BACKEND_TARGET` at a backend on a database stamped `local`.
+
+Need: an app's Postgres log carries no warning for a chore another worker holds (consumer: every stamped app). A connection whose lock was refused is returned without an unlock. Consumer must change: take the Copier update and regenerate `.template-parity.json`.
+
+Need: an alert can be addressed to one person, or to the holders of an entitlement, each reading and clearing their own (consumer: a household app, app-factory#282). `alerts_service.raise_alert` and `clear_alert` take `user_id=` or `entitlement=`; neither means the operator, as before. `GET /api/alerts/` now answers any account admitted to the app with what is theirs, and the bell shows for them. Migration `b4d8f1a6c3e7` adds `user_alerts`, `entitlement_alerts` and `alert_receipts` and leaves `alerts` untouched, so the previous release runs on the new schema. The `alerts` MCP tool is unchanged. Consumer must change:
+
+- Take the update, repoint the migration's `down_revision` at the app's own head, regenerate `.template-parity.json`.
+- Code of its own that calls `alerts_service.list_alerts`, `mark_read` or `dismiss` passes the caller's `Identity`.
+
+Need: a chore runs at a wall-clock time in the app's display zone (consumer: a household app, app-factory#279). `Chore.period` takes `At("0 7 * * *")`, a five-field cron expression read in `display_timezone`, beside the interval form. A chore missed while the app was down runs once on start; a new one waits for its first slot; an edited schedule moves without a run. New dependency `cronsim`. `ChoreRead.period_seconds` is null for an `At` chore, whose expression is in the new `schedule`; no migration. Consumer must change: take the Copier update, lock `cronsim` and regenerate `.template-parity.json` and `schema.d.ts`; code of its own that reads `period_seconds` or `Chore.period` as an interval allows for the other form.
+
+Need: a form in the kit's `AppDialog` takes typing as soon as it opens (consumer: a household app). `@poodle64/ui` 2026.12.26 opens the dialogue on the body's first field (one marked `autofocus` wins), or on Close when it has none, never the `info` tip or a footer action; the template pins it. Consumer must change: nothing beyond `^2026.12.26` (regenerate `.template-parity.json`: the template's `package.json` changed).
+
+Need: a wheel or an MCP server that has passed its tests is published without queuing behind other tests (consumer: every repo on the change pipeline). `publish` and `publish-library` asked for a `linux` `release` unit, the pool the test legs hold for up to their whole timeout, so a publish of a few minutes waited behind them. They now ask for a `light` `release` unit, whose job environment is the same. A `publish` leg still starts only once every test and library leg of its own run has ended. Consumer must change: nothing.
 
 Need: a stamped app that takes the agent slice passes its own type check (consumer: every such app). `uv run mypy src` refused `api/agent/chat.py` (`no-any-return`): `app_hooks.agent_turn_settings`'s answer was returned unchecked. The answer is now checked, and a hook returning anything but a `(str, bool)` is logged and the turn runs at the deployment's settings, as for one that raises. The factory self-test type-checks the full render, where it checked only the render without the slice. Consumer must change: take the Copier update and regenerate `.template-parity.json`.
 
@@ -30,7 +43,7 @@ Need: the layout gate judges an app's real pages against a throwaway backend, on
 - A link from one persona's chat to another's no longer ends in the error page, and the chat and example specs match the pages they drive.
 - `tests/e2e/chat/serve.sh` starts the chat spec's two fakes and runs the command it is given; it starts no backend.
 
-Consumer must change:
+`pnpm dev` is unchanged. Consumer must change:
 
 - Take the update and regenerate `.template-parity.json`. The gate then needs nothing else.
 - An app that starts its own backend for the suite sets `<APP>_DEV_BACKEND_TARGET` to it in `tests/e2e/app-web-server.ts`, or deletes its starter for this one. One that sets it already changes nothing. A starter of the app's own at `backend/tests/support/e2e_server.py` is replaced by the factory's, which takes the same `--port`.

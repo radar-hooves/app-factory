@@ -1,6 +1,6 @@
 # Chores
 
-A chore is a function an app declares with a period. It runs once per period across every process the app runs (all gunicorn workers, and an app's own worker process where one exists), never once per worker. Every run is recorded; a failing one raises an alert once; the operator or an agent can run one by hand. Code: `api/chores/`, `mcp/dispatchers/chores.py`. An app that omits `users` (nothing to gate the routes on) or has no tool to spare omits `chores`: the routes and the tool leave the render, and the runner, tables and declared chores stay.
+A chore is a function an app declares with a period: an interval, or `At` a wall-clock time. It runs once per period or slot across every process the app runs (all gunicorn workers, and an app's own worker process where one exists), never once per worker. Every run is recorded; a failing one raises an alert once; the operator or an agent can run one by hand. Code: `api/chores/`, `mcp/dispatchers/chores.py`. An app that omits `users` (nothing to gate the routes on) or has no tool to spare omits `chores`: the routes and the tool leave the render, and the runner, tables and declared chores stay.
 
 The word is the one yggdrasil's trove runner uses (`Job(run_once, interval)`). "Jobs" already means agent jobs here.
 
@@ -11,7 +11,7 @@ The word is the one yggdrasil's trove runner uses (`Job(run_once, interval)`). "
 class Chore:
     name: str          # lowercase words joined by hyphens, unique; the alert key is "chore:<name>"
     run_once: Callable[[], str | None] | Callable[[], Awaitable[str | None]]
-    period: timedelta  # > 0
+    period: timedelta | At  # an interval > 0, or At("0 7 * * *")
     purpose: str       # one line, for the self-management index
     kind: Literal["operational", "application"]
     acts: bool         # False: notifies only
@@ -20,7 +20,7 @@ class Chore:
 
 `run_once` takes no arguments and returns the run's note: what it did, or why it did nothing. A sync one runs in a thread; an async one is awaited on the loop of the process that claimed it (the agent slice's sweeps are async). It opens its own session with `get_session_factory()`.
 
-An app lists its own in `app_hooks.CHORES`, an optional hook read with `getattr`, so `main.py` is never edited. The declared set is the factory's chores (the agent slice's `agent-orphans`, `agent-lessons`, `agent-retention`, each every 60 s, rendered only with that slice) plus the app's. `create_app()` refuses to start with a `RuntimeError` on a malformed or duplicate name or a period that is not positive.
+An app lists its own in `app_hooks.CHORES`, an optional hook read with `getattr`, so `main.py` is never edited. The declared set is the factory's chores (the agent slice's `agent-orphans`, `agent-lessons`, `agent-retention`, each every 60 s, rendered only with that slice) plus the app's. `create_app()` refuses to start with a `RuntimeError` on a malformed or duplicate name, a period that is not positive, or an `At` that is not a five-field cron expression with a slot.
 
 ## Once per period
 
@@ -48,6 +48,18 @@ every worker, every tick (min(15 s, shortest period))
 - An app's own worker process joins the same claim with `await chores.supervise(stopping)`.
 
 Tables `chores` (`name`, `next_due`) and `chore_runs` (`id`, `chore`, `trigger` `schedule|hand`, `actor`, `started_at`, `ended_at`, `outcome` `running|succeeded|failed|interrupted`, `note`). Neither is workspace-scoped (`db/registry.py`).
+
+## At a wall-clock time
+
+`At` holds a five-field cron expression, read in the app's `display_timezone`; `cronsim` computes its slots. The claim is the same, with `next_due` holding the next slot, and a run starts within one tick of it.
+
+| Stored `next_due`                                      | Effect                                     |
+| ------------------------------------------------------ | ------------------------------------------ |
+| none (a new chore)                                     | set to the next slot; no run               |
+| a slot that has come, however long ago                 | runs once; moves to the next slot          |
+| anything else but the next slot (the schedule changed) | moves to the next slot; no run             |
+
+A time daylight saving skips runs as the clock jumps forward; a repeated time runs once. A hand run leaves `next_due` alone. A catch-up runs however late it is, so a job that is worthless after its hour checks the time itself.
 
 ## Alerts
 

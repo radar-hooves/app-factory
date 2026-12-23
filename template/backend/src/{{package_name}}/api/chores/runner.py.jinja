@@ -1,4 +1,4 @@
-"""Runs every declared chore once per period across every process of the app.
+"""Runs every declared chore once per period or `At` slot across every process of the app.
 
 An advisory lock alone would let each of five workers take its turn, so the
 period is the database's: `chores.next_due` is advanced by one atomic UPDATE on
@@ -20,6 +20,7 @@ import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import cast
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import Connection, delete, func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
@@ -34,7 +35,7 @@ from {{ package_name }}.api.agent.chores import CHORES as AGENT_CHORES
 from {{ package_name }}.api.alerts import service as alerts_service
 from {{ package_name }}.api.alerts.schemas import AlertRaise
 {%- endif %}
-from {{ package_name }}.api.chores.declaration import Chore, set_stopping, validate
+from {{ package_name }}.api.chores.declaration import At, Chore, set_stopping, validate
 from {{ package_name }}.api.chores.models import (
     FAILED,
     HAND,
@@ -82,6 +83,7 @@ _CLAIM = text(
     "WHERE name = :name AND (next_due <= now() OR next_due > now() + make_interval(secs => :secs)) "
     "RETURNING name"
 )
+_STORED = text("SELECT next_due, now() FROM chores WHERE name = :name")
 
 
 @dataclass
@@ -91,6 +93,8 @@ class _Held:
     connection: Connection
     witness: Connection
     run_id: uuid.UUID | None = None
+    #: The `At` slot this run claimed, to give back if it is interrupted.
+    slot: datetime.datetime | None = None
 
 
 #: The chores the factory itself declares: the agent slice's sweeps, where the app takes that slice.
@@ -106,7 +110,7 @@ def declared() -> tuple[Chore, ...]:
     """The factory's chores and the app's (`app_hooks.CHORES`), validated.
 
     Raises:
-        RuntimeError: a declaration is malformed, duplicated, or has no positive period.
+        RuntimeError: a declaration is malformed, duplicated, or has no positive period or valid schedule.
     """
     rate_limit_chores = RATE_LIMIT_CHORES if get_settings().security.rate_limit_enabled else ()
     chores = (*_FACTORY_CHORES, *rate_limit_chores, *getattr(app_hooks, "CHORES", ()))
@@ -132,19 +136,23 @@ def _clip(note: str | None) -> str | None:
     return note
 
 
-def _release_connection(connection: Connection, name: str, class_id: int = LOCK_CLASS) -> None:
+def _release_connection(
+    connection: Connection, name: str, class_id: int = LOCK_CLASS, *, refused: bool = False
+) -> None:
     """Unlock and give the connection back, or drop the session when it cannot be unlocked.
 
     A failed transaction refuses the unlock until it is rolled back; a connection
     that still holds the lock must never reach the pool, so one that cannot unlock
-    is invalidated and Postgres drops its session and the lock with it.
+    is invalidated and Postgres drops its session and the lock with it. One whose
+    lock was `refused` holds none and is not unlocked.
     """
     with contextlib.suppress(SQLAlchemyError):
         connection.rollback()
-    unlocked = False
-    with contextlib.suppress(SQLAlchemyError):
-        connection.execute(_UNLOCK, {"class_id": class_id, "name": name})
-        unlocked = True
+    unlocked = refused
+    if not refused:
+        with contextlib.suppress(SQLAlchemyError):
+            connection.execute(_UNLOCK, {"class_id": class_id, "name": name})
+            unlocked = True
     if not unlocked:
         with contextlib.suppress(SQLAlchemyError):
             connection.invalidate()
@@ -156,15 +164,18 @@ def _lock(name: str) -> bool:
     """Take both locks in order; either surviving session proves the current run is live."""
     connection = get_engine().connect()
     witness: Connection | None = None
+    refused: Connection | None = None
     acquired = False
     try:
         connection.execute(_KEEPALIVE)
         if not connection.execute(_LOCK, {"class_id": LOCK_CLASS, "name": name}).scalar():
+            refused = connection
             return False
         connection.commit()
         witness = get_engine().connect()
         witness.execute(_KEEPALIVE)
         if not witness.execute(_LOCK, {"class_id": WITNESS_CLASS, "name": name}).scalar():
+            refused = witness
             return False
         witness.commit()
         _held[name] = _Held(connection, witness)
@@ -173,8 +184,8 @@ def _lock(name: str) -> bool:
     finally:
         if not acquired:
             if witness is not None:
-                _release_connection(witness, name, WITNESS_CLASS)
-            _release_connection(connection, name)
+                _release_connection(witness, name, WITNESS_CLASS, refused=witness is refused)
+            _release_connection(connection, name, refused=connection is refused)
 
 
 def _unlock(name: str) -> None:
@@ -184,8 +195,16 @@ def _unlock(name: str) -> None:
         _release_connection(held.connection, name)
 
 
+def _next_slot(at: At, moment: datetime.datetime) -> datetime.datetime:
+    return at.after(moment, ZoneInfo(get_settings().display_timezone))
+
+
 def _is_due(chore: Chore) -> bool:
+    """Whether a claim has anything to do: run it, or for an `At` chore move `next_due` to its next slot."""
     with get_session_factory()() as session:
+        if isinstance(chore.period, At):
+            row = session.execute(_STORED, {"name": chore.name}).first()
+            return row is None or row[0] != _next_slot(chore.period, row[1])
         due = session.execute(_IS_DUE, {"secs": chore.period.total_seconds(), "name": chore.name}).scalar()
     return due is None or bool(due)
 
@@ -248,6 +267,28 @@ def _settle_orphans(session: Session, chore: Chore) -> None:
         _settle(session, chore, run_id, FAILED, ORPHANED)
 
 
+def _claim_period(session: Session, chore: Chore) -> bool:
+    """Advance `next_due` past now; True when this process is to run the chore.
+
+    An `At` chore runs when the stored time is a slot of its schedule that has
+    come, however long ago. Any other stored time that is not the next slot (the
+    schedule was edited) is moved there, committed here, with no run.
+    """
+    if not isinstance(chore.period, At):
+        return session.execute(_CLAIM, {"secs": chore.period.total_seconds(), "name": chore.name}).first() is not None
+    stored, now = session.execute(_STORED, {"name": chore.name}).one()
+    upcoming = _next_slot(chore.period, now)
+    if stored == upcoming:
+        return False
+    session.execute(update(ChoreState).where(ChoreState.name == chore.name).values(next_due=upcoming))
+    if stored > now or _next_slot(chore.period, stored - datetime.timedelta(seconds=1)) != stored:
+        session.commit()
+        return False
+    if held := _held.get(chore.name):
+        held.slot = stored
+    return True
+
+
 def _claim(chore: Chore, trigger: str, actor: str | None) -> ChoreRun | None:
     """With the lock held: settle orphans, then for a scheduled run claim the period; write the run `running`.
 
@@ -255,12 +296,14 @@ def _claim(chore: Chore, trigger: str, actor: str | None) -> ChoreRun | None:
     """
     with get_session_factory()() as session:
         if trigger == SCHEDULE:
-            session.execute(insert(ChoreState).values(name=chore.name, next_due=func.now()).on_conflict_do_nothing())
+            first: object = func.now()
+            if isinstance(chore.period, At):
+                first = _next_slot(chore.period, session.execute(select(func.now())).scalar_one())
+            session.execute(insert(ChoreState).values(name=chore.name, next_due=first).on_conflict_do_nothing())
         _settle_orphans(session, chore)
         session.commit()
         if trigger == SCHEDULE:
-            claimed = session.execute(_CLAIM, {"secs": chore.period.total_seconds(), "name": chore.name}).first()
-            if claimed is None:
+            if not _claim_period(session, chore):
                 session.rollback()
                 return None
             session.execute(
@@ -390,7 +433,8 @@ async def supervise(stopping: asyncio.Event) -> None:
     if get_settings().debug:
         logger.info("Running from a source checkout: the scheduled chores are left to production's process")
         return
-    tick = min(MAX_TICK_SECONDS, min(chore.period.total_seconds() for chore in chores))
+    intervals = [chore.period.total_seconds() for chore in chores if isinstance(chore.period, datetime.timedelta)]
+    tick = min([MAX_TICK_SECONDS, *intervals])
     set_stopping(stopping)
     try:
         while not stopping.is_set():
@@ -424,11 +468,14 @@ def _interrupt_all() -> None:
                     .values(ended_at=func.now(), outcome=INTERRUPTED, note=SHUT_DOWN)
                     .returning(ChoreRun.chore, ChoreRun.trigger)
                 ).all()
-                session.execute(
-                    update(ChoreState)
-                    .where(ChoreState.name.in_([chore for chore, trigger in scheduled if trigger == SCHEDULE]))
-                    .values(next_due=func.least(ChoreState.next_due, func.now()))
-                )
+                for name, trigger in scheduled:
+                    if trigger == SCHEDULE:
+                        slot = held[name].slot
+                        session.execute(
+                            update(ChoreState)
+                            .where(ChoreState.name == name)
+                            .values(next_due=func.least(ChoreState.next_due, func.now() if slot is None else slot))
+                        )
                 session.commit()
     except Exception:
         logger.exception("Marking the runs of this process interrupted failed")
@@ -441,7 +488,7 @@ def _interrupt_all() -> None:
 async def shutdown() -> None:
     """Stop this process's runs: mark every run it holds `interrupted`, release its locks, then cancel the async ones.
 
-    A scheduled run's period is given back, so another process runs it again rather than waiting a period.
+    A scheduled run's period or slot is given back, so another process runs it again rather than waiting for the next.
 
     Settled first, so a cancelled run's own cleanup finds nothing to unlock and
     its record attempt changes nothing; a sync chore's thread cannot be stopped

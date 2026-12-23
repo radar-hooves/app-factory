@@ -9,16 +9,32 @@ import asyncio
 import re
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Literal
+from zoneinfo import ZoneInfo
+
+from cronsim import CronSim, CronSimError
 
 NAME_PATTERN = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
 MAX_NAME_LENGTH = 100
 
 
 @dataclass(frozen=True, slots=True)
+class At:
+    """A wall-clock schedule: a five-field cron expression, read in the app's `display_timezone`."""
+
+    cron: str
+
+    def after(self, moment: datetime, zone: ZoneInfo) -> datetime:
+        """The first slot after `moment`, in UTC."""
+        # Inside a repeated hour cronsim can answer with a time already past.
+        slots = (slot.astimezone(UTC) for slot in CronSim(self.cron, moment.astimezone(zone)))
+        return next(slot for slot in slots if slot > moment)
+
+
+@dataclass(frozen=True, slots=True)
 class Chore:
-    """One function the app runs once per `period`, across every process it runs.
+    """One function the app runs once per `period` (an interval, or `At` a time), across every process it runs.
 
     `run_once` takes no arguments and returns the run's note: what it did, or
     why it did nothing. A sync one runs in a thread, never on the event loop;
@@ -34,7 +50,7 @@ class Chore:
 
     name: str
     run_once: Callable[[], str | None] | Callable[[], Awaitable[str | None]]
-    period: timedelta
+    period: timedelta | At
     purpose: str
     kind: Literal["operational", "application"]
     acts: bool
@@ -58,7 +74,7 @@ def current_stopping() -> asyncio.Event:
 
 
 def validate(chores: Iterable[Chore]) -> None:
-    """Refuse a name that is malformed or declared twice, and a period that is not positive.
+    """Refuse a name that is malformed or declared twice, a period that is not positive, and a bad `At`.
 
     Raises:
         RuntimeError: naming the chore and the fault.
@@ -73,5 +89,17 @@ def validate(chores: Iterable[Chore]) -> None:
         if chore.name in seen:
             raise RuntimeError(f"chore {chore.name!r} is declared twice")
         seen.add(chore.name)
-        if chore.period <= timedelta(0):
+        if isinstance(chore.period, At):
+            _validate_cron(chore.name, chore.period.cron)
+        elif chore.period <= timedelta(0):
             raise RuntimeError(f"chore {chore.name!r}: the period must be greater than zero")
+
+
+def _validate_cron(name: str, cron: str) -> None:
+    # cronsim also takes a sixth, seconds, field.
+    if len(cron.split()) != 5:
+        raise RuntimeError(f"chore {name!r}: {cron!r} is not a five-field cron expression")
+    try:
+        CronSim(cron, datetime.now(UTC))
+    except CronSimError as exc:
+        raise RuntimeError(f"chore {name!r}: {cron!r} is not a cron expression: {exc}") from exc

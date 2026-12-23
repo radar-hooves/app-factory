@@ -13,20 +13,24 @@ import json
 import threading
 from collections.abc import Callable, Generator
 from typing import Any
+from zoneinfo import ZoneInfo
 
 {% if 'chores' not in omitted_slices %}import httpx
 {% endif %}import pytest
 {% if 'chores' not in omitted_slices %}from httpx import AsyncClient
-{% endif %}from sqlalchemy import select, text
+{% endif %}from sqlalchemy import event, {% if 'alerts' not in omitted_slices %}func, {% endif %}select, text{% if 'alerts' not in omitted_slices %}, update{% endif %}
+from sqlalchemy.engine import Connection
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from {{ package_name }} import app_hooks
 {%- if 'alerts' not in omitted_slices %}
-from {{ package_name }}.api.alerts import service as alerts_service
+from {{ package_name }}.api.alerts.models import Alert
 {%- endif %}
 from {{ package_name }}.api.chores import runner
-from {{ package_name }}.api.chores.declaration import Chore
+from {{ package_name }}.api.chores.declaration import At, Chore
 from {{ package_name }}.api.chores.models import FAILED, HAND, INTERRUPTED, RUNNING, SCHEDULE, SUCCEEDED, ChoreRun
+from {{ package_name }}.config import get_settings
 from {{ package_name }}.db.session import get_engine, get_session_factory
 from {{ package_name }}.exceptions import ConflictError, NotFoundError
 from {{ package_name }}.main import create_app
@@ -48,7 +52,7 @@ Declare = Callable[..., Chore]
 def _chore(
     name: str = "probe",
     run_once: Callable[[], Any] = lambda: "did it",
-    period: datetime.timedelta = ONE_DAY,
+    period: datetime.timedelta | At = ONE_DAY,
 ) -> Chore:
     return Chore(
         name=name, run_once=run_once, period=period, purpose="A probe.", kind="operational", acts=False, autonomy="R0"
@@ -364,6 +368,39 @@ def test_a_failed_witness_claim_releases_the_primary_lock(chore_tables: None) ->
             runner._release_connection(witness, "probe", runner.WITNESS_CLASS)
 
 
+@pytest.mark.parametrize(("refused", "unlocked"), [("LOCK_CLASS", []), ("WITNESS_CLASS", ["LOCK_CLASS"])])
+def test_a_refused_lock_is_never_unlocked(
+    monkeypatch: pytest.MonkeyPatch, chore_tables: None, refused: str, unlocked: list[str]
+) -> None:
+    unlocks: list[int] = []
+
+    def _record(_connection: Any, _cursor: Any, statement: str, parameters: Any, *_: Any) -> None:
+        if "pg_advisory_unlock" in statement:
+            unlocks.append(parameters["class_id"])
+
+    with get_engine().connect() as foreign:
+        assert foreign.execute(runner._LOCK, {"class_id": getattr(runner, refused), "name": "probe"}).scalar_one()
+        foreign.commit()
+        event.listen(get_engine(), "before_cursor_execute", _record)
+        close = Connection.close
+
+        def _close_and_raise(connection: Connection) -> None:
+            close(connection)
+            raise SQLAlchemyError("close failed")
+
+        try:
+            with monkeypatch.context() as patched:
+                patched.setattr(Connection, "close", _close_and_raise)
+                assert not runner._lock("probe")
+        finally:
+            event.remove(get_engine(), "before_cursor_execute", _record)
+            runner._release_connection(foreign, "probe", getattr(runner, refused))
+
+    assert unlocks == [getattr(runner, name) for name in unlocked]
+    if refused == "WITNESS_CLASS":
+        runner._release_connection(_foreign_lock("probe"), "probe")
+
+
 def test_lock_sessions_ask_postgres_to_drop_a_dead_holder_within_a_minute(chore_tables: None) -> None:
     # A killed container never sends a FIN; without keepalive its session and lock outlive it by hours.
     host = get_engine().url.host
@@ -551,6 +588,123 @@ async def test_shutdown_interrupts_a_run_cancelled_while_it_records_before_its_c
 {%- endif %}
 
 
+# ── At a wall-clock time ─────────────────────────────────────────────────────
+
+DAILY = At("0 7 * * *")
+
+
+def _zone() -> ZoneInfo:
+    return ZoneInfo(get_settings().display_timezone)
+
+
+def _slot(ago: datetime.timedelta = datetime.timedelta(0), at: At = DAILY) -> datetime.datetime:
+    """The first slot after `ago` before now."""
+    return at.after(datetime.datetime.now(datetime.UTC) - ago, _zone())
+
+
+def _set_next_due(when: datetime.datetime) -> None:
+    with get_engine().begin() as connection:
+        connection.execute(
+            text("INSERT INTO chores VALUES ('probe', :w) ON CONFLICT (name) DO UPDATE SET next_due = :w"), {"w": when}
+        )
+
+
+def _next_due() -> datetime.datetime:
+    with get_engine().connect() as connection:
+        due: datetime.datetime = connection.execute(text("SELECT next_due FROM chores")).scalar_one()
+    return due
+
+
+def _run_if_due(chore: Chore) -> bool:
+    run = runner._begin(chore, SCHEDULE, None)
+    if run is None:
+        return False
+    runner._finish(chore, run.id, SUCCEEDED, None)
+    runner._unlock(chore.name)
+    return True
+
+
+@pytest.mark.parametrize(
+    ("after", "slots"),
+    [
+        # Sydney skips 02:00 to 03:00 on 04/10/2026: the 02:30 run happens as the clock jumps.
+        ("2026-10-03T02:00+00:00", ["2026-10-03T16:00", "2026-10-04T15:30"]),
+        # 02:00 to 03:00 comes twice on 04/04/2027: one run, at the first 02:30.
+        ("2027-04-03T02:00+00:00", ["2027-04-03T15:30", "2027-04-04T16:30"]),
+        # Between the two 02:30s, the next run is tomorrow's, never the one already past.
+        ("2027-04-03T16:10+00:00", ["2027-04-04T16:30"]),
+    ],
+)
+def test_daylight_saving_runs_a_skipped_time_late_and_a_repeated_time_once(after: str, slots: list[str]) -> None:
+    moment = datetime.datetime.fromisoformat(after)
+    for expected in slots:
+        moment = At("30 2 * * *").after(moment, ZoneInfo("Australia/Sydney"))
+        assert moment == datetime.datetime.fromisoformat(f"{expected}+00:00")
+
+
+def test_a_new_at_chore_waits_for_its_first_slot(chore_tables: None) -> None:
+    chore = _chore(period=DAILY)
+    assert runner._is_due(chore)
+    assert not _run_if_due(chore)
+    assert _next_due() == _slot()
+    assert not runner._is_due(chore)
+
+
+def test_an_at_chore_missed_over_several_slots_runs_once_on_start(chore_tables: None) -> None:
+    chore = _chore(period=DAILY)
+    _set_next_due(_slot(ago=ONE_DAY * 4))
+
+    assert runner._is_due(chore)
+    assert _run_if_due(chore)
+    assert not _run_if_due(chore)
+    assert len(_load()) == 1
+    assert _next_due() == _slot()
+
+
+@pytest.mark.parametrize("stored", ["off-schedule and past", "a later slot of the schedule it replaced"])
+def test_an_edited_schedule_moves_to_its_next_slot_without_a_run(chore_tables: None, stored: str) -> None:
+    chore = _chore(period=DAILY)
+    weekly = At("0 7 * * mon")
+    _set_next_due(
+        _slot() - ONE_DAY * 3 - datetime.timedelta(minutes=1)
+        if stored.startswith("off")
+        else _slot(ago=-ONE_DAY * 8, at=weekly)
+    )
+
+    assert runner._is_due(chore)
+    assert not _run_if_due(chore)
+    assert _next_due() == _slot()
+
+
+def test_an_interrupted_at_run_gives_its_slot_back(chore_tables: None) -> None:
+    chore = _chore(period=DAILY)
+    missed = _slot(ago=ONE_DAY * 2)
+    _set_next_due(missed)
+    assert runner._begin(chore, SCHEDULE, None) is not None
+
+    runner._interrupt_all()
+
+    assert _next_due() == missed
+    assert _run_if_due(chore)
+
+
+@pytest.mark.parametrize("cron", ["0 7 * *", "0 0 7 * * *", "0 7 30 2 *", "daily"])
+def test_a_bad_cron_expression_refuses_startup(monkeypatch: pytest.MonkeyPatch, cron: str) -> None:
+    monkeypatch.setattr(app_hooks, "CHORES", (_chore(period=At(cron)),), raising=False)
+    with pytest.raises(RuntimeError, match="probe"):
+        create_app()
+{%- if 'chores' not in omitted_slices %}
+
+
+async def test_an_at_chore_lists_its_schedule_in_place_of_an_interval(client: AsyncClient, declare: Declare) -> None:
+    declare(_chore(period=DAILY))
+    listed = (await client.get(f"{API}/chores/", headers=ADMIN)).json()
+    [probe] = [chore for chore in listed if chore["name"] == "probe"]
+    assert probe["schedule"] == "0 7 * * *"
+    assert probe["period_seconds"] is None
+{%- endif %}
+
+
 {%- if 'alerts' not in omitted_slices %}
 
 
@@ -559,14 +713,12 @@ async def test_shutdown_interrupts_a_run_cancelled_while_it_records_before_its_c
 
 def _alert() -> Any:
     with get_session_factory()() as session:
-        alerts, _, _ = alerts_service.list_alerts(session, limit=10)
-        [alert] = [alert for alert in alerts if alert.key == "chore:probe"] or [None]
-        return alert
+        return session.scalars(select(Alert).where(Alert.key == "chore:probe")).one_or_none()
 
 
 def _read_the_alert() -> None:
     with get_session_factory()() as session:
-        alerts_service.mark_read(session, _alert().id)
+        session.execute(update(Alert).values(read_at=func.now()))
         session.commit()
 
 
