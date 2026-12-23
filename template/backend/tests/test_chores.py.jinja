@@ -18,12 +18,12 @@ from zoneinfo import ZoneInfo
 {% if 'chores' not in omitted_slices %}import httpx
 {% endif %}import pytest
 {% if 'chores' not in omitted_slices %}from httpx import AsyncClient
-{% endif %}from sqlalchemy import select, text
+{% endif %}from sqlalchemy import {% if 'alerts' not in omitted_slices %}func, {% endif %}select, text{% if 'alerts' not in omitted_slices %}, update{% endif %}
 from sqlalchemy.orm import Session
 
 from {{ package_name }} import app_hooks
 {%- if 'alerts' not in omitted_slices %}
-from {{ package_name }}.api.alerts import service as alerts_service
+from {{ package_name }}.api.alerts.models import Alert
 {%- endif %}
 from {{ package_name }}.api.chores import runner
 from {{ package_name }}.api.chores.declaration import At, Chore
@@ -678,14 +678,12 @@ async def test_an_at_chore_lists_its_schedule_in_place_of_an_interval(client: As
 
 def _alert() -> Any:
     with get_session_factory()() as session:
-        alerts, _, _ = alerts_service.list_alerts(session, limit=10)
-        [alert] = [alert for alert in alerts if alert.key == "chore:probe"] or [None]
-        return alert
+        return session.scalars(select(Alert).where(Alert.key == "chore:probe")).one_or_none()
 
 
 def _read_the_alert() -> None:
     with get_session_factory()() as session:
-        alerts_service.mark_read(session, _alert().id)
+        session.execute(update(Alert).values(read_at=func.now()))
         session.commit()
 
 

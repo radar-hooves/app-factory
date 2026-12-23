@@ -1,4 +1,4 @@
-"""ORM model for machine-raised alerts.
+"""ORM models for alerts.
 
 One models.py per domain slice. Import this in db/registry.py so Alembic
 includes the table in autogenerate.
@@ -7,13 +7,29 @@ includes the table in autogenerate.
 import datetime
 import uuid
 
-from sqlalchemy import DateTime, String, Text, func
+from sqlalchemy import DateTime, ForeignKey, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from {{ package_name }}.db.base import Base, TimestampMixin
 
 
-class Alert(Base, TimestampMixin):
+class _AlertContent(TimestampMixin):
+    """What an alert says, whoever it is for."""
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    body: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # An app path or an absolute http(s) URL; `schemas.AlertRaise` refuses anything else.
+    link: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+
+    # When the producer last raised it, which is what the bell orders by —
+    # `updated_at` also moves when the alert is read.
+    raised_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class Alert(Base, _AlertContent):
     """Something a machine told this deployment's operator, until it is dismissed.
 
     One row per producer-chosen `key`: raising a key again updates this row and
@@ -28,16 +44,39 @@ class Alert(Base, TimestampMixin):
 
     __tablename__ = "alerts"
 
-    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
     key: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
-    title: Mapped[str] = mapped_column(String(200), nullable=False)
-    body: Mapped[str | None] = mapped_column(Text, nullable=True)
-    # An app path or an absolute http(s) URL; `schemas.AlertRaise` refuses anything else.
-    link: Mapped[str | None] = mapped_column(String(2048), nullable=True)
-
-    # When the producer last raised it, which is what the bell orders by —
-    # `updated_at` also moves when the operator reads it.
-    raised_at: Mapped[datetime.datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
     read_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class UserAlert(Base, _AlertContent):
+    """An alert for one person: theirs alone to read and dismiss."""
+
+    __tablename__ = "user_alerts"
+    __table_args__ = (UniqueConstraint("user_id", "key"),)
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    key: Mapped[str] = mapped_column(String(255), nullable=False)
+    read_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class EntitlementAlert(Base, _AlertContent):
+    """An alert for whoever holds `entitlement` on the request that reads it."""
+
+    __tablename__ = "entitlement_alerts"
+    __table_args__ = (UniqueConstraint("entitlement", "key"),)
+
+    entitlement: Mapped[str] = mapped_column(String(255), nullable=False)
+    key: Mapped[str] = mapped_column(String(255), nullable=False)
+
+
+class AlertReceipt(Base):
+    """One holder's reading and dismissing of an `EntitlementAlert`; a repeat raise deletes it."""
+
+    __tablename__ = "alert_receipts"
+
+    alert_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("entitlement_alerts.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    read_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    dismissed_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

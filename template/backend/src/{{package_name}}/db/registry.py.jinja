@@ -23,7 +23,7 @@ from {{ package_name }}.api.agent.jobs_models import AgentJob, AgentJobEvent, Ag
 from {{ package_name }}.api.agent.quota import AgentQuestionCount
 {% endif -%}
 {% if 'alerts' not in omitted_slices -%}
-from {{ package_name }}.api.alerts.models import Alert
+from {{ package_name }}.api.alerts.models import Alert, AlertReceipt, EntitlementAlert, UserAlert
 {% endif -%}
 from {{ package_name }}.api.chores.models import ChoreRun, ChoreState
 from {{ package_name }}.api.example.models import ExampleItem  # noqa: F401
@@ -86,6 +86,9 @@ WORKSPACE_EXEMPT: dict[type, str] = {
 {%- endif %}
 {%- if 'alerts' not in omitted_slices %}
     Alert: "no per-workspace division: what a machine told this deployment's operator, raised naming no workspace and read under the reserved admin entitlement",
+    UserAlert: "personal-subject: the person the alert is addressed to",
+    AlertReceipt: "personal-subject: the holder who read or dismissed an entitlement's alert",
+    EntitlementAlert: "no per-workspace division: addressed to the holders of an entitlement, which is per account and not per workspace",
 {%- endif %}
     Dashboard: "personal-subject: the person who arranged it — one person's arrangement of a page; merging two members onto one row breaks the feature",
     ChoreState: "no per-workspace division: when each chore the app declares is next due, one row per chore for the whole deployment",

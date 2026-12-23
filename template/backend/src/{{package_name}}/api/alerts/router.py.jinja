@@ -1,24 +1,24 @@
-"""HTTP routes for machine-raised alerts: the operator's side of the inbox.
+"""HTTP routes for alerts: the bell.
 
-Producers never come through here. They raise over `/mcp` (the `alerts` tool,
-`mcp/dispatchers/alerts.py`), the factory's one machine door, or in-process
-through `service.raise_alert`. What this router serves is the bell.
+Producers never come through here. A machine raises the operator's alerts over
+`/mcp` (the `alerts` tool, `mcp/dispatchers/alerts.py`); the app's own code
+raises any through `service.raise_alert`.
 
-Gated by the reserved `admin` entitlement, as reading feedback is: the ROUTER
-carries the read gate and each mutating route adds the write gate, per
-entitlements.py.
+Open to every account admitted to the app, each seeing its own alerts and those
+of the entitlements it holds. The operator's are read under the reserved `admin`
+entitlement and acted on under `admin:write`, which the service enforces.
 """
 
 import uuid
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Depends, Query, status
 
 from {{ package_name }}.api.alerts import service
 from {{ package_name }}.api.alerts.schemas import AlertList, AlertRead
-from {{ package_name }}.deps import SessionDep
-from {{ package_name }}.entitlements import module_dependency
+from {{ package_name }}.deps import CurrentIdentity, SessionDep
+from {{ package_name }}.entitlements import require_app_module
 
-router = APIRouter(dependencies=[module_dependency("admin")])
+router = APIRouter(dependencies=[Depends(require_app_module)])
 
 MAX_PAGE_SIZE = 100
 
@@ -26,38 +26,37 @@ MAX_PAGE_SIZE = 100
 @router.get("/", response_model=AlertList, operation_id="listAlerts")
 def list_alerts(
     session: SessionDep,
+    identity: CurrentIdentity,
     limit: int = Query(default=50, ge=1, le=MAX_PAGE_SIZE, description="How many of the newest to return"),
 ) -> AlertList:
-    """The newest-raised alerts, with the total and unread counts of all of them."""
-    alerts, total, unread = service.list_alerts(session, limit=limit)
+    """The caller's newest-raised alerts, with the total and unread counts of all of them."""
+    alerts, total, unread = service.list_alerts(session, identity, limit=limit)
     return AlertList(alerts=[AlertRead.model_validate(alert) for alert in alerts], total=total, unread=unread)
 
 
 @router.post(
     "/{alert_id}/read",
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[module_dependency("admin", write=True)],
     operation_id="markAlertRead",
 )
-def mark_alert_read(alert_id: uuid.UUID, session: SessionDep) -> None:
+def mark_alert_read(alert_id: uuid.UUID, session: SessionDep, identity: CurrentIdentity) -> None:
     """Mark one alert read.
 
     Raises:
-        NotFoundError: no such alert exists.
+        NotFoundError: there is no such alert of the caller's.
     """
-    service.mark_read(session, alert_id)
+    service.mark_read(session, identity, alert_id)
 
 
 @router.delete(
     "/{alert_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[module_dependency("admin", write=True)],
     operation_id="dismissAlert",
 )
-def dismiss_alert(alert_id: uuid.UUID, session: SessionDep) -> None:
+def dismiss_alert(alert_id: uuid.UUID, session: SessionDep, identity: CurrentIdentity) -> None:
     """Dismiss one alert. It returns, unread, if its producer raises it again.
 
     Raises:
-        NotFoundError: no such alert exists.
+        NotFoundError: there is no such alert of the caller's.
     """
-    service.dismiss(session, alert_id)
+    service.dismiss(session, identity, alert_id)

@@ -6,6 +6,11 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: an alert can be addressed to one person, or to the holders of an entitlement, each reading and clearing their own (consumer: a household app, app-factory#282). `alerts_service.raise_alert` and `clear_alert` take `user_id=` or `entitlement=`; neither means the operator, as before. `GET /api/alerts/` now answers any account admitted to the app with what is theirs, and the bell shows for them. Migration `b4d8f1a6c3e7` adds `user_alerts`, `entitlement_alerts` and `alert_receipts` and leaves `alerts` untouched, so the previous release runs on the new schema. The `alerts` MCP tool is unchanged. Consumer must change:
+
+- Take the update, repoint the migration's `down_revision` at the app's own head, regenerate `.template-parity.json`.
+- Code of its own that calls `alerts_service.list_alerts`, `mark_read` or `dismiss` passes the caller's `Identity`.
+
 Need: a chore runs at a wall-clock time in the app's display zone (consumer: a household app, app-factory#279). `Chore.period` takes `At("0 7 * * *")`, a five-field cron expression read in `display_timezone`, beside the interval form. A chore missed while the app was down runs once on start; a new one waits for its first slot; an edited schedule moves without a run. New dependency `cronsim`. `ChoreRead.period_seconds` is null for an `At` chore, whose expression is in the new `schedule`; no migration. Consumer must change: take the Copier update, lock `cronsim` and regenerate `.template-parity.json` and `schema.d.ts`; code of its own that reads `period_seconds` or `Chore.period` as an interval allows for the other form.
 
 Need: a stamped app that takes the agent slice passes its own type check (consumer: every such app). `uv run mypy src` refused `api/agent/chat.py` (`no-any-return`): `app_hooks.agent_turn_settings`'s answer was returned unchecked. The answer is now checked, and a hook returning anything but a `(str, bool)` is logged and the turn runs at the deployment's settings, as for one that raises. The factory self-test type-checks the full render, where it checked only the render without the slice. Consumer must change: take the Copier update and regenerate `.template-parity.json`.

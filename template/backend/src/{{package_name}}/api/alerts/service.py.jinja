@@ -1,46 +1,74 @@
-"""Business logic for machine-raised alerts.
+"""Business logic for alerts.
 
-These functions are also the in-process producer API: an app's own scheduled
-job calls `raise_alert` and `clear_alert` on a session it opened, and commits.
+`raise_alert` and `clear_alert` are also the in-process producer API: an app's own
+code calls them on a session it opened, and commits. An alert is addressed to one
+person (`user_id`), to the holders of an entitlement (`entitlement`, matched as a
+module gate matches it), or, naming neither, to the operator.
 """
 
 import datetime
 import uuid
+from typing import Any, cast
 
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, Row, Subquery, and_, delete, func, select, union_all
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from {{ package_name }}.api.alerts.models import Alert
+from {{ package_name }}.api.alerts.models import Alert, AlertReceipt, EntitlementAlert, UserAlert
 from {{ package_name }}.api.alerts.schemas import AlertRaise
+from {{ package_name }}.api.users.dependencies import Identity
+from {{ package_name }}.entitlements import WRITE_SUFFIX, has_module, require_module
 from {{ package_name }}.exceptions import NotFoundError
 
+type AnyAlert = Alert | UserAlert | EntitlementAlert
 
-def raise_alert(session: Session, alert: AlertRaise) -> Alert:
-    """Create the alert for `alert.key`, or update that one in place and mark it unread.
+
+def _address(user_id: uuid.UUID | None, entitlement: str | None) -> tuple[type[AnyAlert], dict[str, Any]]:
+    """The table that holds this address, and the columns that name it there."""
+    if user_id is not None and entitlement is not None:
+        raise ValueError("an alert is addressed to a user or to an entitlement, not both")
+    if user_id is not None:
+        return UserAlert, {"user_id": user_id}
+    if entitlement is not None:
+        return EntitlementAlert, {"entitlement": entitlement}
+    return Alert, {}
+
+
+def raise_alert(
+    session: Session, alert: AlertRaise, *, user_id: uuid.UUID | None = None, entitlement: str | None = None
+) -> AnyAlert:
+    """Create the alert for `alert.key` at this address, or update that one in place and mark it unread.
 
     One INSERT … ON CONFLICT rather than a read then a write, so two producers
     raising the same key at once cannot both insert. `raised_at` is the app's
     clock, as `mark_read`'s is: Postgres's `now()` is the transaction's start,
     so a job raising twice in one transaction would not move it.
     """
+    model, address = _address(user_id, entitlement)
     content = {**alert.model_dump(exclude={"key"}), "raised_at": datetime.datetime.now(datetime.UTC)}
+    unread = {} if model is EntitlementAlert else {"read_at": None}
     statement = (
-        insert(Alert)
-        .values(key=alert.key, **content)
+        insert(model)
+        .values(key=alert.key, **address, **content)
         .on_conflict_do_update(
-            index_elements=[Alert.key],
-            set_={**content, "read_at": None, "updated_at": func.now()},
+            index_elements=[*address, "key"],
+            set_={**content, **unread, "updated_at": func.now()},
         )
-        .returning(Alert)
+        .returning(model)
         .execution_options(populate_existing=True)
     )
-    return session.scalars(statement).one()
+    raised = cast("AnyAlert", session.scalars(statement).one())
+    if model is EntitlementAlert:
+        session.execute(delete(AlertReceipt).where(AlertReceipt.alert_id == raised.id))
+    return raised
 
 
-def clear_alert(session: Session, key: str) -> bool:
-    """Withdraw the alert for `key`. False when there was none: clearing twice is not an error."""
-    alert = session.scalars(select(Alert).where(Alert.key == key)).one_or_none()
+def clear_alert(
+    session: Session, key: str, *, user_id: uuid.UUID | None = None, entitlement: str | None = None
+) -> bool:
+    """Withdraw the alert for `key` at this address. False when there was none: clearing twice is not an error."""
+    model, address = _address(user_id, entitlement)
+    alert = session.scalars(select(model).filter_by(key=key, **address)).one_or_none()
     if alert is None:
         return False
     session.delete(alert)
@@ -48,44 +76,100 @@ def clear_alert(session: Session, key: str) -> bool:
     return True
 
 
-def list_alerts(session: Session, *, limit: int) -> tuple[list[Alert], int, int]:
-    """Return the newest-raised alerts, with the total and unread counts of all of them."""
-    alerts = session.scalars(select(Alert).order_by(Alert.raised_at.desc(), Alert.id.desc()).limit(limit)).all()
+def _grants(identity: Identity) -> list[str]:
+    """Every entitlement name `has_module` would admit this caller to: a write grade implies read."""
+    return [*identity.entitlements, *(grant.removesuffix(WRITE_SUFFIX) for grant in identity.entitlements)]
+
+
+def _receipt_of(identity: Identity) -> ColumnElement[bool]:
+    return and_(AlertReceipt.alert_id == EntitlementAlert.id, AlertReceipt.user_id == identity.user.id)
+
+
+def _columns(model: type[AnyAlert], read_at: Any) -> list[Any]:
+    return [model.id, model.key, model.title, model.body, model.link, model.raised_at, read_at]
+
+
+def _visible(identity: Identity) -> Subquery:
+    """Every alert this caller may see, with their own `read_at`."""
+    parts = [
+        select(*_columns(UserAlert, UserAlert.read_at)).where(UserAlert.user_id == identity.user.id),
+        select(*_columns(EntitlementAlert, AlertReceipt.read_at))
+        .outerjoin(AlertReceipt, _receipt_of(identity))
+        .where(EntitlementAlert.entitlement.in_(_grants(identity)), AlertReceipt.dismissed_at.is_(None)),
+    ]
+    if has_module(identity.entitlements, "admin"):
+        parts.append(select(*_columns(Alert, Alert.read_at)))
+    return union_all(*parts).subquery()
+
+
+def list_alerts(session: Session, identity: Identity, *, limit: int) -> tuple[list[Row[Any]], int, int]:
+    """The caller's newest-raised alerts, with the total and unread counts of all of them."""
+    visible = _visible(identity)
+    alerts = session.execute(
+        select(visible).order_by(visible.c.raised_at.desc(), visible.c.id.desc()).limit(limit)
+    ).all()
     total, unread = session.execute(
-        select(func.count(), func.count().filter(Alert.read_at.is_(None))).select_from(Alert)
+        select(func.count(), func.count().filter(visible.c.read_at.is_(None))).select_from(visible)
     ).one()
     return list(alerts), total, unread
 
 
-def get_alert(session: Session, alert_id: uuid.UUID) -> Alert:
-    """Return an alert by id.
+def _find(session: Session, identity: Identity, alert_id: uuid.UUID) -> AnyAlert:
+    """The alert the caller is acting on.
 
     Raises:
-        NotFoundError: no such alert exists — or it was dismissed or cleared.
+        NotFoundError: there is none, or it is not the caller's to see.
+        ForbiddenError: it is the operator's, and the caller holds `admin` to read only.
     """
-    alert = session.get(Alert, alert_id)
-    if alert is None:
-        raise NotFoundError(f"Alert {alert_id} not found")
-    return alert
+    own = session.get(UserAlert, alert_id)
+    if own is not None and own.user_id == identity.user.id:
+        return own
+    shared = session.get(EntitlementAlert, alert_id)
+    if shared is not None and shared.entitlement in _grants(identity):
+        return shared
+    if has_module(identity.entitlements, "admin"):
+        operators = session.get(Alert, alert_id)
+        if operators is not None:
+            require_module("admin", write=True)(identity)
+            return operators
+    raise NotFoundError(f"Alert {alert_id} not found")
 
 
-def mark_read(session: Session, alert_id: uuid.UUID) -> None:
-    """Mark an alert read. Reading it again keeps the first read time.
+def _receipt(session: Session, identity: Identity, alert_id: uuid.UUID, **stamp: datetime.datetime) -> None:
+    """Stamp the caller's receipt, keeping a time it already holds."""
+    statement = insert(AlertReceipt).values(alert_id=alert_id, user_id=identity.user.id, **stamp)
+    session.execute(
+        statement.on_conflict_do_update(
+            index_elements=[AlertReceipt.alert_id, AlertReceipt.user_id],
+            set_={name: func.coalesce(getattr(AlertReceipt, name), statement.excluded[name]) for name in stamp},
+        )
+    )
+
+
+def mark_read(session: Session, identity: Identity, alert_id: uuid.UUID) -> None:
+    """Mark an alert read for the caller. Reading it again keeps the first read time.
 
     Raises:
-        NotFoundError: no such alert exists.
+        NotFoundError: there is no such alert of theirs.
     """
-    alert = get_alert(session, alert_id)
-    if alert.read_at is None:
-        alert.read_at = datetime.datetime.now(datetime.UTC)
+    alert = _find(session, identity, alert_id)
+    now = datetime.datetime.now(datetime.UTC)
+    if isinstance(alert, EntitlementAlert):
+        _receipt(session, identity, alert.id, read_at=now)
+    elif alert.read_at is None:
+        alert.read_at = now
         session.flush()
 
 
-def dismiss(session: Session, alert_id: uuid.UUID) -> None:
-    """Delete an alert; a later raise of its key brings it back unread.
+def dismiss(session: Session, identity: Identity, alert_id: uuid.UUID) -> None:
+    """Take an alert out of the caller's bell; a later raise of its key brings it back unread.
 
     Raises:
-        NotFoundError: no such alert exists.
+        NotFoundError: there is no such alert of theirs.
     """
-    session.delete(get_alert(session, alert_id))
-    session.flush()
+    alert = _find(session, identity, alert_id)
+    if isinstance(alert, EntitlementAlert):
+        _receipt(session, identity, alert.id, dismissed_at=datetime.datetime.now(datetime.UTC))
+    else:
+        session.delete(alert)
+        session.flush()
