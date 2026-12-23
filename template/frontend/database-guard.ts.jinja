@@ -1,10 +1,14 @@
 /**
  * The one probe of a backend's database environment, shared by the E2E setup
- * (tests/e2e/global-setup.ts) and the layout gate (tests/layout/layout-gate.spec.ts),
- * both of which drive signed-in pages that can write. An interactive backend points at
- * the app's real database by design, so one they are told to reach may be it; the route
- * reports `local` only for a throwaway.
+ * (tests/e2e/global-setup.ts), the layout gate (tests/layout/layout-gate.spec.ts) and
+ * the dev server (vite.config.ts), all of which can send writes. An interactive backend
+ * points at the app's real database by design, so one they are told to reach may be it;
+ * the route reports `local` only for a throwaway.
  */
+import { request as httpRequest } from 'node:http';
+import { request as httpsRequest } from 'node:https';
+import type { Connect } from 'vite';
+
 export const ALLOWED_ENVIRONMENT = 'local';
 
 /**
@@ -63,6 +67,14 @@ export async function probeDatabaseEnvironment(
 	throw lastNetworkError instanceof Error ? lastNetworkError : new Error(String(lastNetworkError));
 }
 
+/** The environment a probe's answer declares, unchecked; throws if the answer is unreadable. */
+async function readEnvironment(probe: () => Promise<Answer>): Promise<unknown> {
+	const response = await probe();
+	if (!response.ok) throw new Error(`HTTP ${response.status}`);
+	const body = (await response.json()) as { environment?: unknown } | null;
+	return body?.environment;
+}
+
 /**
  * Throws unless the backend behind `baseURL` declares, now, a `local` database. No
  * answer is a refusal too: a backend that starts a moment later may be the real one.
@@ -70,10 +82,8 @@ export async function probeDatabaseEnvironment(
 export async function assertLocal(baseURL: string, apiPrefix: string, who: string): Promise<void> {
 	let environment: string;
 	try {
-		const response = await probeDatabaseEnvironment(baseURL, apiPrefix);
-		if (!response.ok) throw new Error(`HTTP ${response.status}`);
-		const body = (await response.json()) as { environment?: string } | null;
-		environment = body?.environment ?? 'unknown';
+		const declared = await readEnvironment(() => probeDatabaseEnvironment(baseURL, apiPrefix));
+		environment = (declared as string | undefined) ?? 'unknown';
 	} catch (cause) {
 		throw new Error(
 			`${who}: could not confirm that the backend behind ${baseURL} has a "${ALLOWED_ENVIRONMENT}" database (${String(cause)}). ` +
@@ -89,4 +99,98 @@ export async function assertLocal(baseURL: string, apiPrefix: string, who: strin
 				`(python -m {{ package_name }}.db.stamp local claims a throwaway database).`
 		);
 	}
+}
+
+const TARGET_VAR = '{{ project_name | upper | replace('-', '_') }}_DEV_BACKEND_TARGET';
+const OPT_IN_VAR = '{{ project_name | upper | replace('-', '_') }}_DEV_WRITE_PRODUCTION';
+
+type Answer = Pick<Response, 'ok' | 'status' | 'json'>;
+
+// `fetch` drops a Host header, and a backend's TrustedHost may refuse its own address, so
+// the dev server asks with the Host that the write itself would carry.
+function askAs(url: URL, host: string | undefined): Promise<Answer> {
+	const send = url.protocol === 'https:' ? httpsRequest : httpRequest;
+	const signal = AbortSignal.timeout(15_000);
+	return new Promise((resolve, reject) => {
+		const fail = (cause: Error) => reject(signal.aborted ? signal.reason : cause);
+		send(url, { headers: host ? { host } : {}, signal }, (answer) => {
+			const chunks: Buffer[] = [];
+			const status = answer.statusCode ?? 0;
+			answer.on('data', (chunk: Buffer) => chunks.push(chunk));
+			answer.on('error', fail);
+			answer.on('end', () =>
+				resolve({
+					ok: status >= 200 && status < 300,
+					status,
+					json: async () => JSON.parse(Buffer.concat(chunks).toString())
+				})
+			);
+		})
+			.on('error', fail)
+			.end();
+	});
+}
+
+// '/api' is where most apps mount the route and '' is an app mounted at the root. Throws
+// the first failure, and stops there if nothing answered at all.
+async function findEnvironment(target: string, host: string | undefined): Promise<string> {
+	let first: unknown;
+	for (const prefix of ['/api', '']) {
+		let answered = false;
+		try {
+			const environment = await readEnvironment(async () => {
+				const response = await askAs(new URL(probePath(prefix), target), host);
+				answered = true;
+				return response;
+			});
+			if (typeof environment === 'string') return environment;
+			throw new Error('the answer names no environment');
+		} catch (cause) {
+			first ??= cause;
+			if (!answered) break;
+		}
+	}
+	throw first;
+}
+
+/**
+ * Dev-server middleware: a write passes only if the backend at `target` declares, for that
+ * request, a `local` database, or `writeProduction` is 'true'. Reads always pass.
+ */
+export function devWriteGuard(
+	target: string,
+	writeProduction: string | undefined,
+	warn: (message: string) => void
+): Connect.NextHandleFunction {
+	if (writeProduction === 'true') {
+		warn(`${OPT_IN_VAR}=true: writes go to whatever database the backend has.`);
+		return (_request, _response, next) => next();
+	}
+	return async (request, response, next) => {
+		if (['GET', 'HEAD', 'OPTIONS'].includes(request.method ?? '')) return next();
+		let reason: string;
+		try {
+			const environment = await findEnvironment(target, request.headers.host);
+			if (environment === ALLOWED_ENVIRONMENT) return next();
+			reason = `the backend declares its database "${environment}", not "${ALLOWED_ENVIRONMENT}"`;
+		} catch (cause) {
+			const error = cause as NodeJS.ErrnoException;
+			reason =
+				`the backend's database environment could not be read (${error.message || error.code}). ` +
+				`Check that the backend is running`;
+		}
+		warn(`Refused ${request.method} ${request.url?.split('?')[0]}: ${reason}.`);
+		response.statusCode = 403;
+		response.setHeader('content-type', 'application/json');
+		response.end(
+			JSON.stringify({
+				error: 'database_not_local',
+				message:
+					`This write was not sent: ${reason}. ` +
+					`Point ${TARGET_VAR} at a backend on a local database ` +
+					`(python -m {{ package_name }}.db.stamp local claims a throwaway one). ` +
+					`To write to the real one for this run: ${OPT_IN_VAR}=true pnpm dev`
+			})
+		);
+	};
 }

@@ -4,9 +4,10 @@ import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import tailwindcss from '@tailwindcss/vite';
-import { defineConfig, type ProxyOptions } from 'vite';
+import { defineConfig, type Plugin, type ProxyOptions } from 'vite';
 
 import { appProxy } from './app-proxy.ts';
+import { devWriteGuard } from './database-guard.ts';
 import { HOUSEHOLD_DEV_UID_ENV, resolveDevIdentity } from './dev-identity.ts';
 
 // The REAL path of node_modules, for Vite's serve allow-list.
@@ -116,6 +117,20 @@ export default defineConfig(({ command, isPreview }) => {
 	// backend runs on its own port so it can never adopt the interactive one.
 	const backendTarget = process.env.{{ project_name | upper | replace('-', '_') }}_DEV_BACKEND_TARGET ?? `http://127.0.0.1:{{ backend_port }}`;
 
+	// The backend's database is normally production, so a write needs it to say `local`, or
+	// an opt-in for this run (database-guard.ts). `use` here runs ahead of the proxy.
+	const writeProduction = process.env.{{ project_name | upper | replace('-', '_') }}_DEV_WRITE_PRODUCTION;
+	const guardDatabaseWrites: Plugin = {
+		name: 'guard-database-writes',
+		configureServer(server) {
+			server.middlewares.use(
+				devWriteGuard(backendTarget, writeProduction, (message) =>
+					server.config.logger.warn(message)
+				)
+			);
+		}
+	};
+
 	// This app's own backend prefixes (frontend/app-proxy.ts): the dev proxy's
 	// extra entries below, and the same keys handed to the SPA's catch-all route
 	// (src/params.ts), so a link to one leaves for a full page load there
@@ -132,7 +147,7 @@ export default defineConfig(({ command, isPreview }) => {
 	);
 
 	return {
-		plugins: [...plugins, requireDevIdentity],
+		plugins: [...plugins, requireDevIdentity, guardDatabaseWrites],
 		define: { __APP_BACKEND_PREFIXES__: JSON.stringify(Object.keys(appRoutes)) },
 		// What src/hooks.client.ts imports: the optimizer's start-up scan does not
 		// reach that file, so without this the first request after a dev-server start

@@ -1,12 +1,15 @@
 /**
- * The layout gate reaches whatever backend it is pointed at, which may be the
- * app's real one, with signed-in pages. It opens none unless that backend answers
- * that its database is `local`.
+ * The layout gate and the dev server reach whatever backend they are pointed at, which
+ * may be the app's real one. The gate opens no page, and the dev server sends no write,
+ * unless that backend answers that its database is `local`.
  */
 
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { assertLocal } from '../database-guard';
+import { assertLocal, devWriteGuard } from '../database-guard';
+import { extractApiError } from './lib/api/error';
 
 function answer(status: number, body: unknown) {
 	vi.stubGlobal('fetch', async () => new Response(JSON.stringify(body), { status }));
@@ -51,5 +54,170 @@ describe('the layout gate', () => {
 	it('refuses a backend that times out', async () => {
 		fail(new DOMException('timed out', 'TimeoutError'));
 		await expect(ask()).rejects.toThrow(/could not confirm .*TimeoutError/);
+	});
+});
+
+const OPT_IN = '{{ project_name | upper | replace('-', '_') }}_DEV_WRITE_PRODUCTION';
+
+type Reply = { status?: number; body?: string } | 'silent';
+
+const servers: Server[] = [];
+
+async function backend(reply: (path: string) => Reply) {
+	const asked: { path: string; host: string | undefined }[] = [];
+	const server = createServer((request, response) => {
+		asked.push({ path: request.url ?? '', host: request.headers.host });
+		const answer = reply(request.url ?? '');
+		if (answer === 'silent') return;
+		response.statusCode = answer.status ?? 200;
+		response.end(answer.body ?? '');
+	});
+	servers.push(server);
+	await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+	const target = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+	return { target, asked, server };
+}
+
+const says = (environment: string): Reply => ({ body: JSON.stringify({ environment }) });
+
+async function send(
+	target: string,
+	{ method = 'POST', optIn }: { method?: string; optIn?: string } = {}
+) {
+	const warn = vi.fn<(message: string) => void>();
+	const next = vi.fn();
+	const headers: Record<string, string> = {};
+	let body = '';
+	const response = {
+		statusCode: 200,
+		setHeader: (name: string, value: string) => (headers[name] = value),
+		end: (text: string) => (body = text)
+	};
+	const request = { method, url: '/api/things?token=abc', headers: { host: 'localhost:5198' } };
+	await devWriteGuard(target, optIn, warn)(
+		request as unknown as IncomingMessage,
+		response as unknown as ServerResponse,
+		next
+	);
+	return { next, warn, headers, body, status: response.statusCode };
+}
+
+describe('the dev server', () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+		for (const server of servers.splice(0)) {
+			server.closeAllConnections();
+			server.close();
+		}
+	});
+
+	it.each(['GET', 'HEAD', 'OPTIONS'])('passes %s without asking the backend', async (method) => {
+		const { target, asked } = await backend(() => says('production'));
+		const { next } = await send(target, { method });
+		expect(next).toHaveBeenCalledOnce();
+		expect(asked).toEqual([]);
+	});
+
+	it.each(['POST', 'PUT', 'PATCH', 'DELETE'])('passes %s to a local backend', async (method) => {
+		const { target, asked } = await backend(() => says('local'));
+		const { next } = await send(target, { method });
+		expect(next).toHaveBeenCalledOnce();
+		expect(asked).toEqual([{ path: '/api/system/database-environment', host: 'localhost:5198' }]);
+	});
+
+	it.each(['production', 'staging', 'Local'])('refuses a write to "%s"', async (environment) => {
+		const { target, asked } = await backend(() => says(environment));
+		const { next, status, body } = await send(target);
+		expect(next).not.toHaveBeenCalled();
+		expect(status).toBe(403);
+		expect(body).toContain(`declares its database \\"${environment}\\"`);
+		expect(asked).toHaveLength(1);
+	});
+
+	it.each<[string, Reply, string]>([
+		['no environment', { body: '{}' }, 'names no environment'],
+		['an error status', { status: 503 }, 'HTTP 503'],
+		['unreadable JSON', { body: '<html>' }, 'JSON']
+	])('refuses a write when the answer is %s', async (_case, reply, reason) => {
+		const { target } = await backend(() => reply);
+		const { next, status, body } = await send(target);
+		expect(next).not.toHaveBeenCalled();
+		expect(status).toBe(403);
+		expect(body).toContain(reason);
+		expect(body).toContain('Check that the backend is running');
+	});
+
+	it('refuses a write when the backend times out', async () => {
+		vi.spyOn(AbortSignal, 'timeout').mockReturnValue(AbortSignal.abort(new Error('timed out')));
+		const { target } = await backend(() => 'silent');
+		const { next, status, body } = await send(target);
+		expect(next).not.toHaveBeenCalled();
+		expect(status).toBe(403);
+		expect(body).toContain('timed out');
+	});
+
+	it('refuses a write when nothing answers, asking once', async () => {
+		const { target, server } = await backend(() => says('local'));
+		await new Promise((resolve) => server.close(resolve));
+		const timeout = vi.spyOn(AbortSignal, 'timeout');
+		const { next, body } = await send(target);
+		expect(next).not.toHaveBeenCalled();
+		expect(body).toContain('ECONNREFUSED');
+		expect(timeout).toHaveBeenCalledOnce();
+	});
+
+	it('finds the route of an app mounted at the root', async () => {
+		const { target, asked } = await backend((path) =>
+			path.startsWith('/api') ? { status: 404 } : says('local')
+		);
+		const { next } = await send(target);
+		expect(next).toHaveBeenCalledOnce();
+		expect(asked.map(({ path }) => path)).toEqual([
+			'/api/system/database-environment',
+			'/system/database-environment'
+		]);
+	});
+
+	it('reports the first failure when neither route answers', async () => {
+		const { target } = await backend((path) => ({
+			status: path.startsWith('/api') ? 503 : 404
+		}));
+		const { body } = await send(target);
+		expect(body).toContain('HTTP 503');
+		expect(body).not.toContain('HTTP 404');
+	});
+
+	it('asks again for every write', async () => {
+		let environment = 'local';
+		const { target } = await backend(() => says(environment));
+		expect((await send(target)).next).toHaveBeenCalledOnce();
+		environment = 'production';
+		expect((await send(target)).next).not.toHaveBeenCalled();
+	});
+
+	it("answers in the backend's error envelope and logs the path without its query", async () => {
+		const { target } = await backend(() => says('production'));
+		const { headers, body, warn } = await send(target);
+		expect(headers['content-type']).toBe('application/json');
+		const { description } = extractApiError(JSON.parse(body));
+		expect(description).toMatch(/^This write was not sent: .*"production"/);
+		expect(description).toContain('_DEV_BACKEND_TARGET');
+		expect(description).toContain(`${OPT_IN}=true pnpm dev`);
+		expect(warn).toHaveBeenCalledOnce();
+		expect(warn.mock.calls[0]?.[0]).toContain('POST /api/things:');
+		expect(warn.mock.calls[0]?.[0]).not.toContain('token');
+	});
+
+	it('passes writes unasked when this run opted in, and says so once', async () => {
+		const { target, asked } = await backend(() => says('production'));
+		const { next, warn } = await send(target, { optIn: 'true' });
+		expect(next).toHaveBeenCalledOnce();
+		expect(asked).toEqual([]);
+		expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(OPT_IN));
+	});
+
+	it.each(['1', 'TRUE', ''])('does not opt in on "%s"', async (optIn) => {
+		const { target } = await backend(() => says('production'));
+		expect((await send(target, { optIn })).status).toBe(403);
 	});
 });

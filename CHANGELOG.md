@@ -6,6 +6,12 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: a script driving a stamped app's plain dev server cannot write made-up data into the live database (consumer: every stamped app, app-factory#278). `vite.config.ts` refuses a write (anything but GET, HEAD or OPTIONS) with a 403 unless the backend answers, for that request, that its database is `local`; `production`, any other answer, an error status, a timeout and nothing answering are all refused. The message, in the backend's own error envelope so the app's toast shows it, says what was found and how to go on. Reads are unchanged, so development still reads the real database. `<APP>_DEV_WRITE_PRODUCTION=true pnpm dev` lets writes through for that run and says so at startup. The guard is `devWriteGuard` in `frontend/database-guard.ts`; it tries the probe under `/api` and at the root. `/api/system/database-environment` is exempt from the rate limit, since the dev server asks it before every write. A WebSocket opened through the proxy is not covered. Consumer must change:
+
+- Take the update and regenerate `.template-parity.json`.
+- Whoever writes to the real database from `pnpm dev` on purpose sets `<APP>_DEV_WRITE_PRODUCTION=true` on that command, never in a file.
+- A script that seeds through the dev server points `<APP>_DEV_BACKEND_TARGET` at a backend on a database stamped `local`.
+
 Need: a stamped app that takes the agent slice passes its own type check (consumer: every such app). `uv run mypy src` refused `api/agent/chat.py` (`no-any-return`): `app_hooks.agent_turn_settings`'s answer was returned unchecked. The answer is now checked, and a hook returning anything but a `(str, bool)` is logged and the turn runs at the deployment's settings, as for one that raises. The factory self-test type-checks the full render, where it checked only the render without the slice. Consumer must change: take the Copier update and regenerate `.template-parity.json`.
 
 Need: the layout gate judges an app's real pages against a throwaway backend, on a runner and on a developer's machine, and a pass means that backend answered (consumer: every stamped app, app-factory#278; on 23/12/2026 a household app's gate, run on a runner with nothing on the backend's port, judged an error page and reported no broken route, and a backend started just after the one startup check received signed-in requests).
@@ -17,7 +23,7 @@ Need: the layout gate judges an app's real pages against a throwaway backend, on
 - A link from one persona's chat to another's no longer ends in the error page, and the chat and example specs match the pages they drive.
 - `tests/e2e/chat/serve.sh` starts the chat spec's two fakes and runs the command it is given; it starts no backend.
 
-`pnpm dev` is unchanged. Consumer must change:
+Consumer must change:
 
 - Take the update and regenerate `.template-parity.json`. The gate then needs nothing else.
 - An app that starts its own backend for the suite sets `<APP>_DEV_BACKEND_TARGET` to it in `tests/e2e/app-web-server.ts`, or deletes its starter for this one. One that sets it already changes nothing. A starter of the app's own at `backend/tests/support/e2e_server.py` is replaced by the factory's, which takes the same `--port`.
