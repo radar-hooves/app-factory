@@ -2,6 +2,18 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.25] - 2026-12-23
+
+Need: the feedback widget hands its report to an app's own intake route, so an app whose reports must pass a redactor and a triage step before anything is stored keeps that path while using the widget (consumer: a household app, app-factory#281).
+
+### Added
+
+- **`ReportWidget` `toBody` and `toId` props.** `toBody(report)` reshapes the report into the body the app's intake takes; `toId(reply)` reads the reference shown from its reply. `endpoint` already names the route. Unset, the body and the `id` reply are unchanged.
+
+### Consumer must change
+
+Nothing; take `^2026.12.25` to use the props.
+
 ## [2026.12.24] - 2026-12-20
 
 Need: `sr-only` text anywhere in a page inside the app shell must not grow the shell's scroll height (consumer: a household app's inbox page scrolled 10,000 to 21,000 px of empty space and clipped a line on phones). The shell's own scroll container was already `relative`; the cause is a nested `overflow` scroller with no position, whose absolutely positioned hidden text escapes its clip and adds its offset to the shell.
