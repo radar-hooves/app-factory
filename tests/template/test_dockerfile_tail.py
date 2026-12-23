@@ -27,13 +27,10 @@ def test_every_base_image_is_pinned_to_a_digest(tmp_path: Path) -> None:
     assert all(re.search(r"@sha256:[0-9a-f]{64}$", b) for b in external), external
 
 
-def test_every_context_copy_in_the_runtime_stage_sets_its_mode_or_owner(tmp_path: Path) -> None:
-    """A COPY keeps the checkout's mode, which a runner's umask can leave unreadable to uid 1000."""
+def test_every_copy_in_the_runtime_stage_sets_its_owner_and_no_mode(tmp_path: Path) -> None:
+    """A context COPY keeps the checkout's mode, which a runner can leave at 0600, so uid 1000
+    must own it; `--chmod` also lands on the directories the COPY creates, closing them."""
     text = (render(tmp_path / "app") / "Dockerfile").read_text().split(MARKER)[0]
-    runtime = text[text.rindex(" AS runtime") :]
-    bare = [
-        line
-        for line in re.findall(r"^COPY .*$", runtime, re.M)
-        if "--from=" not in line and "--chown=" not in line and "--chmod=" not in line
-    ]
-    assert not bare, bare
+    copies = re.findall(r"^COPY .*$", text[text.rindex(" AS runtime") :], re.M)
+    bad = [line for line in copies if "--chown=1000:1000 " not in line or "--chmod" in line]
+    assert copies and not bad, bad

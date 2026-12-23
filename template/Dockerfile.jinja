@@ -113,7 +113,7 @@ RUN ln -snf /usr/share/zoneinfo/$TZ /etc/localtime && echo $TZ > /etc/timezone
 # debian-archive mount keys it on the archive too, so it reruns when Debian
 # publishes and only then. The cmp refuses a layer built from an archive other
 # than the one its key names, which a publish landing mid-build would give.
-COPY --chmod=0644 backend/system-packages.txt ./backend/system-packages.txt
+COPY --chown=1000:1000 backend/system-packages.txt ./backend/system-packages.txt
 RUN --mount=type=bind,from=debian-archive,target=/run/debian-archive \
     packages="$(sed -e 's/#.*//' -e '/^[[:space:]]*$/d' ./backend/system-packages.txt | tr '\n' ' ')" \
     && apt-get update \

@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: a stamped app's image builds, and uid 1000 can enter `/app/backend` and read `system-packages.txt`, whatever file modes the build context carries (consumer: a household app, app-factory#288; a runner's checkout leaves files 0600). `COPY --chmod=0644` also set 0644 on the `/app/backend` directory it created, so the build failed at `chmod +x ./backend/entrypoint.sh`. The line is now `--chown=1000:1000` like every other runtime `COPY`, and the template test refuses `--chmod` there. Consumer must change: take the Copier update, regenerate `.template-parity.json`, and drop any `parity:Dockerfile` exception carried for this line.
+
 Need: an app's Postgres log carries no warning for a chore another worker holds (consumer: every stamped app). A connection whose lock was refused is returned without an unlock. Consumer must change: take the Copier update and regenerate `.template-parity.json`.
 
 Need: an alert can be addressed to one person, or to the holders of an entitlement, each reading and clearing their own (consumer: a household app, app-factory#282). `alerts_service.raise_alert` and `clear_alert` take `user_id=` or `entitlement=`; neither means the operator, as before. `GET /api/alerts/` now answers any account admitted to the app with what is theirs, and the bell shows for them. Migration `b4d8f1a6c3e7` adds `user_alerts`, `entitlement_alerts` and `alert_receipts` and leaves `alerts` untouched, so the previous release runs on the new schema. The `alerts` MCP tool is unchanged. Consumer must change:
