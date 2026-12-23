@@ -47,7 +47,7 @@ permissions:
 
 jobs:
   plan:
-    # Plan, build, deploy and the summary hold a slot for minutes on little memory: the light pool.
+    # Plan, build, deploy, publish and the summary hold a slot for minutes on little memory: the light pool.
     runs-on: [self-hosted, household, light]
     timeout-minutes: 10
     permissions:
@@ -567,17 +567,18 @@ jobs:
           path: ${{ matrix.deploy.path }}
           args: ${{ matrix.deploy.name }} --rollback
 
-  # A wheel or an MCP server publishes on a `release` unit (the label only runners holding the release
-  # environment, CHANGE_MCP_RELEASE and CHANGE_INDEX_*, carry) once its test leg passed: the leg
-  # itself tests on any linux unit, so no test waits for one of the few that can publish. The order
-  # the legs had holds: libraries first (`publish-library`, one at a time, dependencies first), then
-  # the rest (`publish`), each of which waits for its libraries' own publish. A member of a group
-  # publishes inside its group's leg (group.sh), which starts after the libraries published.
+  # A wheel or an MCP server publishes on a light `release` unit (`release`: only runners holding the
+  # release environment, CHANGE_MCP_RELEASE and CHANGE_INDEX_*, carry it) once its test leg passed,
+  # so no publish queues behind a test, and no test waits for a unit that can publish. No plan, build
+  # or deploy leg may wait on a `published-` marker: those legs hold the light units a publish needs.
+  # The order the legs had holds: libraries first (`publish-library`, one at a time, dependencies
+  # first), then the rest (`publish`), each of which waits for its libraries' own publish. A member
+  # of a group publishes inside its group's leg (group.sh), which starts after the libraries published.
   publish-library:
     needs: [plan, library]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.lib_ships != '[]' }}
     name: publish ${{ matrix.ship.name }}
-    runs-on: [self-hosted, household, linux, release]
+    runs-on: [self-hosted, household, light, release]
     timeout-minutes: 60
     permissions: *read-jobs
     strategy:
@@ -632,12 +633,12 @@ jobs:
     needs: [plan, member, group, carrier, carrier-group, library, publish-library]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.ships != '[]' }}
     name: publish ${{ matrix.ship.name }}
-    runs-on: [self-hosted, household, linux, release]
+    runs-on: [self-hosted, household, light, release]
     timeout-minutes: 60
     permissions: *read-jobs
     strategy:
       fail-fast: false
-      # The release pool's size.
+      # The release host's light units: four.
       max-parallel: 4
       matrix:
         ship: ${{ fromJSON(needs.plan.outputs.ships) }}

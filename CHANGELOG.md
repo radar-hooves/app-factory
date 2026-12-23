@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: a wheel or an MCP server that has passed its tests is published without queuing behind other tests (consumer: every repo on the change pipeline). `publish` and `publish-library` asked for a `linux` `release` unit, the pool the test legs hold for up to their whole timeout, so a publish of a few minutes waited behind them. They now ask for a `light` `release` unit, whose job environment is the same. A publish still starts only once every test leg of its own run has ended. Consumer must change: nothing.
+
 Need: a stamped app that takes the agent slice passes its own type check (consumer: every such app). `uv run mypy src` refused `api/agent/chat.py` (`no-any-return`): `app_hooks.agent_turn_settings`'s answer was returned unchecked. The answer is now checked, and a hook returning anything but a `(str, bool)` is logged and the turn runs at the deployment's settings, as for one that raises. The factory self-test type-checks the full render, where it checked only the render without the slice. Consumer must change: take the Copier update and regenerate `.template-parity.json`.
 
 Need: the layout gate judges an app's real pages against a throwaway backend, on a runner and on a developer's machine, and a pass means that backend answered (consumer: every stamped app, app-factory#278; on 23/12/2026 a household app's gate, run on a runner with nothing on the backend's port, judged an error page and reported no broken route, and a backend started just after the one startup check received signed-in requests).
