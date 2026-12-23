@@ -219,14 +219,18 @@ def keeper(settings: AgentSettings, persona_id: str) -> Agent:
 
 
 async def _turn_settings(persona_id: str, effort: str, thinking: bool) -> tuple[str, bool]:
-    """`app_hooks.agent_turn_settings(persona, effort, thinking)`, if this app defines one; the given pair if it raises."""
+    """`app_hooks.agent_turn_settings(persona, effort, thinking)`, if this app defines one; else, or if it fails, as given."""
     from {{ package_name }} import app_hooks
 
     hook = getattr(app_hooks, "agent_turn_settings", None)
     if hook is None:
         return effort, thinking
     try:
-        return await run_in_threadpool(hook, persona_id, effort, thinking)
+        match await run_in_threadpool(hook, persona_id, effort, thinking):
+            case (str(chosen), bool(thinks)):
+                return chosen, thinks
+            case wrong:
+                raise TypeError(f"returned {wrong!r}, not (str, bool)")
     except Exception:
         logger.exception("app_hooks.agent_turn_settings failed for persona %s", persona_id)
         return effort, thinking

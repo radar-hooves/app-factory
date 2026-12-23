@@ -78,7 +78,8 @@ none of them behaves exactly as it does today.
     deployment's chat effort and thinking, and runs the turn at the
     `(effort, thinking)` it returns, for an app that lets an admin change them
     live. Read each turn, so a change reaches the next question. A hook that
-    raises is logged and the turn runs at the given pair.
+    raises, or returns anything but a `(str, bool)`, is logged and the turn
+    runs at the given pair.
   - `agent_engine(base: LocalAgent, entitlements: tuple[str, ...] | None) -> Agent` —
     `api/agent/chat.py` calls this wherever it builds the agent behind a persona:
     a chat turn (`entitlements` are the person's), and the paths with nobody
