@@ -160,15 +160,18 @@ def _lock(name: str) -> bool:
     """Take both locks in order; either surviving session proves the current run is live."""
     connection = get_engine().connect()
     witness: Connection | None = None
+    refused: Connection | None = None
     acquired = False
     try:
         connection.execute(_KEEPALIVE)
         if not connection.execute(_LOCK, {"class_id": LOCK_CLASS, "name": name}).scalar():
+            refused = connection
             return False
         connection.commit()
         witness = get_engine().connect()
         witness.execute(_KEEPALIVE)
         if not witness.execute(_LOCK, {"class_id": WITNESS_CLASS, "name": name}).scalar():
+            refused = witness
             return False
         witness.commit()
         _held[name] = _Held(connection, witness)
@@ -176,9 +179,13 @@ def _lock(name: str) -> bool:
         return True
     finally:
         if not acquired:
-            if witness is not None:
-                _release_connection(witness, name, WITNESS_CLASS)
-            _release_connection(connection, name)
+            for opened, class_id in ((witness, WITNESS_CLASS), (connection, LOCK_CLASS)):
+                if opened is None:
+                    continue
+                if opened is refused:
+                    opened.close()
+                else:
+                    _release_connection(opened, name, class_id)
 
 
 def _unlock(name: str) -> None:
