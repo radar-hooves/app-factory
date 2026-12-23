@@ -1,7 +1,10 @@
+import { execFileSync } from 'node:child_process';
+
 import { defineConfig, devices } from '@playwright/test';
 
+import { probePath } from './database-guard';
 import { additionalWebServers } from './tests/e2e/additional-web-servers';
-import { appWebServer } from './tests/e2e/app-web-server';
+import { apiPrefix, appWebServer } from './tests/e2e/app-web-server';
 import { hostChromium } from './tests/e2e/host-browser';
 
 const CI = !!process.env.CI;
@@ -23,15 +26,30 @@ const E2E_UID = 'e2e-uid';
 const E2E_ENTITLEMENTS = process.env.{{ project_name | upper | replace('-', '_') }}_DEV_ENTITLEMENTS ?? 'example';
 const APP_WEB_SERVER = appWebServer(E2E_PORT);
 
+// The backend is the suite's own, on a throwaway database (backend/tests/support/e2e_server.py),
+// unless the run or the app names one; global-setup.ts judges its database either way. The port is
+// published in the environment, which the dev proxy, the specs and the workers read.
+const TARGET_ENV = '{{ project_name | upper | replace('-', '_') }}_DEV_BACKEND_TARGET';
+const PICKED_ENV = '{{ project_name | upper | replace('-', '_') }}_E2E_BACKEND';
+const NAMED_BACKEND = APP_WEB_SERVER.env?.[TARGET_ENV] ?? process.env[TARGET_ENV];
+const BACKEND_TARGET = NAMED_BACKEND ?? `http://127.0.0.1:${freePort()}`;
+process.env[TARGET_ENV] = BACKEND_TARGET;
+// A second load of this file finds its own earlier pick there, and still starts it.
+if (!NAMED_BACKEND) process.env[PICKED_ENV] = BACKEND_TARGET;
+const STARTS_BACKEND = BACKEND_TARGET === process.env[PICKED_ENV];
+
+/** A port the kernel picks, asked synchronously: a config cannot await. */
+function freePort(): string {
+	const ask =
+		"const s = require('node:net').createServer(); s.listen(0, '127.0.0.1', () => { process.stdout.write(String(s.address().port)); s.close(); });";
+	return execFileSync(process.execPath, ['-e', ask], { encoding: 'utf8' });
+}
+
 export default defineConfig({
 	testDir: 'tests/e2e',
-	// The webServer below boots the FRONTEND only; the backend and its backing
-	// services are booted separately. global-setup.ts fails fast with a clear
-	// message when they are not, rather than letting every spec fail on its own
-	// connection-refused. App-specific preconditions — seeding, a route pre-warm,
-	// an asset build — go in `appPreconditions` in tests/e2e/app-web-server.ts,
-	// which global-setup calls once its guard passes; that file is the seam for
-	// BOTH this stanza and that one, and neither of them is edited per app.
+	// Rows the pages need go in `seed_pages` (backend/tests/app_fixtures.py). Other
+	// preconditions — a route pre-warm, an asset build — go in `appPreconditions` in
+	// tests/e2e/app-web-server.ts, which global-setup calls once its guard passes.
 	globalSetup: './tests/e2e/global-setup.ts',
 	// No factory default: nothing the factory's own setup starts outlives the
 	// run. An app that starts something that does — a broker holding an unlocked
@@ -79,7 +97,24 @@ export default defineConfig({
 			}
 		}
 	],
+	// Started in this order, each waited for before the next.
 	webServer: [
+		...(STARTS_BACKEND
+			? [
+					{
+						command: `uv run python -m tests.support.e2e_server --port ${new URL(BACKEND_TARGET).port}`,
+						cwd: '../backend',
+						url: new URL(probePath(apiPrefix), BACKEND_TARGET).toString(),
+						reuseExistingServer: false,
+						// A first run pulls the Postgres image and migrates from empty.
+						timeout: 300_000,
+						// The default SIGKILL would leave a native Postgres cluster running.
+						gracefulShutdown: { signal: 'SIGTERM' as const, timeout: 30_000 },
+						stdout: 'pipe' as const,
+						stderr: 'pipe' as const
+					}
+				]
+			: []),
 		{
 			// The three seams an app may take are its own file's, so this stanza
 			// stays byte-identical everywhere: `command` and `timeout` replace,
@@ -90,6 +125,7 @@ export default defineConfig({
 			env: {
 				{{ project_name | upper | replace('-', '_') }}_DEV_UID: E2E_UID,
 				{{ project_name | upper | replace('-', '_') }}_DEV_ENTITLEMENTS: E2E_ENTITLEMENTS,
+				[TARGET_ENV]: BACKEND_TARGET,
 				...APP_WEB_SERVER.env
 			},
 			port: E2E_PORT,

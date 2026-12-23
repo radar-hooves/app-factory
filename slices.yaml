@@ -48,7 +48,6 @@ feedback:
   - backend/src/{package}/mcp/dispatchers/feedback.py
   - backend/tests/test_feedback_api.py
   - backend/tests/test_db_session_commit_ordering.py
-  - backend/tests/support/live_server.py
 agent:
   - backend/src/{package}/api/agent/*
   - backend/src/{package}/config/sections/agent.py
@@ -68,7 +67,6 @@ agent:
   - frontend/tests/e2e/chat.spec.ts
   - frontend/tests/e2e/chat/*
   - frontend/tests/e2e/shell.spec.ts
-  - backend/tests/support/live_server.py
   - deps:agent-common
   - deps:library
   - deps:python-multipart

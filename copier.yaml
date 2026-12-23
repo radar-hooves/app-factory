@@ -262,8 +262,6 @@ _exclude:
   - "{% if 'files' in omitted_slices %}backend/src/{{ package_name }}/config/sections/files.py{% endif %}"
   - "{% if 'files' in omitted_slices %}backend/tests/test_files_settings.py{% endif %}"
   - "{% if 'files' in omitted_slices %}backend/tests/test_storage.py{% endif %}"
-  # The live-server harness, whose only readers are the agent jobs and commit-ordering tests.
-  - "{% if 'agent' in omitted_slices and 'feedback' in omitted_slices %}backend/tests/support/live_server.py{% endif %}"
 
 # The parity manifest is derived, never edited. Every stamp and every update ends
 # by regenerating `.template-parity.json` from a fresh render at the `_commit` just

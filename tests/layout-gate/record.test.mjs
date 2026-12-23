@@ -584,6 +584,24 @@ test('a runner with the judge key judges a factory update once, and keeps the ve
 	rmSync(run.dir, { recursive: true, force: true });
 });
 
+test('a verdict stored outside `backed` is not counted', () => {
+	const run = runner();
+	answers('v1');
+	rmSync(path.join(fe, RECORD), { force: true });
+	const start = commit('old store: the base');
+	put('src/routes/a/+page.svelte', '<p>a, stored by an older gate</p>\n');
+	assert.equal(judge({ '/a': 'ship' }).status, 0);
+	const entry = JSON.parse(readFileSync(path.join(fe, RECORD), 'utf8')).routes['/a'];
+	rmSync(path.join(fe, RECORD));
+	const old = path.join(run.env.LAYOUT_GATE_STORE, 'org/app', entry.tree);
+	mkdirSync(old, { recursive: true });
+	writeFileSync(path.join(old, `${encodeURIComponent('/a')}.json`), JSON.stringify(entry));
+	const r = check({ ...run.env, CHANGE_BASE: start });
+	assert.equal(r.status, 0, r.stderr);
+	assert.deepEqual(run.asked(), ['/a']);
+	rmSync(run.dir, { recursive: true, force: true });
+});
+
 test("a runner with the judge key judges an app's own change on the routes it owes, once", () => {
 	const run = runner();
 	answers('v1');

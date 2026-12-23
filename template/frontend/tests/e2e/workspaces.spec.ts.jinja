@@ -16,12 +16,9 @@ import { ok, readJson } from './api';
 // would have set. Nothing here touches the example slice, so an app that has
 // deleted it still runs this file.
 //
-// The port: read from `{{ project_name | upper | replace('-', '_') }}_DEV_BACKEND_TARGET`,
-// the same env var vite.config.ts's dev proxy already reads to redirect its
-// own `/api` target (a fleet app's own #772) — an app whose E2E backend cannot bind the
-// interactive port (dev-environment.md "There Is No Development Database")
-// sets it once and both consumers see it. Falls back to the copier-stamped
-// port so a freshly stamped app needs nothing set.
+// The backend: `{{ project_name | upper | replace('-', '_') }}_DEV_BACKEND_TARGET`, which
+// playwright.config.ts sets to the one it starts and vite.config.ts's dev proxy
+// reads, so a direct call here and a page's call reach the same backend.
 const BACKEND = process.env.{{ project_name | upper | replace('-', '_') }}_DEV_BACKEND_TARGET ?? 'http://127.0.0.1:{{ backend_port }}';
 const PARTNER = { 'x-authentik-uid': 'e2e-partner', 'x-authentik-username': 'e2e-partner' };
 

@@ -40,10 +40,9 @@ async function failure(response: APIResponse): Promise<string> {
  * A full pass of this suite drives well over a hundred requests a minute
  * through one address, and both identities here share that address, so the
  * shipped `rate_limit_default` of 100/minute is tripped by the suite running
- * normally rather than by anything being wrong. A CI job that boots the backend
- * itself sets the variable below for the run; a backend a developer started by
- * hand is the one place the refusal appears, and the one place nothing was
- * there to explain it.
+ * normally rather than by anything being wrong. The suite's own backend runs
+ * with the limit off (backend/tests/conftest.py); one named by
+ * `{{ project_name | upper | replace('-', '_') }}_DEV_BACKEND_TARGET` is where the refusal appears.
  */
 function advice(response: APIResponse): string {
 	if (response.status() !== 429) {

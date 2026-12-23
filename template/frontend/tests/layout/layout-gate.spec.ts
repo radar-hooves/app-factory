@@ -90,6 +90,8 @@ const JUDGE_CONCURRENCY = 3;
 
 interface Metrics {
 	layoutFindings: string[];
+	/** The error message, where a kit ErrorState is all the page shows. */
+	errorOnly: string | null;
 	pageType: string | null;
 	shell: boolean;
 	barTitle: string;
@@ -417,7 +419,14 @@ async function measure(page: Page, status: number): Promise<Metrics> {
 				.querySelector('[data-testid="workspace-menu"]')
 				?.getAttribute('aria-label')
 				?.trim() ?? '';
+		// Only the kit's ErrorState is an assertive alert.
+		const alert = Array.from(
+			document.querySelectorAll<HTMLElement>('[role="alert"][aria-live="assertive"]')
+		).find((el) => el.getClientRects().length > 0);
+		const shown = alert?.innerText.trim() ?? '';
+		const content = (pageEl ?? main) as HTMLElement | null;
 		return {
+			errorOnly: shown && shown === content?.innerText.trim() ? shown.replace(/\s+/g, ' ') : null,
 			pageType,
 			shell: document.querySelector('.ds-shell') !== null,
 			// The trail's rendered text: innerText is empty for a hidden trail.
@@ -484,6 +493,7 @@ function deterministic(path: string, origin: string, shots: Shot[]): string[] {
 			continue;
 		}
 		for (const finding of x.layoutFindings ?? []) out.push(`${at}${finding}`);
+		if (x.errorOnly) out.push(`${at}the page shows only an error (${x.errorOnly})`);
 		if (x.landedOrigin !== origin) out.push(`${at}left the app for ${x.landedOrigin}`);
 		// Home may stand outside the shell (a landing); every other route is a signed-in page.
 		else if (!x.shell && path !== '/' && !BARE.has(route ?? ''))

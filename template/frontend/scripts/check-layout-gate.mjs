@@ -240,7 +240,9 @@ const keyReadable = () => {
 		return false;
 	}
 };
-const storeFile = (repo, route, key) => join(STORE, repo, key, `${encodeURIComponent(route)}.json`);
+// `backed`: a verdict stored outside it may be of an error page drawn with no backend.
+const storeFile = (repo, route, key) =>
+	join(STORE, repo, 'backed', key, `${encodeURIComponent(route)}.json`);
 
 /** The record with what this runner host judged of each route's files laid beside it. */
 function withStored(record, repo, now, routes) {

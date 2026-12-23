@@ -8,8 +8,8 @@ import { warmRoutes } from './warm-routes';
  * Refuses to run the E2E suite against a database that is not a throwaway.
  *
  * There is no development database (dev-environment.md "There Is No
- * Development Database") — the dev server this suite drives points straight
- * at the app's real database. An E2E suite that writes, run against that,
+ * Development Database") — an interactive backend points straight at the app's
+ * real database. An E2E suite that writes, run against that,
  * destroys real data, and nothing else stands between the two.
  *
  * Fails closed for the same reason `db/stamp.py`'s own guard does: an
@@ -19,9 +19,10 @@ import { warmRoutes } from './warm-routes';
  * nothing may argue this down in `.canonical-exceptions`; the shipped default
  * assumes it does.
  *
- * CI stamps its own ephemeral Postgres `local` rather than being exempted
- * here — an exemption keyed on `CI` would be one environment variable away
- * from disarming the guard on a laptop.
+ * The suite's own backend stamps its throwaway Postgres `local`
+ * (backend/tests/support/e2e_server.py) rather than being exempted here — an
+ * exemption keyed on `CI` would be one environment variable away from disarming
+ * the guard on a laptop.
  *
  * Vite compiles a route on its first visit, so `warmRoutes` (tests/e2e/warm-routes.ts)
  * visits every static route once, after the guard and before any spec, and no
@@ -51,15 +52,15 @@ export default async function globalSetup(config: FullConfig): Promise<void> {
 		}
 		environment = ((await response.json()) as { environment?: string }).environment ?? 'unknown';
 	} catch (cause) {
-		// Unreachable reads as production. The backend may simply not be up —
+		// Unreachable reads as production. The backend may have died —
 		// but "I could not ask" and "it said local" must never collapse into
 		// the same outcome.
 		const message = cause instanceof Error ? cause.message : String(cause);
 		throw new Error(
 			`E2E guard: could not read the database environment from ${endpoint} (${message}). ` +
-				`{{ project_name }} is not reachable, or its backend is not up ` +
-				`(see the header comment in playwright.config.ts). Refusing to run: an unreadable ` +
-				`marker is treated as production.`
+				`The suite starts its own backend: read that one's output above, or, where ` +
+				`{{ project_name | upper | replace('-', '_') }}_DEV_BACKEND_TARGET is set, the backend it names. Refusing to run: an ` +
+				`unreadable marker is treated as production.`
 		);
 	}
 

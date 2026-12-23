@@ -89,6 +89,16 @@ test('DOM findings fail the route with the viewport width', async () => {
 	assert.ok(out.includes('411 px: capped text in p#note (400 px short of its container)'));
 });
 
+test('a page that shows only an error fails; one that shows other content does not', async () => {
+	const d = await deterministic();
+	const only = { ...shot('/library'), errorOnly: 'Could not load the library Retry' };
+	assert.deepEqual(d('/library', 'http://app', [only]).filter((m) => m.includes('only an error')), [
+		'411 px: the page shows only an error (Could not load the library Retry)'
+	]);
+	const beside = { ...shot('/library'), errorOnly: null };
+	assert.deepEqual(d('/library', 'http://app', [beside]).filter((m) => m.includes('only an error')), []);
+});
+
 // The judge's retry, lifted from the spec: a busy route is asked again before the fallback.
 async function retryHelpers() {
 	const { stripTypeScriptTypes } = await import('node:module');

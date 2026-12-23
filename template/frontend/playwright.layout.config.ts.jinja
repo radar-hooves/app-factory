@@ -3,7 +3,7 @@ import { defineConfig } from '@playwright/test';
 import base from './playwright.config';
 
 // The layout gate reuses the app's own E2E config, so it is signed in the way
-// the E2E suite is: the same webServer boots `vite dev` with the dev identity.
+// the E2E suite is: the same webServers boot its backend and `vite dev` with the dev identity.
 // The spec opens no page until the backend declares its database `local`, so the E2E
 // globalSetup is dropped.
 // What the gate sees is the app as its owner does: the E2E identity plus the
@@ -13,9 +13,10 @@ const external = process.env.LAYOUT_GATE_BASE_URL;
 const baseURL = external ?? base.use?.baseURL;
 
 const ENTITLEMENTS = '{{ project_name | upper | replace('-', '_') }}_DEV_ENTITLEMENTS';
-const servers = [base.webServer ?? []].flat().map((server, index) => {
+const servers = [base.webServer ?? []].flat().map((server) => {
 	const held = server.env?.[ENTITLEMENTS] ?? '';
-	if (index > 0 || held.includes('admin')) return server;
+	// The frontend is the server that carries the dev identity.
+	if (!server.env?.{{ project_name | upper | replace('-', '_') }}_DEV_UID || held.includes('admin')) return server;
 	return { ...server, env: { ...server.env, [ENTITLEMENTS]: `${held}|admin:write` } };
 });
 

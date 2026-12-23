@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# The backend the chat spec drives, with its two fakes: the fake library on
-# :18766, asked as the person through the fake Authentik's exchange on :18767,
-# and this app's backend on its own port, answering from the personas beside
-# this script through the suites' fake CLI. The database is
-# whatever the backend's settings name, migrated to head; a spent allowance is
-# counted per day, so give each run a fresh one. Stop with Ctrl-C.
+# What the chat spec needs beside the suite's own servers: the fake library on :18766,
+# asked as the person through the fake Authentik's exchange on :18767, and the settings
+# that point the backend at both, answering from the personas beside this script through
+# the suites' fake CLI. Runs the command given with them, and stops the fakes after it:
+#   tests/e2e/chat/serve.sh pnpm exec playwright test chat
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 backend=$(cd "$here/../../../../backend" && pwd)
@@ -20,10 +19,10 @@ export {{ project_name | upper | replace('-', '_') }}_AGENT_DAILY_QUESTIONS=24
 export {{ project_name | upper | replace('-', '_') }}_AGENT_ASK_RATE_LIMIT=600/minute
 export {{ project_name | upper | replace('-', '_') }}_AGENT_MAX_CONCURRENT_TURNS=0
 chmod +x "$backend/tests/support/fake_agent_cli.py"
-cd "$backend"
-uv run python tests/support/fake_library.py --port 18766 &
-uv run python tests/support/fake_authentik.py --port 18767 \
+uv run --directory "$backend" python tests/support/fake_library.py --port 18766 &
+library=$!
+uv run --directory "$backend" python tests/support/fake_authentik.py --port 18767 \
   --client {{ project_name }}=fake-exchange-secret --service library={{ project_name }} &
-trap 'kill 0' EXIT
-uv run alembic upgrade heads
-uv run uvicorn {{ package_name }}.server:app --host 127.0.0.1 --port {{ backend_port }}
+authentik=$!
+trap 'kill "$library" "$authentik" 2>/dev/null || true' EXIT
+"$@"

@@ -1,0 +1,85 @@
+"""The backend the E2E suite and the layout gate drive, on a throwaway Postgres of its own.
+
+    uv run python -m tests.support.e2e_server --port N
+
+`frontend/playwright.config.ts` starts it. The server, the roles and the migrated schema are
+the pytest suite's (`tests/conftest.py`), so it can reach no other database. SIGTERM or SIGINT
+stops the app and the Postgres.
+"""
+
+import argparse
+import os
+import signal
+import subprocess
+import sys
+import tempfile
+from types import FrameType
+
+STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM)
+
+
+def _ignore_stop_signals() -> None:
+    for signum in STOP_SIGNALS:
+        signal.signal(signum, signal.SIG_IGN)
+
+
+def _stop(signum: int, _frame: FrameType | None) -> None:
+    # The whole process group is signalled, and `uv run` forwards it again: the teardown runs once.
+    _ignore_stop_signals()
+    raise SystemExit(128 + signum)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--port", type=int, required=True)
+    port = parser.parse_args().port
+    for signum in STOP_SIGNALS:
+        signal.signal(signum, _stop)
+
+    # Only a server this process starts may be used.
+    explicit = "{{ project_name | upper | replace('-', '_') }}_TEST_POSTGRES_"
+    for name in [name for name in os.environ if name.startswith(explicit)]:
+        del os.environ[name]
+    os.environ["{{ package_name | upper }}_VEND"] = "off"
+
+    with tempfile.TemporaryDirectory(prefix="{{ package_name }}-e2e-") as data_dir:
+        os.environ["DATA_DIR"] = data_dir
+
+        from tests import app_fixtures, conftest
+
+        # Held while the server starts: a container or cluster half made is one nothing can stop.
+        # Blocked rather than handled, so `initdb` and `pg_ctl` inherit it and finish too.
+        signal.pthread_sigmask(signal.SIG_BLOCK, STOP_SIGNALS)
+        try:
+            conftest._point_at_test_server()
+        finally:
+            signal.pthread_sigmask(signal.SIG_UNBLOCK, STOP_SIGNALS)
+        app: subprocess.Popen[bytes] | None = None
+        try:
+            conftest._ensure_test_database_ready()
+            app_fixtures.app_session_start()
+
+            from {{ package_name }}.db.stamp import main as stamp
+
+            if stamp(["local"]) != 0:
+                raise RuntimeError("could not stamp the throwaway database `local`")
+            if seed_pages := getattr(app_fixtures, "seed_pages", None):
+                seed_pages()
+
+            from tests.support.live_server import spawn
+
+            app = spawn(port)
+            return app.wait()
+        finally:
+            _ignore_stop_signals()
+            if app is not None:
+                app.terminate()
+                try:
+                    app.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    app.kill()
+                    app.wait()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The test reads the webServer list only; the real Playwright loads cold on each import.
 vi.mock('@playwright/test', () => ({
@@ -6,19 +6,56 @@ vi.mock('@playwright/test', () => ({
 	devices: { 'Desktop Chrome': {} }
 }));
 
-describe('Playwright web servers', () => {
-	it('keeps the frontend server by default and appends app servers', async () => {
-		const { default: config } = await import('../playwright.config');
-		expect(config.webServer).toHaveLength(1);
-		const frontend = Array.isArray(config.webServer) ? config.webServer[0] : config.webServer;
-		expect(frontend).toMatchObject({ port: 5228, reuseExistingServer: false, timeout: 60_000 });
+const environment = { ...process.env };
 
-		vi.resetModules();
+// The config publishes into process.env, so each import starts from the runner's own.
+function restore(): void {
+	for (const name of Object.keys(process.env)) {
+		if (name.endsWith('_DEV_BACKEND_TARGET') || name.endsWith('_E2E_BACKEND'))
+			delete process.env[name];
+	}
+}
+
+async function load() {
+	vi.resetModules();
+	const { default: config } = await import('../playwright.config');
+	return [config.webServer ?? []].flat();
+}
+
+describe('Playwright web servers', () => {
+	beforeEach(restore);
+	afterEach(() => {
+		restore();
+		Object.assign(process.env, environment);
+		vi.doUnmock('../tests/e2e/additional-web-servers');
+	});
+
+	it('starts the backend, then the frontend, then the app servers', async () => {
+		const [backend, frontend, ...rest] = await load();
+		expect(rest).toEqual([]);
+		expect(backend?.command).toContain('tests.support.e2e_server --port ');
+		expect(backend).toMatchObject({ cwd: '../backend', reuseExistingServer: false });
+		expect(frontend).toMatchObject({ port: 5228, reuseExistingServer: false, timeout: 60_000 });
+		// The frontend proxies to the port the backend is told to take.
+		const port = backend?.command.split(' ').at(-1);
+		expect(Object.values(frontend?.env ?? {})).toContain(`http://127.0.0.1:${port}`);
+		// A second load of the config keeps the same backend.
+		expect((await load())[0]?.command).toBe(backend?.command);
+
 		vi.doMock('../tests/e2e/additional-web-servers', () => ({
 			additionalWebServers: [{ command: 'fake-upstream', port: 9999 }]
 		}));
-		const { default: extended } = await import('../playwright.config');
-		expect(extended.webServer).toEqual([frontend, { command: 'fake-upstream', port: 9999 }]);
-		vi.doUnmock('../tests/e2e/additional-web-servers');
+		expect((await load()).at(-1)).toEqual({ command: 'fake-upstream', port: 9999 });
+	});
+
+	it('starts no backend where one is named, and uses it', async () => {
+		const name = Object.keys((await load())[1]?.env ?? {}).find((key) =>
+			key.endsWith('_DEV_BACKEND_TARGET')
+		)!;
+		restore();
+		process.env[name] = 'http://127.0.0.1:9';
+		const servers = await load();
+		expect(servers).toHaveLength(1);
+		expect(Object.values(servers[0]?.env ?? {})).toContain('http://127.0.0.1:9');
 	});
 });

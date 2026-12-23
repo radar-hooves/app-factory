@@ -3,10 +3,10 @@ import { ok, readJson } from './api';
 
 // Chat, driven as a person drives it (app-factory docs/design/agent-console.md, step 4's
 // proof): a persona answered by the suites' fake CLI alone, and one that first
-// reads collections from the fake library as the person, over the backend
-// `tests/e2e/chat/serve.sh` starts. The browser's person holds both:
+// reads collections from the fake library as the person, the two fakes started by
+// `tests/e2e/chat/serve.sh`. The browser's person holds both:
 //
-//   {{ project_name | upper | replace('-', '_') }}_DEV_ENTITLEMENTS='example|chat-helper|chat-outrider' pnpm exec playwright test chat
+//   {{ project_name | upper | replace('-', '_') }}_DEV_ENTITLEMENTS='example|chat-helper|chat-outrider' tests/e2e/chat/serve.sh pnpm exec playwright test chat
 //
 // Every request carries the person's `x-authentik-jwt` as nginx forwards it,
 // the subject the fake Authentik trades for the library's token.

@@ -34,3 +34,14 @@ def app_session_start() -> None:
 
     No-op by default.
     """
+
+
+def seed_pages() -> None:
+    """The rows this app's pages need to be worth judging, for the E2E suite and the layout gate.
+
+    Called by `tests/support/e2e_server.py` on its own migrated throwaway database, after
+    `app_session_start`; the unit suite never calls it. Give a row a fixed id where a judged
+    route names one.
+
+    No-op by default.
+    """

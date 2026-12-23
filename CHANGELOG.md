@@ -6,11 +6,20 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
-Need: the layout gate never renders against a backend it has not confirmed as local, and a pass means a backend answered (consumer: a household app, app-factory#278; on 23/12/2026 its gate, run with nothing on the backend's port, judged an error page and reported no broken route, and a backend started just after the one startup check received signed-in requests). `assertLocal` in `frontend/database-guard.ts` accepts only an answer declaring `local`: nothing answering, an error status and a timeout are refusals, each with its cause. The gate asks before every page it opens or reloads and once after each route, on `LAYOUT_GATE_BASELINE_URL`'s server too, so `tests/layout/global-setup.ts` is gone. There is no switch to run without a backend. `pnpm dev` is unchanged. Consumer must change:
+Need: the layout gate judges an app's real pages against a throwaway backend, on a runner and on a developer's machine, and a pass means that backend answered (consumer: every stamped app, app-factory#278; on 23/12/2026 a household app's gate, run on a runner with nothing on the backend's port, judged an error page and reported no broken route, and a backend started just after the one startup check received signed-in requests).
 
-- Take the update and regenerate `.template-parity.json`.
-- An app whose Playwright config starts only the frontend no longer gets a verdict from a runner, because no backend is up there. Either start a throwaway backend, stamped `local`, from `tests/e2e/additional-web-servers.ts`, or run `pnpm layout-gate <routes>` against one and commit `.layout-gate-record.json` with the update.
-- Judge again any route a runner judged with no backend up: its verdict is of an error page.
+- `playwright.config.ts` starts the backend itself, before the frontend, for the E2E suite and the layout gate alike: `backend/tests/support/e2e_server.py`, on the pytest suite's own throwaway Postgres, migrated and stamped `local`, on a port the kernel picks. It reads neither `POSTGRES_*` nor `<APP>_TEST_POSTGRES_*` from the environment and vends nothing. `<APP>_DEV_BACKEND_TARGET`, set by the run or the app, names another backend instead, and none is started.
+- `assertLocal` in `frontend/database-guard.ts` accepts only an answer declaring `local`: nothing answering, an error status and a timeout are refusals. The gate asks before every page it opens or reloads and once after each route, on `LAYOUT_GATE_BASELINE_URL`'s server too, so `tests/layout/global-setup.ts` is gone. There is no switch to run without a backend.
+- A page that shows only the kit's error state is a measured failure, never judged as a layout.
+- A runner's stored verdicts from before this release are not read, since one may be of an error page; the route is judged again when a change next owes it. Verdicts committed in `.layout-gate-record.json` stand.
+- `tests/e2e/chat/serve.sh` starts the chat spec's two fakes and runs the command it is given; it starts no backend.
+
+`pnpm dev` is unchanged. Consumer must change:
+
+- Take the update and regenerate `.template-parity.json`. The gate then needs nothing else.
+- An app that starts its own backend for the suite sets `<APP>_DEV_BACKEND_TARGET` to it in `tests/e2e/app-web-server.ts`, or deletes its starter for this one. One that sets it already changes nothing.
+- An app whose record judges a route naming a row (`/things/<id>`) makes that row, with that id, in `seed_pages()` in `backend/tests/app_fixtures.py`, or takes the route out of the record. The database starts empty, and a page that finds no row fails when a change owes that route a verdict.
+- To judge a committed verdict again whatever its pictures: `LAYOUT_GATE_REJUDGE=1 pnpm layout-gate <routes>`.
 
 Need: a release can be cut and trusted (consumer: every stamped app). The factory self-test was red on main from 23/12/2026: copier 9.19.2 makes its temporary copies git repositories before it renders them, so the tasks of a release up to v2026.12.34 now run in the old copy and call `household-precommit-template-parity`, a command no machine carries any more. The colour-script migration test, which starts from v2026.12.32, now brings its own stand-in for it. The Python kit's publish check reads the index with the publisher's login and installs the published version, as a consumer does; read without a login the index answers 401, which reported every release from v2026.12.10 to v2026.12.41 as unpublished though its wheels were there. v2026.12.9 is the one that never published. Consumer must change: nothing for an app stamped at v2026.12.35 or later (an update from v2026.12.39 was run under copier 9.19.1 and 9.19.2). An older app takes this update with `uvx copier@9.19.1`.
 

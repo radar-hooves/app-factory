@@ -748,6 +748,22 @@ def _needs_database(item: pytest.Item) -> bool:
 _BOUND = False
 
 
+def _point_at_test_server() -> None:
+    """Resolve the Postgres and point POSTGRES_* at it; needs no pytest session (`tests/support/e2e_server.py`)."""
+    global _TEST_SERVER
+    _TEST_SERVER = _resolve_test_server()
+    os.environ["POSTGRES_HOST"] = _TEST_SERVER["host"]
+    os.environ["POSTGRES_PORT"] = _TEST_SERVER["port"]
+    os.environ["POSTGRES_PASSWORD"] = _role_password(TEST_OWNER)
+    os.environ["POSTGRES_RUNTIME_PASSWORD"] = _role_password(TEST_RUNTIME)
+    # Anything the app read from the placeholders at import is stale: its settings, and an engine built on them.
+    from {{ package_name }}.config import get_settings
+    from {{ package_name }}.db import session as db_session
+
+    get_settings.cache_clear()
+    db_session._engine = None
+
+
 def _bind_test_server(session) -> None:
     """Resolve the Postgres, point POSTGRES_* at it and build the test database, once.
 
@@ -767,21 +783,11 @@ def _bind_test_server(session) -> None:
     `pytest_configure_node` hands each the name, and a worker handed none migrates
     its own.
     """
-    global _TEST_SERVER, _BOUND
+    global _BOUND
     if _BOUND:
         return
     _BOUND = True
-    _TEST_SERVER = _resolve_test_server()
-    os.environ["POSTGRES_HOST"] = _TEST_SERVER["host"]
-    os.environ["POSTGRES_PORT"] = _TEST_SERVER["port"]
-    os.environ["POSTGRES_PASSWORD"] = _role_password(TEST_OWNER)
-    os.environ["POSTGRES_RUNTIME_PASSWORD"] = _role_password(TEST_RUNTIME)
-    # Anything the app read from the placeholders at import is stale: its settings, and an engine built on them.
-    from {{ package_name }}.config import get_settings
-    from {{ package_name }}.db import session as db_session
-
-    get_settings.cache_clear()
-    db_session._engine = None
+    _point_at_test_server()
     if session.config.pluginmanager.hasplugin("dsession"):  # xdist registers it in the controller only
         _ensure_test_database_ready()
         return

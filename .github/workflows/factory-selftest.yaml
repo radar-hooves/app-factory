@@ -330,6 +330,17 @@ jobs:
           pnpm test -- --run
           pnpm check
 
+      - name: Layout gate — on the scratch app, on the backend it starts itself
+        # POSTGRES_* names an address nothing answers, so a backend that inherited it fails.
+        working-directory: ${{ env.SCRATCH }}/frontend
+        env:
+          LAYOUT_GATE_JUDGE: 'off'
+          POSTGRES_HOST: 192.0.2.1
+          POSTGRES_PORT: '1'
+          POSTGRES_USER: unreachable
+          POSTGRES_PASSWORD: not-a-server
+        run: pnpm layout-gate / /settings
+
       - name: Stamped pre-commit — the app's own lint hooks over the scratch app
         # What an app runs on its first commit, which `ruff format` and `prettier`
         # alone never did (app-factory#63 and #76 shipped through that gap). Only

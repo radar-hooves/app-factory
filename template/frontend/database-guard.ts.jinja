@@ -1,8 +1,8 @@
 /**
  * The one probe of a backend's database environment, shared by the E2E setup
  * (tests/e2e/global-setup.ts) and the layout gate (tests/layout/layout-gate.spec.ts),
- * both of which drive signed-in pages that can write. The dev server points at
- * the app's real database by design, so a backend they reach may be it; the route
+ * both of which drive signed-in pages that can write. An interactive backend points at
+ * the app's real database by design, so one they are told to reach may be it; the route
  * reports `local` only for a throwaway.
  */
 export const ALLOWED_ENVIRONMENT = 'local';
@@ -77,8 +77,8 @@ export async function assertLocal(baseURL: string, apiPrefix: string, who: strin
 	} catch (cause) {
 		throw new Error(
 			`${who}: could not confirm that the backend behind ${baseURL} has a "${ALLOWED_ENVIRONMENT}" database (${String(cause)}). ` +
-				`Start a local backend first, or have the app's own tests/e2e/additional-web-servers.ts start one ` +
-				`(python -m {{ package_name }}.db.stamp local claims a throwaway database).`,
+				`The suite starts its own backend: read that one's output above, or, where ` +
+				`{{ project_name | upper | replace('-', '_') }}_DEV_BACKEND_TARGET is set, the backend it names.`,
 			{ cause }
 		);
 	}
