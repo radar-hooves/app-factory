@@ -21,8 +21,8 @@
 </script>
 
 <!-- Opened by hover or a keyboard's focus, never by focus a script moves after a
-     click or tap: a dialogue whose first control is a tip (AppDialog's `info`)
-     opens with it shut. Opened from the keyboard, the focused tip shows, as
+     click or tap: a dialogue or sheet whose first control is a tip opens with it
+     shut. Opened from the keyboard, the focused tip shows, as
      tabbing to it would. -->
 <Tooltip.Provider delayDuration={150} ignoreNonKeyboardFocus>
 	<Tooltip.Root>
