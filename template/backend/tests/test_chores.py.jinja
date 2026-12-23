@@ -18,7 +18,7 @@ from zoneinfo import ZoneInfo
 {% if 'chores' not in omitted_slices %}import httpx
 {% endif %}import pytest
 {% if 'chores' not in omitted_slices %}from httpx import AsyncClient
-{% endif %}from sqlalchemy import {% if 'alerts' not in omitted_slices %}func, {% endif %}select, text{% if 'alerts' not in omitted_slices %}, update{% endif %}
+{% endif %}from sqlalchemy import event, {% if 'alerts' not in omitted_slices %}func, {% endif %}select, text{% if 'alerts' not in omitted_slices %}, update{% endif %}
 from sqlalchemy.orm import Session
 
 from {{ package_name }} import app_hooks
@@ -364,6 +364,27 @@ def test_a_failed_witness_claim_releases_the_primary_lock(chore_tables: None) ->
             runner._release_connection(primary, "probe")
         finally:
             runner._release_connection(witness, "probe", runner.WITNESS_CLASS)
+
+
+@pytest.mark.parametrize(("refused", "unlocked"), [("LOCK_CLASS", []), ("WITNESS_CLASS", ["LOCK_CLASS"])])
+def test_a_refused_lock_is_never_unlocked(chore_tables: None, refused: str, unlocked: list[str]) -> None:
+    unlocks: list[int] = []
+
+    def _record(_connection: Any, _cursor: Any, statement: str, parameters: Any, *_: Any) -> None:
+        if "pg_advisory_unlock" in statement:
+            unlocks.append(parameters["class_id"])
+
+    with get_engine().connect() as foreign:
+        assert foreign.execute(runner._LOCK, {"class_id": getattr(runner, refused), "name": "probe"}).scalar_one()
+        foreign.commit()
+        event.listen(get_engine(), "before_cursor_execute", _record)
+        try:
+            assert not runner._lock("probe")
+        finally:
+            event.remove(get_engine(), "before_cursor_execute", _record)
+            runner._release_connection(foreign, "probe", getattr(runner, refused))
+
+    assert unlocks == [getattr(runner, name) for name in unlocked]
 
 
 def test_lock_sessions_ask_postgres_to_drop_a_dead_holder_within_a_minute(chore_tables: None) -> None:
