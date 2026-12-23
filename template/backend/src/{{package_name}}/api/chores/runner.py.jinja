@@ -136,19 +136,23 @@ def _clip(note: str | None) -> str | None:
     return note
 
 
-def _release_connection(connection: Connection, name: str, class_id: int = LOCK_CLASS) -> None:
+def _release_connection(
+    connection: Connection, name: str, class_id: int = LOCK_CLASS, *, refused: bool = False
+) -> None:
     """Unlock and give the connection back, or drop the session when it cannot be unlocked.
 
     A failed transaction refuses the unlock until it is rolled back; a connection
     that still holds the lock must never reach the pool, so one that cannot unlock
-    is invalidated and Postgres drops its session and the lock with it.
+    is invalidated and Postgres drops its session and the lock with it. One whose
+    lock was `refused` holds none and is not unlocked.
     """
     with contextlib.suppress(SQLAlchemyError):
         connection.rollback()
-    unlocked = False
-    with contextlib.suppress(SQLAlchemyError):
-        connection.execute(_UNLOCK, {"class_id": class_id, "name": name})
-        unlocked = True
+    unlocked = refused
+    if not refused:
+        with contextlib.suppress(SQLAlchemyError):
+            connection.execute(_UNLOCK, {"class_id": class_id, "name": name})
+            unlocked = True
     if not unlocked:
         with contextlib.suppress(SQLAlchemyError):
             connection.invalidate()
@@ -179,13 +183,9 @@ def _lock(name: str) -> bool:
         return True
     finally:
         if not acquired:
-            for opened, class_id in ((witness, WITNESS_CLASS), (connection, LOCK_CLASS)):
-                if opened is None:
-                    continue
-                if opened is refused:
-                    opened.close()
-                else:
-                    _release_connection(opened, name, class_id)
+            if witness is not None:
+                _release_connection(witness, name, WITNESS_CLASS, refused=witness is refused)
+            _release_connection(connection, name, refused=connection is refused)
 
 
 def _unlock(name: str) -> None:
