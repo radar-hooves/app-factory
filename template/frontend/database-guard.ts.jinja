@@ -1,9 +1,9 @@
 /**
  * The one probe of a backend's database environment, shared by the E2E setup
- * (tests/e2e/global-setup.ts) and the layout gate (tests/layout/global-setup.ts),
- * both of which seed fixtures. The dev server points at the app's real database
- * by design, so a backend they reach may be it; the route reports `local` only
- * for a throwaway.
+ * (tests/e2e/global-setup.ts) and the layout gate (tests/layout/layout-gate.spec.ts),
+ * both of which drive signed-in pages that can write. The dev server points at
+ * the app's real database by design, so a backend they reach may be it; the route
+ * reports `local` only for a throwaway.
  */
 export const ALLOWED_ENVIRONMENT = 'local';
 
@@ -64,38 +64,25 @@ export async function probeDatabaseEnvironment(
 }
 
 /**
- * What the backend behind `baseURL` says its database is: its environment, `'unknown'`
- * when it answers but not with one, and `null` when nothing answers or the
- * answer is a server error (there is nothing there to write to).
+ * Throws unless the backend behind `baseURL` declares, now, a `local` database. No
+ * answer is a refusal too: a backend that starts a moment later may be the real one.
  */
-export async function databaseEnvironment(
-	baseURL: string,
-	apiPrefix: string
-): Promise<string | null> {
-	let response: Response;
+export async function assertLocal(baseURL: string, apiPrefix: string, who: string): Promise<void> {
+	let environment: string;
 	try {
-		response = await probeDatabaseEnvironment(baseURL, apiPrefix);
-	} catch {
-		return null;
+		const response = await probeDatabaseEnvironment(baseURL, apiPrefix);
+		if (!response.ok) throw new Error(`HTTP ${response.status}`);
+		const body = (await response.json()) as { environment?: string } | null;
+		environment = body?.environment ?? 'unknown';
+	} catch (cause) {
+		throw new Error(
+			`${who}: could not confirm that the backend behind ${baseURL} has a "${ALLOWED_ENVIRONMENT}" database (${String(cause)}). ` +
+				`Start a local backend first, or have the app's own tests/e2e/additional-web-servers.ts start one ` +
+				`(python -m {{ package_name }}.db.stamp local claims a throwaway database).`,
+			{ cause }
+		);
 	}
-	// A 5xx is the dev proxy's answer for a backend that is down: nothing there to write to.
-	if (response.status >= 500) return null;
-	try {
-		const body = (await response.json()) as { environment?: string };
-		return response.ok ? (body.environment ?? 'unknown') : 'unknown';
-	} catch {
-		return 'unknown';
-	}
-}
-
-/** Throws unless the backend behind `baseURL`, when there is one, declares a `local` database. */
-export async function assertLocalOrAbsent(
-	baseURL: string,
-	apiPrefix: string,
-	who: string
-): Promise<void> {
-	const environment = await databaseEnvironment(baseURL, apiPrefix);
-	if (environment !== null && environment !== ALLOWED_ENVIRONMENT) {
+	if (environment !== ALLOWED_ENVIRONMENT) {
 		throw new Error(
 			`${who}: the backend behind ${baseURL} declares its database "${environment}", not "${ALLOWED_ENVIRONMENT}". ` +
 				`It writes, and there is no separate development database. Point it at a local backend ` +

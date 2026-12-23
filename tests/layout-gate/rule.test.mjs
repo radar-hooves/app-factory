@@ -20,6 +20,20 @@ test('the layout gate reads the shipped rule', () => {
 	assert.ok(existsSync(COPY));
 });
 
+test('the layout gate opens no page before the backend declares itself local', () => {
+	const spec = readFileSync(path.join(ROOT, 'template/frontend/tests/layout/layout-gate.spec.ts'), 'utf8');
+	for (const [name, open] of [
+		['visit', 'page.goto('],
+		['reachShell', 'page.reload(']
+	]) {
+		assert.equal(spec.split(open).length - 1, 1, `one ${open} in the spec`);
+		const body = spec.slice(spec.indexOf(`async function ${name}(`));
+		const fn = body.slice(0, body.indexOf('\n}\n'));
+		const guard = fn.indexOf('await assertLocal(');
+		assert.ok(guard >= 0 && guard < fn.indexOf(open), `${name} asserts before ${open}`);
+	}
+});
+
 // The spec is Playwright's, so its pure `deterministic` is lifted out of the source and run.
 async function deterministic() {
 	const { stripTypeScriptTypes } = await import('node:module');

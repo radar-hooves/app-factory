@@ -14,6 +14,7 @@
  * - LAYOUT_GATE_BASE_URL   (config) gate a server already running.
  * - LAYOUT_GATE_BASELINE_URL  a second server running CHANGE_BASE (default: merge-base
  *   with origin/main, else HEAD), with the same data, identity and rendering environment.
+ *   The backend behind each server's pages must declare its database `local`.
  * - LAYOUT_GATE_ROUTES     comma-separated paths to gate instead of crawling.
  * - LAYOUT_GATE_BARE      comma-separated routes whose page sits in a `(bare)` group: no shell is expected.
  * - LAYOUT_GATE_MAX_ROUTES crawl cap, default 30.
@@ -38,6 +39,8 @@ import { join, resolve } from 'node:path';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
 import { VIEWPORTS as ANSWER } from './viewports';
+import { assertLocal } from '../../database-guard';
+import { apiPrefix } from '../e2e/app-web-server';
 import { measureLayout } from '../../scripts/measure-layout.mjs';
 
 const OUT = 'test-results/layout-gate';
@@ -301,6 +304,12 @@ async function openAt(browser: Browser, baseURL: string, vp: { width: number; he
 	return { context, page: await context.newPage() };
 }
 
+/** The gate's one way to open a page: a signed-in page can write. */
+async function visit(page: Page, baseURL: string, path: string) {
+	await assertLocal(baseURL, apiPrefix, 'layout gate');
+	return page.goto(path);
+}
+
 async function settle(page: Page): Promise<void> {
 	// A fresh context leaves the pointer at (0,0), inside the rail: a collapsed
 	// rail peeks open and covers its own toggle, and a capture shows the peek.
@@ -329,11 +338,12 @@ async function settle(page: Page): Promise<void> {
 // A cold dev server's first page can render before the app has signed in (vite
 // re-optimising dependencies reloads it mid-load). A page that should draw the
 // shell and has not is reloaded, so the run never records a verdict for a page it saw signed out.
-async function reachShell(page: Page, path: string): Promise<void> {
+async function reachShell(page: Page, baseURL: string, path: string): Promise<void> {
 	const route = (path.split('#')[0] ?? path).split('?')[0] ?? path;
 	if (route === '/' || BARE.has(route)) return;
 	for (let attempt = 0; attempt < 3; attempt++) {
 		if ((await page.locator('.ds-shell').count()) > 0) return;
+		await assertLocal(baseURL, apiPrefix, 'layout gate');
 		await page.reload().catch(() => {});
 		await settle(page);
 	}
@@ -350,14 +360,14 @@ async function discover(browser: Browser, baseURL: string, cap: number): Promise
 	const origin = new URL(baseURL).origin;
 	const { context, page } = await openAt(browser, baseURL, WIDEST);
 	try {
-		await page.goto('/');
+		await visit(page, baseURL, '/');
 		await settle(page);
-		const settings = await page.goto('/settings');
+		const settings = await visit(page, baseURL, '/settings');
 		await settle(page);
 		const hasSettings =
 			(settings?.status() ?? 0) < 400 && (await page.locator('.ds-shell').count()) > 0;
 		if ((await page.locator('.ds-shell-rail').count()) === 0) {
-			await page.goto('/');
+			await visit(page, baseURL, '/');
 			await settle(page);
 		}
 		if ((await page.locator('.ds-shell-rail').count()) === 0) {
@@ -376,7 +386,7 @@ async function discover(browser: Browser, baseURL: string, cap: number): Promise
 			const path = queue.shift()!;
 			if (seen.has(path)) continue;
 			seen.add(path);
-			await page.goto(path);
+			await visit(page, baseURL, path);
 			await settle(page);
 			for (const child of await railLinks(page, origin)) {
 				if (!seen.has(child) && !queue.includes(child)) queue.push(child);
@@ -504,9 +514,9 @@ async function renderRoute(
 	for (const vp of VIEWPORTS) {
 		const { context, page } = await openAt(browser, baseURL, vp);
 		try {
-			const response = await page.goto(path);
+			const response = await visit(page, baseURL, path);
 			await settle(page);
-			await reachShell(page, path);
+			await reachShell(page, baseURL, path);
 			const { screen, tiles } = pictures(path, vp);
 			hash.update(`${vp.width}x${vp.height} `);
 			if (screen) {
@@ -521,6 +531,8 @@ async function renderRoute(
 			await context.close();
 		}
 	}
+	// A backend that died during the last shot leaves pictures nobody should judge.
+	await assertLocal(baseURL, apiPrefix, 'layout gate');
 	const landed = shots.map((s) => s.landed).join(' ');
 	const failures = deterministic(path, new URL(baseURL).origin, shots);
 	const pageType = shots[0]?.pageType ?? null;

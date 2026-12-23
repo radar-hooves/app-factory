@@ -1,51 +1,55 @@
 /**
  * The layout gate reaches whatever backend it is pointed at, which may be the
- * app's real one, and seeds fixtures into it. It refuses a database that does
- * not declare itself `local`.
+ * app's real one, with signed-in pages. It opens none unless that backend answers
+ * that its database is `local`.
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { assertLocalOrAbsent } from '../database-guard';
+import { assertLocal } from '../database-guard';
 
 function answer(status: number, body: unknown) {
 	vi.stubGlobal('fetch', async () => new Response(JSON.stringify(body), { status }));
 }
+
+function fail(cause: Error) {
+	vi.stubGlobal('fetch', async () => {
+		throw cause;
+	});
+}
+
+const ask = () => assertLocal('http://localhost:1', '/api', 'layout gate');
 
 afterEach(() => vi.unstubAllGlobals());
 
 describe('the layout gate', () => {
 	it('refuses a backend whose database is production', async () => {
 		answer(200, { environment: 'production' });
-		await expect(assertLocalOrAbsent('http://127.0.0.1:1', '/api', 'layout gate')).rejects.toThrow(
-			/declares its database "production", not "local"/
-		);
+		await expect(ask()).rejects.toThrow(/declares its database "production", not "local"/);
 	});
 
 	it('refuses a backend that answers without an environment', async () => {
 		answer(200, {});
-		await expect(assertLocalOrAbsent('http://127.0.0.1:1', '/api', 'layout gate')).rejects.toThrow(
-			/"unknown"/
-		);
+		await expect(ask()).rejects.toThrow(/declares its database "unknown"/);
 	});
 
 	it('runs against a local backend', async () => {
 		answer(200, { environment: 'local' });
-		await expect(
-			assertLocalOrAbsent('http://127.0.0.1:1', '/api', 'layout gate')
-		).resolves.toBeUndefined();
+		await expect(ask()).resolves.toBeUndefined();
 	});
 
-	it('runs when no backend answers, as a CI runner with none up', async () => {
-		vi.stubGlobal('fetch', async () => {
-			throw new TypeError('fetch failed');
-		});
-		await expect(
-			assertLocalOrAbsent('http://localhost:1', '/api', 'layout gate')
-		).resolves.toBeUndefined();
-		answer(500, {});
-		await expect(
-			assertLocalOrAbsent('http://localhost:1', '/api', 'layout gate')
-		).resolves.toBeUndefined();
+	it('refuses when nothing answers', async () => {
+		fail(new TypeError('fetch failed'));
+		await expect(ask()).rejects.toThrow(/could not confirm .*fetch failed/);
+	});
+
+	it('refuses a server error', async () => {
+		answer(503, {});
+		await expect(ask()).rejects.toThrow(/could not confirm .*HTTP 503/);
+	});
+
+	it('refuses a backend that times out', async () => {
+		fail(new DOMException('timed out', 'TimeoutError'));
+		await expect(ask()).rejects.toThrow(/could not confirm .*TimeoutError/);
 	});
 });
