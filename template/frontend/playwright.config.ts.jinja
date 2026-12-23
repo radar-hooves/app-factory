@@ -25,6 +25,8 @@ const E2E_UID = 'e2e-uid';
 // another module sets it in `env` of tests/e2e/app-web-server.ts, which merges over this.
 const E2E_ENTITLEMENTS = process.env.{{ project_name | upper | replace('-', '_') }}_DEV_ENTITLEMENTS ?? 'example';
 const APP_WEB_SERVER = appWebServer(E2E_PORT);
+// Who the pages are signed in as, and whose rows the backend seeds.
+const UID = APP_WEB_SERVER.env?.{{ project_name | upper | replace('-', '_') }}_DEV_UID ?? E2E_UID;
 
 // The backend is the suite's own, on a throwaway database (backend/tests/support/e2e_server.py),
 // unless the run or the app names one; global-setup.ts judges its database either way. The port is
@@ -102,7 +104,8 @@ export default defineConfig({
 		...(STARTS_BACKEND
 			? [
 					{
-						command: `uv run python -m tests.support.e2e_server --port ${new URL(BACKEND_TARGET).port}`,
+						// The elements build first: a page drawing the app's own element is blank without it.
+						command: `(cd ../frontend && pnpm exec vite build --config vite.elements.config.ts) && exec uv run python -m tests.support.e2e_server --port ${new URL(BACKEND_TARGET).port} --uid '${UID}'`,
 						cwd: '../backend',
 						url: new URL(probePath(apiPrefix), BACKEND_TARGET).toString(),
 						reuseExistingServer: false,

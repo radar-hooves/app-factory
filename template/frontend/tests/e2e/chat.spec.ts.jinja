@@ -181,7 +181,8 @@ test('stop ends an answer being written, and the question stays', async ({ page 
 	await expect(page.getByText('You asked: What about leave without pay?')).toBeVisible();
 	const id = conversationId(page);
 
-	await page.getByRole('button', { name: 'Stop' }).click();
+	// The composer's, by its label: the working line under the answer has its own.
+	await page.getByLabel('Stop', { exact: true }).click();
 	await expect(page.getByRole('button', { name: 'Send' })).toBeVisible();
 	await expect
 		.poll(async () => (await read(page, id)).answering_since, { timeout: 10_000 })
@@ -217,7 +218,9 @@ test('a persona that reads collections cites, opens the cited document and takes
 		.getByRole('button', { name: /The Manual, Part 5: Leave/ })
 		.first()
 		.click();
-	await expect(page.getByText('A member accrues four weeks a year.')).toBeVisible();
+	// In the document itself: the fake CLI's answer repeats the passages it was given.
+	const source = page.getByRole('complementary', { name: 'Source document' });
+	await expect(source.getByText('A member accrues four weeks a year.')).toBeVisible();
 
 	// A verdict recorded opens its note; a note recorded is thanked.
 	const helpful = page.getByRole('button', { name: 'Helpful', exact: true });
@@ -296,15 +299,20 @@ test('a person narrows a question to one collection, and a link can too', async 
 	await page.goto('/chat/outrider');
 	await expect(scope(page)).toHaveText('All your collections');
 	await scope(page).click();
-	const list = page.getByRole('listbox', { name: 'Where Outrider looks' });
-	await expect(list.getByRole('option', { name: 'All your collections' })).toHaveAttribute(
+	// Two steps: the subjects, and beside them what is in the one being browsed.
+	const picker = page.getByRole('dialog', { name: 'Where Outrider looks' });
+	const subjects = picker.getByRole('listbox', { name: 'Subjects' });
+	await expect(subjects.getByRole('option', { name: 'All your collections' })).toHaveAttribute(
 		'aria-selected',
 		'true'
 	);
 	// A collection is shown by its title, made readable, never its raw name.
-	await expect(list.getByText('manual', { exact: true })).toHaveCount(0);
+	await expect(picker.getByRole('option', { name: 'Manual', exact: true })).toBeVisible();
+	await expect(picker.getByText('manual', { exact: true })).toHaveCount(0);
 
-	await list.getByRole('option', { name: /^Conditions/ }).click();
+	await subjects.getByRole('option', { name: /^Conditions of service/ }).click();
+	const contents = picker.getByRole('listbox', { name: 'Conditions of service' });
+	await contents.getByRole('option', { name: 'Conditions', exact: true }).click();
 	await expect(page).toHaveURL(/[?&]collection=conditions\b/);
 	await expect(scope(page)).toHaveText('Conditions');
 	await ask(page, 'What about long service leave, in detail?');
@@ -346,16 +354,17 @@ test('on a phone, nothing floats over Send and the report row is in the drawer',
 		const send = page.getByRole('button', { name: 'Send' });
 		await expect(send).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Report a problem' })).toBeHidden();
-		const box = await send.boundingBox();
-		if (!box) throw new Error('Send has no box');
-		const top = await page.evaluate(
-			({ x, y }) => document.elementFromPoint(x, y)?.closest('button')?.textContent?.trim(),
-			{ x: box.x + box.width / 2, y: box.y + box.height / 2 }
-		);
-		expect(top).toBe('Send');
+		const uncovered = await send.evaluate((button) => {
+			const box = button.getBoundingClientRect();
+			const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+			return button.contains(top);
+		});
+		expect(uncovered, 'Send is the element on top at its own centre').toBe(true);
 		await page.getByTestId('ds-shell-menu').click();
 		await expect(page.getByTestId('ds-shell-drawer-report')).toBeVisible();
-		await page.getByTestId('ds-shell-menu').click();
+		// The drawer is modal and covers the bar's menu button; it has its own.
+		await page.getByRole('button', { name: 'Close menu' }).click();
+		await expect(page.getByTestId('ds-shell-drawer')).toHaveCount(0);
 
 		// Past questions are the bar's action here, and open over the page.
 		await expect(page.getByRole('region', { name: 'Past questions' })).toHaveCount(0);
@@ -409,7 +418,7 @@ test('a question handed over in navigation state is asked, stays on screen and i
 		const loaded = performance
 			.getEntriesByType('resource')
 			.map((entry) => entry.name)
-			.find((name) => /\/app\/navigation\.js/.test(name));
+			.find((name) => /\/app\/navigation\/index\.js/.test(name));
 		const { goto } = await import(/* @vite-ignore */ loaded as string);
 		await goto('/chat/helper', { state: { ask } });
 	}, question);
@@ -473,7 +482,8 @@ test('a document the persona writes shows as a card, opens beside the chat and d
 	await expect(first.getByText('Leave brief', { exact: true })).toBeVisible();
 	await expect(page.getByRole('link', { name: /brief\.md.*v1.*Download/ })).toBeVisible();
 	await first.getByRole('button', { name: 'Open' }).click();
-	await expect(pane(page).getByRole('heading', { name: 'Leave brief' })).toBeVisible();
+	// The document's own heading is the <h1>; the column's title above it is not it.
+	await expect(pane(page).getByRole('heading', { level: 1, name: 'Leave brief' })).toBeVisible();
 
 	// Its download is the bytes the persona wrote, not a rendering of them.
 	await pane(page).getByRole('button', { name: 'Download' }).click();
@@ -490,9 +500,13 @@ test('a document the persona writes shows as a card, opens beside the chat and d
 	await expect(second.getByText('Leave brief, revised', { exact: true })).toBeVisible();
 	await second.getByRole('button', { name: 'Open' }).click();
 	const column = pane(page);
-	await expect(column.getByRole('heading', { name: 'Leave brief, revised' })).toBeVisible();
+	await expect(
+		column.getByRole('heading', { level: 1, name: 'Leave brief, revised' })
+	).toBeVisible();
 	await column.getByRole('combobox', { name: 'Version' }).selectOption('1');
-	await expect(column.getByRole('heading', { name: 'Leave brief', exact: true })).toBeVisible();
+	await expect(
+		column.getByRole('heading', { level: 1, name: 'Leave brief', exact: true })
+	).toBeVisible();
 	await expect(column.getByRole('heading', { name: 'Leave brief, revised' })).toHaveCount(0);
 
 	const stored = await readJson<{ turns: { artefacts: { name: string; version: number }[] }[] }>(

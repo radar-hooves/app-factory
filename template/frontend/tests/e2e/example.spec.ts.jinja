@@ -54,7 +54,9 @@ test.beforeEach(async ({ page }) => {
 
 test('the home route renders the shared page header', async ({ page }) => {
 	await page.goto('/');
-	await expect(page.getByRole('heading', { level: 1, name: '{{ project_name }}' })).toBeVisible();
+	// `PageLead`'s title: the shell's own <h1> carries the nav label.
+	const title = '{{ project_title }}';
+	await expect(page.getByRole('heading', { level: 2, name: title })).toBeVisible();
 });
 
 test('two people each see their own items, and a granted member sees the shared ones', async ({
@@ -112,6 +114,8 @@ test('two people each see their own items, and a granted member sees the shared 
 				data: { user_id: me.id, role: 'member' }
 			})
 		);
+		// An invitation, not a seat, until this person accepts it.
+		await ok(page.request.post(`/api/workspaces/${shared.id}/invitation/accept`));
 		const inShared = { 'x-workspace-id': String(shared.id) };
 		await ok(
 			partner.post('/api/example/', { data: { title: `shared ${stamp}` }, headers: inShared })

@@ -20,6 +20,8 @@ them:
 Empty by default, and an app with nothing to add leaves it that way.
 """
 
+from sqlalchemy.orm import Session
+
 
 def app_session_start() -> None:
     """This app's own once-per-run setup, called by conftest's session-start hook.
@@ -36,12 +38,13 @@ def app_session_start() -> None:
     """
 
 
-def seed_pages() -> None:
+def seed_pages(session: Session) -> None:
     """The rows this app's pages need to be worth judging, for the E2E suite and the layout gate.
 
     Called by `tests/support/e2e_server.py` on its own migrated throwaway database, after
-    `app_session_start`; the unit suite never calls it. Give a row a fixed id where a judged
-    route names one.
+    `app_session_start`; the unit suite never calls it. `session` belongs to the user the suite
+    signs in as and is bound to their personal workspace, so a scoped row added here is one they
+    see; the caller commits. Give a row a fixed id where a judged route names one.
 
     No-op by default.
     """

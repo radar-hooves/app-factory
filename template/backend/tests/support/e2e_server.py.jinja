@@ -1,21 +1,28 @@
 """The backend the E2E suite and the layout gate drive, on a throwaway Postgres of its own.
 
-    uv run python -m tests.support.e2e_server --port N
+    uv run python -m tests.support.e2e_server --port N [--uid U]
 
-`frontend/playwright.config.ts` starts it. The server, the roles and the migrated schema are
-the pytest suite's (`tests/conftest.py`), so it can reach no other database. SIGTERM or SIGINT
-stops the app and the Postgres.
+`frontend/playwright.config.ts` starts it, U being the identity the suite signs in as. The server,
+the roles and the migrated schema are the pytest suite's (`tests/conftest.py`), so it can reach no
+other database. SIGTERM, SIGINT or SIGHUP stops the app and the Postgres, and so does the end of a
+piped stdin: Playwright holds it, and stops no web server when it is itself terminated.
 """
 
 import argparse
+import contextlib
 import os
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
+import threading
+from collections.abc import Callable
 from types import FrameType
 
-STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM)
+from sqlalchemy.orm import Session
+
+STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 
 
 def _ignore_stop_signals() -> None:
@@ -29,29 +36,68 @@ def _stop(signum: int, _frame: FrameType | None) -> None:
     raise SystemExit(128 + signum)
 
 
+def _stop_with_stdin() -> None:
+    """SIGTERM this process when a piped stdin ends; a terminal or `/dev/null` is left alone."""
+    mode = os.fstat(0).st_mode
+    if not (stat.S_ISFIFO(mode) or stat.S_ISSOCK(mode)):
+        return
+
+    def watch() -> None:
+        with contextlib.suppress(OSError):
+            while os.read(0, 4096):
+                pass
+        os.kill(os.getpid(), signal.SIGTERM)
+
+    threading.Thread(target=watch, daemon=True).start()
+
+
+def _seed(seed_pages: Callable[[Session], None], uid: str) -> None:
+    """Call the app's hook with a session bound as a request by `uid` would be."""
+    from {{ package_name }}.api.users import service as users
+    from {{ package_name }}.api.workspaces import service as workspaces
+    from {{ package_name }}.db.scoping import bind_session
+    from {{ package_name }}.db.session import get_session_factory
+
+    with get_session_factory()() as session:
+        user = users.upsert_from_identity(session, authentik_uid=uid, username=uid)
+        membership = workspaces.ensure_personal_workspace(session, user)
+        bind_session(session, workspace_id=membership.workspace_id, created_by_id=user.id)
+        seed_pages(session)
+        session.commit()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, required=True)
-    port = parser.parse_args().port
+    parser.add_argument("--uid", default="e2e-uid")
+    args = parser.parse_args()
     for signum in STOP_SIGNALS:
         signal.signal(signum, _stop)
 
-    # Only a server this process starts may be used.
-    explicit = "{{ project_name | upper | replace('-', '_') }}_TEST_POSTGRES_"
-    for name in [name for name in os.environ if name.startswith(explicit)]:
-        del os.environ[name]
+    # Only a server this process starts may be used. Settings read names whatever their case, so
+    # `postgres_host` would beat the conftest's `POSTGRES_HOST`. `DEBUG` arrives as Playwright's
+    # `pw:...` where the app reads a boolean, and the layout judge's gateway key is not the app's.
+    server_prefixes = ("POSTGRES_", "{{ project_name | upper | replace('-', '_') }}_TEST_POSTGRES_")
+    for name in list(os.environ):
+        if name.upper().startswith(server_prefixes) or name.upper() in ("DEBUG", "LITELLM_VIRTUAL_KEY"):
+            del os.environ[name]
+    os.environ["DEBUG"] = "true"
     os.environ["{{ package_name | upper }}_VEND"] = "off"
 
     with tempfile.TemporaryDirectory(prefix="{{ package_name }}-e2e-") as data_dir:
         os.environ["DATA_DIR"] = data_dir
 
-        from tests import app_fixtures, conftest
-
-        # Held while the server starts: a container or cluster half made is one nothing can stop.
-        # Blocked rather than handled, so `initdb` and `pg_ctl` inherit it and finish too.
+        # Held while the imports and the server start: a container or cluster half made is one
+        # nothing can stop. Blocked rather than handled, so `initdb` and `pg_ctl` inherit it and
+        # finish too, and so does every thread started meanwhile.
         signal.pthread_sigmask(signal.SIG_BLOCK, STOP_SIGNALS)
         try:
+            _stop_with_stdin()
+            from tests import conftest
+
             conftest._point_at_test_server()
+            # conftest imports it first, after replacing POSTGRES_*, as `app_fixtures` is promised.
+            from tests import app_fixtures
         finally:
             signal.pthread_sigmask(signal.SIG_UNBLOCK, STOP_SIGNALS)
         app: subprocess.Popen[bytes] | None = None
@@ -64,11 +110,11 @@ def main() -> int:
             if stamp(["local"]) != 0:
                 raise RuntimeError("could not stamp the throwaway database `local`")
             if seed_pages := getattr(app_fixtures, "seed_pages", None):
-                seed_pages()
+                _seed(seed_pages, args.uid)
 
             from tests.support.live_server import spawn
 
-            app = spawn(port)
+            app = spawn(args.port)
             return app.wait()
         finally:
             _ignore_stop_signals()

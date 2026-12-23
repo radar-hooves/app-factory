@@ -89,14 +89,52 @@ test('DOM findings fail the route with the viewport width', async () => {
 	assert.ok(out.includes('411 px: capped text in p#note (400 px short of its container)'));
 });
 
-test('a page that shows only an error fails; one that shows other content does not', async () => {
+test('a route with no page of its own fails; one that draws one does not', async () => {
 	const d = await deterministic();
-	const only = { ...shot('/library'), errorOnly: 'Could not load the library Retry' };
-	assert.deepEqual(d('/library', 'http://app', [only]).filter((m) => m.includes('only an error')), [
-		'411 px: the page shows only an error (Could not load the library Retry)'
-	]);
-	const beside = { ...shot('/library'), errorOnly: null };
-	assert.deepEqual(d('/library', 'http://app', [beside]).filter((m) => m.includes('only an error')), []);
+	const out = d('/library', 'http://app', [{ ...shot('/library'), missing: 'the page is blank' }]);
+	assert.ok(out.includes('411 px: the page is blank'));
+	const drawn = d('/library', 'http://app', [{ ...shot('/library'), missing: null }]);
+	assert.ok(!drawn.some((m) => m.includes('page is blank')));
+});
+
+// `missingPage` runs in the browser: lifted out of the spec and run over a stand-in document.
+async function missingPage(content, alert = null) {
+	const { stripTypeScriptTypes } = await import('node:module');
+	const spec = readFileSync(path.join(ROOT, 'template/frontend/tests/layout/layout-gate.spec.ts'), 'utf8');
+	const body = spec.slice(spec.indexOf('function missingPage('));
+	const fn = body.slice(0, body.indexOf('\n}\n') + 3);
+	const document = {
+		querySelector: (selector) => (selector === '.ds-page' ? content : null),
+		querySelectorAll: () => (alert ? [alert] : [])
+	};
+	return new Function('document', `${stripTypeScriptTypes(fn)}; return missingPage();`)(document);
+}
+
+const element = ({ text = '', box = true, media = [], inside = [], shadowRoot = null } = {}) => ({
+	innerText: text,
+	shadowRoot,
+	getClientRects: () => (box ? [1] : []),
+	querySelectorAll: (selector) => (selector === '*' ? inside : media)
+});
+
+test('a page of one kit error is not the page; an error beside other content is', async () => {
+	const alert = element({ text: 'Could not load\nTry again' });
+	assert.equal(
+		await missingPage(element({ text: 'Could not load\nTry again' }), alert),
+		'the page shows only an error (Could not load Try again)'
+	);
+	assert.equal(await missingPage(element({ text: 'Library\nCould not load\nTry again' }), alert), null);
+});
+
+test('a page that draws nothing is blank; text, a visible control or a custom element is content', async () => {
+	assert.equal(await missingPage(element()), 'the page is blank');
+	// An element nothing defines, and a picture CSS has hidden, draw nothing.
+	assert.equal(await missingPage(element({ inside: [element()], media: [element({ box: false })] })), 'the page is blank');
+	assert.equal(await missingPage(element({ text: 'Twelve books' })), null);
+	assert.equal(await missingPage(element({ media: [element()] })), null);
+	assert.equal(await missingPage(element({ inside: [element({ shadowRoot: {} })] })), null);
+	// Other content beside another app's undefined element.
+	assert.equal(await missingPage(element({ text: 'Recent', inside: [element()] })), null);
 });
 
 // The judge's retry, lifted from the spec: a busy route is asked again before the fallback.

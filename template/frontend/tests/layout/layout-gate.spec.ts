@@ -90,8 +90,8 @@ const JUDGE_CONCURRENCY = 3;
 
 interface Metrics {
 	layoutFindings: string[];
-	/** The error message, where a kit ErrorState is all the page shows. */
-	errorOnly: string | null;
+	/** Why the main content is not the route's page (`missingPage`), or null. */
+	missing: string | null;
 	pageType: string | null;
 	shell: boolean;
 	barTitle: string;
@@ -400,6 +400,28 @@ async function discover(browser: Browser, baseURL: string, cap: number): Promise
 	}
 }
 
+/** Runs in the page: why its main content is not the route's page, or null. */
+function missingPage(): string | null {
+	const content =
+		document.querySelector<HTMLElement>('.ds-page') ??
+		document.querySelector<HTMLElement>('#ds-main');
+	if (!content) return null;
+	const seen = (el: Element) => el.getClientRects().length > 0;
+	const text = content.innerText.trim();
+	// Only the kit's ErrorState is an assertive alert.
+	const alert = Array.from(
+		document.querySelectorAll<HTMLElement>('[role="alert"][aria-live="assertive"]')
+	).find(seen);
+	if (alert && text && alert.innerText.trim() === text) {
+		return `the page shows only an error (${text.replace(/\s+/g, ' ')})`;
+	}
+	const drawn =
+		text !== '' ||
+		Array.from(content.querySelectorAll('img, svg, canvas, video, iframe, input')).some(seen) ||
+		[content, ...content.querySelectorAll('*')].some((el) => el.shadowRoot);
+	return drawn ? null : 'the page is blank';
+}
+
 async function measure(page: Page, status: number): Promise<Metrics> {
 	const current = new URL(page.url());
 	const landedOrigin = current.origin;
@@ -419,14 +441,7 @@ async function measure(page: Page, status: number): Promise<Metrics> {
 				.querySelector('[data-testid="workspace-menu"]')
 				?.getAttribute('aria-label')
 				?.trim() ?? '';
-		// Only the kit's ErrorState is an assertive alert.
-		const alert = Array.from(
-			document.querySelectorAll<HTMLElement>('[role="alert"][aria-live="assertive"]')
-		).find((el) => el.getClientRects().length > 0);
-		const shown = alert?.innerText.trim() ?? '';
-		const content = (pageEl ?? main) as HTMLElement | null;
 		return {
-			errorOnly: shown && shown === content?.innerText.trim() ? shown.replace(/\s+/g, ' ') : null,
 			pageType,
 			shell: document.querySelector('.ds-shell') !== null,
 			// The trail's rendered text: innerText is empty for a hidden trail.
@@ -465,6 +480,7 @@ async function measure(page: Page, status: number): Promise<Metrics> {
 	});
 	return {
 		...metrics,
+		missing: await page.evaluate(missingPage),
 		layoutFindings: await page.evaluate(measureLayout),
 		status,
 		landedOrigin,
@@ -493,7 +509,7 @@ function deterministic(path: string, origin: string, shots: Shot[]): string[] {
 			continue;
 		}
 		for (const finding of x.layoutFindings ?? []) out.push(`${at}${finding}`);
-		if (x.errorOnly) out.push(`${at}the page shows only an error (${x.errorOnly})`);
+		if (x.missing) out.push(`${at}${x.missing}`);
 		if (x.landedOrigin !== origin) out.push(`${at}left the app for ${x.landedOrigin}`);
 		// Home may stand outside the shell (a landing); every other route is a signed-in page.
 		else if (!x.shell && path !== '/' && !BARE.has(route ?? ''))

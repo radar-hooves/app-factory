@@ -142,7 +142,7 @@
 
 	async function enter(id: string | undefined) {
 		chat?.new();
-		chat = null;
+		// The chat stays until its successor: the shell's mounted snippets still read it.
 		persona = null;
 		collections = [];
 		listed = false;
@@ -183,7 +183,7 @@
 	$effect(() => {
 		const want = wanted;
 		const question = handed;
-		const current = chat;
+		const current = persona ? chat : null;
 		if (!current) return;
 		untrack(() => {
 			if (!want) {
@@ -202,7 +202,7 @@
 	// effect so a new conversation is started before the question goes into it.
 	$effect(() => {
 		const ask = asked;
-		const current = chat;
+		const current = persona ? chat : null;
 		if (!current || !ask) return;
 		untrack(() => {
 			const { files, kind } = page.state;

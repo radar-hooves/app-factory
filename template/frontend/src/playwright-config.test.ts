@@ -33,11 +33,13 @@ describe('Playwright web servers', () => {
 	it('starts the backend, then the frontend, then the app servers', async () => {
 		const [backend, frontend, ...rest] = await load();
 		expect(rest).toEqual([]);
-		expect(backend?.command).toContain('tests.support.e2e_server --port ');
+		expect(backend?.command).toMatch(
+			/vite build --config vite\.elements\.config\.ts\) && exec uv run .*e2e_server --port \d+ --uid 'e2e-uid'$/
+		);
 		expect(backend).toMatchObject({ cwd: '../backend', reuseExistingServer: false });
 		expect(frontend).toMatchObject({ port: 5228, reuseExistingServer: false, timeout: 60_000 });
 		// The frontend proxies to the port the backend is told to take.
-		const port = backend?.command.split(' ').at(-1);
+		const port = backend?.command.match(/--port (\d+)/)?.[1];
 		expect(Object.values(frontend?.env ?? {})).toContain(`http://127.0.0.1:${port}`);
 		// A second load of the config keeps the same backend.
 		expect((await load())[0]?.command).toBe(backend?.command);
