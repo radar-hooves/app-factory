@@ -68,6 +68,33 @@
 		/** A full editing surface that stops short of being its own route. */
 		xl: 'sm:max-w-5xl'
 	};
+
+	let body = $state<HTMLElement>();
+	let close = $state<HTMLElement | null>(null);
+
+	/** What a person fills in: native controls, and the kit's button-built ones. */
+	const FIELDS =
+		'input:not([type="hidden"], [type="button"], [type="submit"], [type="reset"], [type="image"]), textarea, select, [contenteditable]:not([contenteditable="false"]), [aria-haspopup="listbox"], [role="combobox"], [role="checkbox"], [role="switch"], [role="radio"], [role="slider"]';
+
+	/**
+	 * Open on the body's first field (one marked `autofocus` wins), so typing
+	 * works at once. With no field, Close: never the header's tip, and never a
+	 * footer action that Enter would fire. Focusing here, rather than preventing
+	 * the event, leaves the focus scope's own default as the fallback.
+	 */
+	function focusOnOpen() {
+		const candidates = [
+			...(body?.querySelectorAll<HTMLElement>('[autofocus]') ?? []),
+			...(body?.querySelectorAll<HTMLElement>(FIELDS) ?? [])
+		];
+		for (const field of candidates) {
+			if (field.getAttribute('tabindex') === '-1') continue;
+			// A disabled or hidden element refuses focus; try the next.
+			field.focus();
+			if (document.activeElement === field) return;
+		}
+		close?.focus();
+	}
 </script>
 
 <Dialog.Root bind:open {onOpenChange}>
@@ -76,6 +103,7 @@
 			size
 		]}"
 		showCloseButton={false}
+		onOpenAutoFocus={focusOnOpen}
 	>
 		<header class="border-border flex items-start gap-3 border-b px-6 py-5">
 			{#if Icon}
@@ -104,13 +132,14 @@
 				{/if}
 			</div>
 			<Dialog.Close
+				bind:ref={close}
 				class="text-muted-foreground hover:text-foreground -mt-1 -mr-1 grid size-8 flex-none place-items-center rounded-md transition-colors"
 			>
 				<X class="size-4" />
 				<span class="sr-only">Close</span>
 			</Dialog.Close>
 		</header>
-		<div class="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+		<div bind:this={body} class="min-h-0 flex-1 overflow-y-auto px-6 py-5">
 			<ColumnScope>{@render children()}</ColumnScope>
 		</div>
 		{#if footer}
