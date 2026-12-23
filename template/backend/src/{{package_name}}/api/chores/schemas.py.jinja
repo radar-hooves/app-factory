@@ -34,7 +34,9 @@ class ChoreRead(BaseModel):
     kind: Literal["operational", "application"]
     acts: bool
     autonomy: Literal["R0", "R1", "R2"]
-    period_seconds: float
+    #: The interval of an interval chore, or else `schedule`, its `At` cron expression.
+    period_seconds: float | None
+    schedule: str | None
     mechanism: str
     escalation: Literal["escalate-once", "silent"]
     next_due: datetime.datetime | None

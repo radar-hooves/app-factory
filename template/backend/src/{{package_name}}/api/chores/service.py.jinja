@@ -9,6 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, aliased
 
 from {{ package_name }}.api.chores import runner
+from {{ package_name }}.api.chores.declaration import At
 from {{ package_name }}.api.chores.models import ChoreRun, ChoreState
 from {{ package_name }}.api.chores.schemas import ChoreRead, ChoreRunRead
 
@@ -34,7 +35,8 @@ def list_chores(session: Session) -> list[ChoreRead]:
             kind=chore.kind,
             acts=chore.acts,
             autonomy=chore.autonomy,
-            period_seconds=chore.period.total_seconds(),
+            period_seconds=None if isinstance(chore.period, At) else chore.period.total_seconds(),
+            schedule=chore.period.cron if isinstance(chore.period, At) else None,
             mechanism=MECHANISM,
             escalation=ESCALATION,
             next_due=next_due.get(chore.name),

@@ -1414,7 +1414,9 @@ export interface components {
              */
             autonomy: "R0" | "R1" | "R2";
             /** Period Seconds */
-            period_seconds: number;
+            period_seconds: number | null;
+            /** Schedule */
+            schedule: string | null;
             /** Mechanism */
             mechanism: string;
             /**

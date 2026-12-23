@@ -27,6 +27,7 @@ const CHORE = {
 	acts: true,
 	autonomy: 'R1',
 	period_seconds: 3600,
+	schedule: null,
 	mechanism: 'app scheduled job',
 	escalation: 'escalate-once',
 	next_due: '2026-12-12T03:00:00Z',
@@ -70,6 +71,13 @@ describe('the chores page', () => {
 		expect(last).toContain('by hand, paul');
 		expect(last).not.toContain('removed 3 files');
 		expect(screen.getByTestId('chore-item')).toHaveTextContent('removed 3 files');
+	});
+
+	it('shows the cron expression of a chore that runs at a time', async () => {
+		listing([{ ...CHORE, period_seconds: null, schedule: '0 7 * * *' }]);
+		render(Page);
+
+		expect((await screen.findByTestId('chore-period')).textContent?.trim()).toBe('Cron 0 7 * * *');
 	});
 
 	it('selects the first chore on load and shows its recent runs, and another on choosing it', async () => {

@@ -63,6 +63,9 @@
 		return `Every ${Math.round(seconds)}\u00a0seconds`;
 	}
 
+	const cadence = (chore: Chore) =>
+		chore.schedule ? `Cron ${chore.schedule}` : every(chore.period_seconds ?? 0);
+
 	const who = (run: Run) =>
 		run.trigger === 'hand' ? `by hand${run.actor ? `, ${run.actor}` : ''}` : 'on schedule';
 
@@ -176,7 +179,7 @@
 								</div>
 							</Table.Cell>
 							<Table.Cell data-testid="chore-period">
-								{every(chore.period_seconds)}
+								{cadence(chore)}
 							</Table.Cell>
 							<Table.Cell data-testid="chore-next-due">
 								{formatDateTime(chore.next_due, { fallback: 'Not yet' })}
@@ -242,7 +245,7 @@
 						</div>
 						<div class="text-muted-foreground text-xs text-pretty">{chore.purpose}</div>
 						<div class="text-xs">
-							{every(chore.period_seconds)} · Next due {formatDateTime(chore.next_due, {
+							{cadence(chore)} · Next due {formatDateTime(chore.next_due, {
 								fallback: 'Not yet'
 							})}
 						</div>
