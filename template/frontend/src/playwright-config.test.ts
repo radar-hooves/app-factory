@@ -11,7 +11,7 @@ const environment = { ...process.env };
 // The config publishes into process.env, so each import starts from the runner's own.
 function restore(): void {
 	for (const name of Object.keys(process.env)) {
-		if (name.endsWith('_DEV_BACKEND_TARGET') || name.endsWith('_E2E_BACKEND'))
+		if (name.endsWith('_DEV_BACKEND_TARGET') || /_E2E_(BACKEND|PORT)$/.test(name))
 			delete process.env[name];
 	}
 }
@@ -37,17 +37,30 @@ describe('Playwright web servers', () => {
 			/vite build --config vite\.elements\.config\.ts\) && exec uv run .*e2e_server --port \d+ --uid 'e2e-uid'$/
 		);
 		expect(backend).toMatchObject({ cwd: '../backend', reuseExistingServer: false });
-		expect(frontend).toMatchObject({ port: 5228, reuseExistingServer: false, timeout: 60_000 });
+		expect(frontend).toMatchObject({ reuseExistingServer: false, timeout: 60_000 });
+		expect(frontend?.command).toBe(`vite dev --port ${frontend?.port}`);
 		// The frontend proxies to the port the backend is told to take.
 		const port = backend?.command.match(/--port (\d+)/)?.[1];
 		expect(Object.values(frontend?.env ?? {})).toContain(`http://127.0.0.1:${port}`);
-		// A second load of the config keeps the same backend.
-		expect((await load())[0]?.command).toBe(backend?.command);
+		// A second load of the config keeps the same two servers.
+		expect((await load()).map((server) => server.command)).toEqual([
+			backend?.command,
+			frontend?.command
+		]);
 
 		vi.doMock('../tests/e2e/additional-web-servers', () => ({
 			additionalWebServers: [{ command: 'fake-upstream', port: 9999 }]
 		}));
 		expect((await load()).at(-1)).toEqual({ command: 'fake-upstream', port: 9999 });
+	});
+
+	it('takes the port the run names', async () => {
+		const picked = (await load())[1]?.port;
+		const name = Object.keys(process.env).find((key) => key.endsWith('_E2E_PORT'))!;
+		expect(process.env[name]).toBe(String(picked));
+		restore();
+		process.env[name] = '9';
+		expect((await load())[1]?.port).toBe(9);
 	});
 
 	it('starts no backend where one is named, and uses it', async () => {

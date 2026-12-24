@@ -6,6 +6,12 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: the browser suite and the layout gate of a stamped app never fail because another checkout of the same app is running its own on that machine (consumer: the factory's self-test, and a household app whose checkouts share a host). Each run takes a free port for its Vite server, unless `<APP>_E2E_PORT` names one, as it already did for its backend; the chat spec's `tests/e2e/chat/serve.sh` does the same for its two fakes. The `frontend_e2e_port` answer is gone, and copier drops it from `.copier-answers.yml`. Consumer must change:
+
+- Take the Copier update and regenerate `.template-parity.json`.
+- Remove any `<APP>_E2E_PORT` set only to keep two checkouts apart, and anything that reads `frontend_e2e_port` or expects the suite on that port.
+- `tests/e2e/app-web-server.ts` and `additional-web-servers.ts` are the app's own: a fixed port there still collides, so use the port `appWebServer` is given.
+
 Need: an app's chores say when they go silent, and tell a job that failed once from one failing for days (consumer: a household app, moving its own loops onto the runner). A chore owed a finished run for longer than its new `margin` (an hour unless declared) raises `chore:<name>:silent`, whether it was never claimed, is stuck, or lost its process; every process watches every chore, and the next finish clears it. A failure or silence that stands alerts again at 1, 2, 4, 8 and 16 days, and a standing failure's title and body say for how long and how many runs; it alerted once, ever. Running at a household time of day is `At`, released in v2026.12.43. One new nullable column, `chores.silence_raised_at`; no new table. Consumer must change:
 
 - Take the Copier update, repoint the new migration's `down_revision` at the app's own head, and regenerate `.template-parity.json`. Existing declarations are unchanged.

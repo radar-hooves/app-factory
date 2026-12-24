@@ -145,9 +145,7 @@ frontend() {
 	cd "$SCRATCH/frontend"
 	front_end
 	# POSTGRES_* names an address nothing answers, so a backend that inherited it fails.
-	# A port the kernel picks: the render's own 5228 is another job's on a shared host.
-	FACTORY_SELFTEST_E2E_PORT=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])') \
-		LAYOUT_GATE_JUDGE=off POSTGRES_HOST=192.0.2.1 POSTGRES_PORT=1 POSTGRES_USER=unreachable \
+	LAYOUT_GATE_JUDGE=off POSTGRES_HOST=192.0.2.1 POSTGRES_PORT=1 POSTGRES_USER=unreachable \
 		POSTGRES_PASSWORD=unreachable pnpm layout-gate / /settings
 	# What an app runs on its first commit, which `ruff format` and `prettier` alone never did
 	# (app-factory#63 and #76). Only the hooks that need nothing but the app's own install; the household

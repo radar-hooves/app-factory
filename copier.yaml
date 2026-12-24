@@ -482,13 +482,6 @@ bundle_identifier:
   help: >-
     The desktop app's reverse-DNS bundle identifier (e.g. `com.example.app`), which names its data directories and its macOS bundle. Asked, never derived: changing it later moves every user's data out from under the app.
 
-frontend_e2e_port:
-  type: int
-  when: "{{ skeleton == 'web' }}"
-  help: >-
-    Playwright's own Vite dev port — allocate from the port registry (band 5200-5229). Asked rather than derived: the E2E server used to be frontend_port + 1000, which lands outside every band the registry defines, so nothing could tell you it was free and no row recorded it.
-
-
 postgres_host:
   type: str
   when: "{{ skeleton == 'web' }}"

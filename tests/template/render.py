@@ -20,7 +20,6 @@ ANSWERS = {
     "description": "scratch",
     "backend_port": "8398",
     "frontend_port": "5198",
-    "frontend_e2e_port": "5228",
     "postgres_host": "127.0.0.1",
     "postgres_port": "5432",
     "portcullis_url": "http://127.0.0.1:1",
