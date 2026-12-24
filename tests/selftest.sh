@@ -35,9 +35,11 @@ add_packs() {
 }
 
 # The app's prettier hook must change nothing in a fresh stamp.
+# Vitest sizes its pool from the host's cores, not the runner's CPU quota, and the lanes share one
+# memory limit, so the pool is named.
 front_end() {
 	pnpm exec prettier --check .
-	pnpm test -- --run
+	VITEST_MAX_WORKERS=4 pnpm test -- --run
 	pnpm check
 }
 
@@ -121,8 +123,6 @@ backend() {
 	uv run ruff format --check .
 	uv run mypy src
 	uv run pytest -q -n 4
-	# The rendered gunicorn.conf.py answers on the front door's network only (app-factory#109).
-	"$root/tests/listener/proof.sh" . 8398
 }
 
 # A floor is the oldest release the template's code runs on, and `uv sync` takes the newest, so a floor
@@ -145,7 +145,9 @@ frontend() {
 	cd "$SCRATCH/frontend"
 	front_end
 	# POSTGRES_* names an address nothing answers, so a backend that inherited it fails.
-	LAYOUT_GATE_JUDGE=off POSTGRES_HOST=192.0.2.1 POSTGRES_PORT=1 POSTGRES_USER=unreachable \
+	# A port the kernel picks: the render's own 5228 is another job's on a shared host.
+	FACTORY_SELFTEST_E2E_PORT=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])') \
+		LAYOUT_GATE_JUDGE=off POSTGRES_HOST=192.0.2.1 POSTGRES_PORT=1 POSTGRES_USER=unreachable \
 		POSTGRES_PASSWORD=unreachable pnpm layout-gate / /settings
 	# What an app runs on its first commit, which `ruff format` and `prettier` alone never did
 	# (app-factory#63 and #76). Only the hooks that need nothing but the app's own install; the household
@@ -154,12 +156,17 @@ frontend() {
 	node frontend/scripts/check-ui-drift.mjs
 	git add .
 	local hook
+	# pre-commit runs a copy of each hook per core of the host, not of the runner's quota: 28 eslints at
+	# ~150 MB each overrun the runner's memory limit.
+	export PRE_COMMIT_NO_CONCURRENCY=1
 	for hook in ruff gateway-only-models stylelint stylelint-svelte eslint \
 		design-arbitrary-values colour-surface layout-ownership design-craft design-drift; do
 		uvx pre-commit run "$hook" --all-files
 	done
 	# One element, two placements, in a real browser.
 	"$root/tests/elements/proof.sh" "$SCRATCH"
+	# The rendered gunicorn.conf.py answers on the front door's network only (app-factory#109).
+	"$root/tests/listener/proof.sh" "$SCRATCH/backend" 8398
 }
 
 # The shape with agent, alerts, feedback and files left out, so both sides of every branch in a template
@@ -224,6 +231,10 @@ cancel() {
 	for pid in "${!running[@]}"; do
 		report "${running[$pid]}" cancelled
 		kill -TERM -- "-$pid" 2>/dev/null || true
+	done
+	# Playwright starts `vite dev` in a session of its own, which outlives that; its cwd is in a render.
+	for pid in $(find /proc/[0-9]*/cwd -maxdepth 0 \( -lname "$SCRATCH/*" -o -lname "$SCRATCH-*" \) -printf '%h ' 2>/dev/null); do
+		kill -TERM "${pid#/proc/}" 2>/dev/null || true
 	done
 	exit 130
 }
