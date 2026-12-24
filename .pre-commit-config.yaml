@@ -158,7 +158,7 @@ repos:
       # Each kit's own mypy config, over the tree CI checks (`mypy src tests`).
       - id: mypy
         name: 'python - Type-check with mypy'
-        entry: bash -c 'for kit in kits/python/*/; do (cd "$kit" && uv run mypy src tests) || exit; done'
+        entry: tools/house-index.sh bash -c 'for kit in kits/python/*/; do (cd "$kit" && uv run mypy src tests) || exit; done'
         language: system
         pass_filenames: false
         files: ^(kits/python/.*\.py|kits/python/.*/pyproject\.toml|uv\.lock)$

@@ -31,6 +31,8 @@ outputs:
   carrier_groups: { description: 'group legs of carriers', value: '${{ steps.run.outputs.carrier_groups }}' }
   layouts: { description: 'member rows whose layout gate runs, each as a job of its own so a red gate is told from a red test', value: '${{ steps.run.outputs.layouts }}' }
   libraries: { description: 'member rows needing a library leg', value: '${{ steps.run.outputs.libraries }}' }
+  sweeps: { description: 'the library rows whose sweep is to run: those no green run has swept on this very tree', value: '${{ steps.run.outputs.sweeps }}' }
+  swept: { description: "the library step's marker, `swept <library> with <pipeline>`, when its whole sweep passed", value: '${{ steps.run.outputs.swept }}' }
   deploys: { description: 'root artefacts to build: kind, path, name, markers, runner labels', value: '${{ steps.run.outputs.deploys }}' }
   builds: { description: 'the deploys whose build runs on another runner than their deploy', value: '${{ steps.run.outputs.builds }}' }
   ships: { description: 'non-library wheel and MCP members to publish on a release unit once their leg passed and their libraries are published: kind, path, name, markers', value: '${{ steps.run.outputs.ships }}' }

@@ -11,7 +11,7 @@ members = [
 [manifest.dependency-groups]
 dev = [
     { name = "agent-common", extras = ["documents"], editable = "kits/python/agent-common" },
-    { name = "api-common", specifier = ">=2026.12.19060842", index = "http://172.21.0.2:3141/poodle64/prod/+simple/" },
+    { name = "api-common", specifier = ">=2026.12.19060842", index = "https://index.invalid/+simple/" },
     { name = "mypy", specifier = ">=2.1.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.4" },
     { name = "pytest", specifier = ">=9.0.3" },
@@ -39,7 +39,7 @@ documents = [
 [package.metadata]
 requires-dist = [
     { name = "httpx", specifier = ">=0.28.1" },
-    { name = "library", specifier = ">=2026.11.7085808", index = "http://172.21.0.2:3141/poodle64/prod/+simple/" },
+    { name = "library", specifier = ">=2026.11.7085808", index = "https://index.invalid/+simple/" },
     { name = "pypandoc-binary", marker = "extra == 'documents'", specifier = ">=1.17" },
     { name = "typst", marker = "extra == 'documents'", specifier = ">=0.15.0" },
 ]
@@ -78,14 +78,14 @@ wheels = [
 [[package]]
 name = "api-common"
 version = "2026.12.19060842"
-source = { registry = "http://172.21.0.2:3141/poodle64/prod/+simple/" }
+source = { registry = "https://index.invalid/+simple/" }
 dependencies = [
     { name = "httpx" },
     { name = "pydantic" },
     { name = "pyyaml" },
 ]
 wheels = [
-    { url = "http://172.21.0.2:3141/poodle64/prod/+f/a17/5466c029f4314/api_common-2026.12.19060842-py3-none-any.whl", hash = "sha256:a175466c029f4314087d05f0bdac14f9296a4defed92f2a003400d8568a8462a" },
+    { url = "https://index.invalid/+f/a17/5466c029f4314/api_common-2026.12.19060842-py3-none-any.whl", hash = "sha256:a175466c029f4314087d05f0bdac14f9296a4defed92f2a003400d8568a8462a" },
 ]
 
 [[package]]
@@ -316,7 +316,7 @@ wheels = [
 [[package]]
 name = "library"
 version = "2026.11.7085808"
-source = { registry = "http://172.21.0.2:3141/poodle64/prod/+simple/" }
+source = { registry = "https://index.invalid/+simple/" }
 dependencies = [
     { name = "api-common" },
     { name = "certifi" },
@@ -326,7 +326,7 @@ dependencies = [
     { name = "typing-extensions" },
 ]
 wheels = [
-    { url = "http://172.21.0.2:3141/poodle64/prod/+f/b8d/abb625e466e27/library-2026.11.7085808-py3-none-any.whl", hash = "sha256:b8dabb625e466e27b16e4b8136d92dd112109bcb8d20a6eb9d79406e1026312d" },
+    { url = "https://index.invalid/+f/b8d/abb625e466e27/library-2026.11.7085808-py3-none-any.whl", hash = "sha256:b8dabb625e466e27b16e4b8136d92dd112109bcb8d20a6eb9d79406e1026312d" },
 ]
 
 [[package]]
