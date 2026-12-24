@@ -32,6 +32,9 @@ IGNORED = re.compile(
 )
 SMOKE = ".github/image-smoke.sh"
 GATE = "scripts/check-layout-gate.mjs"
+# A layout gate that calls the judge in CI (it hands on LITELLM_VIRTUAL_KEY) runs where the judge's key and kept verdicts are, the `judge` units; one that only checks the committed record runs on any Linux unit. A member's own `test_on` wins.
+GATE_RUNNERS = ["self-hosted", "household", "linux"]
+JUDGE_RUNNERS = [*GATE_RUNNERS, "judge"]
 # A repo with no recognised manifest declares its one test command here: `test = "..."`.
 DECLARED = ".github/change.toml"
 SYSTEM = "system-packages.txt"  # the factory image's apt list
@@ -1405,7 +1408,9 @@ def plan(
         row = {
             k: getattr(m, k) for k in ("name", "path", "toolchain", "library", "deploy", "mcp")
         }
-        gated = m.toolchain == "pnpm" and join(m.path, GATE) in tree(repo, head)
+        gate = join(m.path, GATE)
+        gated = m.toolchain == "pnpm" and gate in tree(repo, head)
+        judges = gated and b"LITELLM_VIRTUAL_KEY" in git(repo, "show", f"{head}:{gate}")
         out.append(
             row
             | {
@@ -1417,6 +1422,17 @@ def plan(
                 "workers": workers(m.change or {}),
                 "fast": quick,
                 "select": " ".join(select or ()),
+                **(
+                    {
+                        "layout_on": runners(m.change, "test_on")
+                        if "test_on" in (m.change or {})
+                        else JUDGE_RUNNERS
+                        if judges
+                        else GATE_RUNNERS
+                    }
+                    if gated
+                    else {}
+                ),
                 **(
                     {
                         "test_on": runners(
