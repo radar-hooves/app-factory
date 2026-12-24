@@ -4,6 +4,7 @@
 	import { cn, type WithElementRef } from '#lib/utils.js';
 	import InfoTip from '../info-tip/info-tip.svelte';
 	import Breadcrumbs, { type BreadcrumbItem } from '../breadcrumbs/breadcrumbs.svelte';
+	import { getShellHeading } from '../app-shell/controls.js';
 
 	/**
 	 * The one page-title pattern for every route: a title, then a `byline` of a
@@ -63,6 +64,11 @@
 		meta?: Snippet;
 		actions?: Snippet;
 	} = $props();
+
+	const heading = getShellHeading();
+	$effect(() => {
+		if (title) return heading?.claim();
+	});
 </script>
 
 <div

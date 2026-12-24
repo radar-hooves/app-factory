@@ -64,3 +64,22 @@ export function provideShellActions(holder: ShellActionsHolder): void {
 export function getShellActions(): ShellActionsHolder | undefined {
 	return getContext<ShellActionsHolder | undefined>(ACTIONS_KEY);
 }
+
+/**
+ * A title the page draws as its own `<h1>`. While one is claimed the shell
+ * leaves out its hidden heading, so a page has exactly one.
+ */
+const HEADING_KEY = Symbol('ds-shell-heading');
+
+export interface ShellHeadingHolder {
+	/** Returns the withdrawal. */
+	claim(): () => void;
+}
+
+export function provideShellHeading(holder: ShellHeadingHolder): void {
+	setContext(HEADING_KEY, holder);
+}
+
+export function getShellHeading(): ShellHeadingHolder | undefined {
+	return getContext<ShellHeadingHolder | undefined>(HEADING_KEY);
+}

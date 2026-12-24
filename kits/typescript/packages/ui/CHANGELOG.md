@@ -2,6 +2,19 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [Unreleased]
+
+Need: a page has one level-1 heading, and its actions sit with the bar's right-hand controls (consumers: two household apps, app-factory#293).
+
+### Fixed
+
+- **`AppShell`** leaves out its hidden `<h1>` while a `PageHeader` with a `title` is on the page, so the page's own title is the one heading. A page without one is as before.
+- **`AppShell`**: the page's actions (`ShellActions`) sit beside the right-hand controls from `sm` up, instead of sharing the bar's free space with them.
+
+### Consumer must change
+
+A test that finds a titled page's heading by `data-testid="ds-page-heading"` asks for the level-1 heading role instead.
+
 ## [2026.12.30] - 2026-12-24
 
 Need: the Settings window of two desktop apps looks and behaves the same (consumer: the household's Tauri apps).

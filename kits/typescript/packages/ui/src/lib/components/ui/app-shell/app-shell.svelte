@@ -95,9 +95,11 @@
 	import Breadcrumbs, { type BreadcrumbItem } from '../breadcrumbs/breadcrumbs.svelte';
 	import BarActions from './bar-actions.svelte';
 	import { shellReport } from './report.svelte.js';
+	import { SvelteSet } from 'svelte/reactivity';
 	import {
 		provideShellActions,
 		provideShellControls,
+		provideShellHeading,
 		type BarActionsSlot,
 		type ShellActionsHolder,
 		type ShellControlsSlot
@@ -258,7 +260,7 @@
 	// names something deeper than the row (a detail under its list). A page the
 	// rail has no row for is named by the registered rail, its pane or its
 	// title. The LAST crumb names the page: it is the document's one heading,
-	// visually hidden, and the page body carries no title of its own.
+	// visually hidden, unless the page draws its own (a titled PageHeader).
 	const trail = $derived.by<BreadcrumbItem[]>(() => {
 		if (breadcrumbs && breadcrumbs.length > 0) return breadcrumbs;
 		const fromNav = navTrail(nav, currentPath, title);
@@ -280,6 +282,17 @@
 	// The page's scope controls, registered by `<ShellControls>` from the route.
 	const controls: ShellControlsSlot = $state({ content: null });
 	provideShellControls(controls);
+
+	// Titles the page draws itself. A set, so one page's header may mount before
+	// the last one's has gone.
+	const pageHeadings = new SvelteSet<symbol>();
+	provideShellHeading({
+		claim() {
+			const token = Symbol();
+			pageHeadings.add(token);
+			return () => pageHeadings.delete(token);
+		}
+	});
 
 	// A pane is a column from 64rem of window and a sheet below it; a tool or
 	// panel page's aside is a column from 80rem. A reading page's aside never
@@ -846,10 +859,10 @@
 		<header
 			class="ds-shell-bar bg-shell/80 text-shell-foreground border-border sticky top-0 z-20 flex min-h-14 flex-none flex-wrap items-center gap-2 border-b px-3 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-2 backdrop-blur sm:gap-3 sm:px-5"
 		>
-			<!-- The page carries no title of its own: the last crumb names it, and this
-			     visually hidden heading keeps the document's outline. It sits in the
-			     bar, beside the trail it repeats, so the page body stays the page's. -->
-			{#if pageName}<h1 class="sr-only" data-testid="ds-page-heading">{pageName}</h1>{/if}
+			<!-- Where the page draws no title of its own, this visually hidden heading
+			     names it from the last crumb. It sits in the bar, beside the trail it
+			     repeats, so the page body stays the page's. -->
+			{#if pageName && pageHeadings.size === 0}<h1 class="sr-only" data-testid="ds-page-heading">{pageName}</h1>{/if}
 
 			{#if hasNav}
 				<!-- `aria-controls` names the region this toggle opens. It is present
@@ -915,84 +928,88 @@
 				</div>
 			{/if}
 
-			{#if pageBar.current}
-				<div class="max-sm:order-last max-sm:basis-full sm:ml-auto">
-					<BarActions bar={pageBar.current} />
+			<!-- The page's actions and the bar's own controls are one right-hand group.
+			     On a phone the wrapper dissolves, so the actions take their own line. -->
+			<div class="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-3 max-sm:contents sm:ml-auto">
+				{#if pageBar.current}
+					<div class="max-sm:order-last max-sm:basis-full">
+						<BarActions bar={pageBar.current} />
+					</div>
+				{/if}
+
+				<div class="ml-auto flex max-w-full flex-none items-center gap-2 max-sm:flex-wrap sm:gap-3">
+					<!-- The page's own columns where they do not fit beside it: the pane
+					     and the aside open as sheets from here, before everything the bar
+					     carries on every page. -->
+					{#if pane && !paneColumn}
+						{@const Icon = pane.icon ?? PanelLeft}
+						<button
+							type="button"
+							onclick={() => (paneSheetOpen = true)}
+							class="border-border text-shell-muted-foreground hover:text-shell-foreground grid size-9 flex-none place-items-center rounded-md border transition-colors pointer-coarse:size-11"
+							aria-label={pane.label}
+							title={pane.label}
+							aria-haspopup="dialog"
+							aria-expanded={paneSheetOpen}
+							data-testid="ds-page-pane-open"
+						>
+							<Icon class="size-4" />
+						</button>
+					{/if}
+					{#if aside && asideMode === 'sheet'}
+						{@const Icon = aside.icon ?? PanelRight}
+						<button
+							type="button"
+							onclick={() => (asideSheetOpen = true)}
+							class="border-border text-shell-muted-foreground hover:text-shell-foreground grid size-9 flex-none place-items-center rounded-md border transition-colors pointer-coarse:size-11"
+							aria-label={aside.label}
+							title={aside.label}
+							aria-haspopup="dialog"
+							aria-expanded={asideSheetOpen}
+							data-testid="ds-page-aside-open"
+						>
+							<Icon class="size-4" />
+						</button>
+					{/if}
+
+
+					{#if onSearch}
+						{@render searchButton(
+							'h-9 w-9 flex-none justify-center px-0 sm:h-9 sm:w-[clamp(7rem,11vw,10rem)] sm:justify-start sm:gap-2 sm:px-3'
+						)}
+					{/if}
+
+					<!-- Feedback has one home: here from md, the drawer's foot on a phone.
+					     Shown only while a ReportWidget is mounted to open. -->
+					{#if shellReport.open}
+						<button
+							type="button"
+							onclick={() => shellReport.open?.()}
+							class="border-border text-shell-muted-foreground hover:text-shell-foreground hidden size-9 flex-none place-items-center rounded-md border transition-colors pointer-coarse:size-11 md:grid"
+							aria-label="Report a problem"
+							title="Report a problem"
+							data-testid="ds-shell-report"
+						>
+							<Bug class="size-4" />
+						</button>
+					{/if}
+
+					{#if actions}{@render actions()}{/if}
+
+					{#if themeToggle}
+						<button
+							onclick={toggleTheme}
+							class="border-border text-shell-muted-foreground hover:text-shell-foreground grid size-9 flex-none place-items-center rounded-md border transition-colors pointer-coarse:size-11"
+							aria-label="Toggle theme"
+							data-testid="ds-shell-theme"
+						>
+							<Sun class="size-4 dark:hidden" />
+							<Moon class="hidden size-4 dark:block" />
+						</button>
+					{/if}
+
+					{#if identity}{@render identity()}{/if}
 				</div>
-			{/if}
-
-			<div class="ml-auto flex max-w-full flex-none items-center gap-2 max-sm:flex-wrap sm:gap-3">
-				<!-- The page's own columns where they do not fit beside it: the pane
-				     and the aside open as sheets from here, before everything the bar
-				     carries on every page. -->
-				{#if pane && !paneColumn}
-					{@const Icon = pane.icon ?? PanelLeft}
-					<button
-						type="button"
-						onclick={() => (paneSheetOpen = true)}
-						class="border-border text-shell-muted-foreground hover:text-shell-foreground grid size-9 flex-none place-items-center rounded-md border transition-colors pointer-coarse:size-11"
-						aria-label={pane.label}
-						title={pane.label}
-						aria-haspopup="dialog"
-						aria-expanded={paneSheetOpen}
-						data-testid="ds-page-pane-open"
-					>
-						<Icon class="size-4" />
-					</button>
-				{/if}
-				{#if aside && asideMode === 'sheet'}
-					{@const Icon = aside.icon ?? PanelRight}
-					<button
-						type="button"
-						onclick={() => (asideSheetOpen = true)}
-						class="border-border text-shell-muted-foreground hover:text-shell-foreground grid size-9 flex-none place-items-center rounded-md border transition-colors pointer-coarse:size-11"
-						aria-label={aside.label}
-						title={aside.label}
-						aria-haspopup="dialog"
-						aria-expanded={asideSheetOpen}
-						data-testid="ds-page-aside-open"
-					>
-						<Icon class="size-4" />
-					</button>
-				{/if}
-
-
-				{#if onSearch}
-					{@render searchButton(
-						'h-9 w-9 flex-none justify-center px-0 sm:h-9 sm:w-[clamp(7rem,11vw,10rem)] sm:justify-start sm:gap-2 sm:px-3'
-					)}
-				{/if}
-
-				<!-- Feedback has one home: here from md, the drawer's foot on a phone.
-				     Shown only while a ReportWidget is mounted to open. -->
-				{#if shellReport.open}
-					<button
-						type="button"
-						onclick={() => shellReport.open?.()}
-						class="border-border text-shell-muted-foreground hover:text-shell-foreground hidden size-9 flex-none place-items-center rounded-md border transition-colors pointer-coarse:size-11 md:grid"
-						aria-label="Report a problem"
-						title="Report a problem"
-						data-testid="ds-shell-report"
-					>
-						<Bug class="size-4" />
-					</button>
-				{/if}
-
-				{#if actions}{@render actions()}{/if}
-
-				{#if themeToggle}
-					<button
-						onclick={toggleTheme}
-						class="border-border text-shell-muted-foreground hover:text-shell-foreground grid size-9 flex-none place-items-center rounded-md border transition-colors pointer-coarse:size-11"
-						aria-label="Toggle theme"
-						data-testid="ds-shell-theme"
-					>
-						<Sun class="size-4 dark:hidden" />
-						<Moon class="hidden size-4 dark:block" />
-					</button>
-				{/if}
-
-				{#if identity}{@render identity()}{/if}
 			</div>
 		</header>
 

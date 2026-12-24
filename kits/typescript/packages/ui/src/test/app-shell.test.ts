@@ -522,6 +522,28 @@ describe('AppShell — the bar', () => {
 		expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
 	});
 
+	it('leaves the heading to a page that draws its own title', () => {
+		render(ShellHarness, { props: { currentPath: '/credentials', header: { title: 'A record' } } });
+		const headings = screen.getAllByRole('heading', { level: 1 });
+		expect(headings).toHaveLength(1);
+		expect(headings[0]).toHaveTextContent('A record');
+		expect(screen.getByRole('main')).toContainElement(headings[0]!);
+	});
+
+	it('keeps one heading as a page title arrives, goes and comes back', async () => {
+		const names = () => screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent!.trim());
+		const { rerender } = render(ShellHarness, { props: { currentPath: '/credentials', header: {} } });
+		expect(names()).toEqual(['Credentials']);
+
+		await rerender({ header: { title: 'A record' } });
+		expect(names()).toEqual(['A record']);
+		await rerender({ header: {} });
+		expect(names()).toEqual(['Credentials']);
+		await rerender({ header: { title: 'A record' } });
+		await rerender({ header: undefined });
+		expect(names()).toEqual(['Credentials']);
+	});
+
 	it('draws nothing but the page for a bare page', () => {
 		render(ShellHarness, { props: { pageType: 'bare' } });
 		expect(document.querySelector('.ds-shell')).toBeNull();

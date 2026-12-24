@@ -81,6 +81,7 @@
 	import TileGrid from '../dist/components/ui/tile-grid/tile-grid.svelte';
 	import { AppIdentity } from '../dist/components/ui/app-identity/index.js';
 	import ShellControls from '../dist/components/ui/app-shell/shell-controls.svelte';
+	import ShellActions from '../dist/components/ui/app-shell/shell-actions.svelte';
 	import { Segmented } from '../dist/components/ui/segmented/index.js';
 	import PagePane from '../dist/components/ui/app-shell/page-pane.svelte';
 	import PageAside from '../dist/components/ui/app-shell/page-aside.svelte';
@@ -2048,6 +2049,23 @@
 				{/snippet}
 			</Panel>
 		</SettingsShell>
+	</AppShell>
+{:else if surface === 'actions'}
+	<!-- A titled page with its own actions: `?more=1` adds context and a scope control. -->
+	<AppShell {nav} currentPath="#/overview" brandTitle="Harness" onSearch={() => {}}>
+		{#snippet context()}
+			{#if params.has('more')}<Button variant="outline" size="sm">A workspace</Button>{/if}
+		{/snippet}
+		{#snippet identity()}
+			<Button variant="outline" size="icon" aria-label="Account" data-probe="actions-end"><Plus /></Button>
+		{/snippet}
+		<ShellActions actions={[{ label: 'Enrol identity', icon: Plus, primary: true, onclick: () => {} }]} />
+		{#if params.has('more')}
+			<ShellControls><Button variant="outline" size="sm">This financial year</Button></ShellControls>
+		{/if}
+		<PageContainer>
+			<PageHeader title="Identities" byline="Who may call, and what each may read." />
+		</PageContainer>
 	</AppShell>
 {:else if surface === 'chrome'}
 	<AppShell {nav} currentPath="#/overview" brandTitle="Harness" onSearch={() => {}}>

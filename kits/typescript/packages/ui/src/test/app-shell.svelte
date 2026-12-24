@@ -3,6 +3,7 @@
 	// (text nodes read by testid) so every assertion is on an OUTCOME rather than
 	// on the fact that something drew.
 	import AppShell from '#lib/components/ui/app-shell/app-shell.svelte';
+	import PageHeader from '#lib/components/ui/page-header/page-header.svelte';
 	import CommandPalette from '#lib/components/ui/command-palette/command-palette.svelte';
 	import type { NavSource } from '#lib/components/ui/app-shell/types.js';
 	import type { PageColumnState, PageType } from '#lib/components/ui/app-shell/page.js';
@@ -20,7 +21,8 @@ import PageAside from '#lib/components/ui/app-shell/page-aside.svelte';
 		title,
 		texture,
 		pane,
-		aside
+		aside,
+		header
 	}: {
 		currentPath?: string;
 		/** Undefined by default, so the harness drives the package's own default
@@ -38,6 +40,8 @@ import PageAside from '#lib/components/ui/app-shell/page-aside.svelte';
 		pane?: { location?: string; folded?: boolean; remember?: string; fill?: boolean };
 		/** Mounts a PageAside in the page. */
 		aside?: boolean;
+		/** Mounts a PageHeader in the page; no `title` makes it a title-less one. */
+		header?: { title?: string };
 	} = $props();
 
 	const nav: NavSource = [
@@ -123,6 +127,7 @@ import PageAside from '#lib/components/ui/app-shell/page-aside.svelte';
 			<div data-testid="aside-body">Aside body</div>
 		</PageAside>
 	{/if}
+	{#if header}<PageHeader title={header.title} />{/if}
 	<p>Page body</p>
 </AppShell>
 

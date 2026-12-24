@@ -30,7 +30,7 @@
  *
  *     R=$(git rev-parse --show-toplevel)
  *     docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp --ipc=host \
- *       -v "$R:$R" -w "$PWD" mcr.microsoft.com/playwright:v1.62.0-noble node harness/drive.mjs
+ *       -v "$R:$R" -w "$PWD" mcr.microsoft.com/playwright:v1.64.1-noble node harness/drive.mjs
  */
 import { chromium, webkit, devices } from 'playwright';
 import { checkPhone } from './phone.mjs';
@@ -6005,6 +6005,29 @@ for (const surface of ['page-kit', 'document-reader']) {
 	});
 	check('sr-only deep in a scroller leaves the shell scroll height unchanged', measured.after === measured.before, JSON.stringify(measured));
 	await context.close();
+}
+
+// The page's actions sit with the bar's right-hand controls at every width:
+// beside them on one line, or both against the bar's right edge when wrapped.
+for (const query of fixture ? [] : ['surface=actions', 'surface=actions&more=1']) {
+	for (const width of [390, 640, 768, 1024, 1280, 1920]) {
+		const { context, page, errors } = await open(query, { width, height: 800 });
+		await page.getByRole('button', { name: 'Enrol identity' }).waitFor();
+		const at = await page.evaluate(() => {
+			const bar = document.querySelector('.ds-shell-bar');
+			const edge = bar.getBoundingClientRect().right - parseFloat(getComputedStyle(bar).paddingRight);
+			const action = [...bar.querySelectorAll('button')].find((b) => b.textContent.includes('Enrol identity')).getBoundingClientRect();
+			const search = bar.querySelector('[data-testid="ds-shell-search"]').getBoundingClientRect();
+			const end = bar.querySelector('[data-probe="actions-end"]').getBoundingClientRect();
+			const sameRow = action.top < search.bottom && search.top < action.bottom;
+			return { sameRow, gap: Math.round(search.left - action.right), actionToEdge: Math.round(edge - action.right), endToEdge: Math.round(edge - end.right), headings: document.querySelectorAll('h1').length };
+		});
+		const placed = width < 640 || (at.sameRow ? at.gap >= 0 && at.gap <= 12 : at.actionToEdge <= 1);
+		check(`page actions sit with the right-hand group at ${width}px (${query})`, placed && at.endToEdge <= 1 && errors.length === 0, JSON.stringify({ ...at, errors }));
+		check(`a titled page has one h1 at ${width}px (${query})`, at.headings === 1, String(at.headings));
+		if (process.env.SHOTS && query === 'surface=actions' && [390, 1280, 1920].includes(width)) await page.screenshot({ path: `${process.env.SHOTS}/actions-${width}.png` });
+		await context.close();
+	}
 }
 
 if (!fixture || fixture === 'phone') await checkPhone({ browser, check, baseURL: `http://127.0.0.1:${PORT}` });
