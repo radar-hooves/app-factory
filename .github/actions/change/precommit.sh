@@ -50,4 +50,7 @@ if [ -n "$skip" ]; then
   echo "- pre-commit hooks skipped, household command absent: $skip" >>"${GITHUB_STEP_SUMMARY:-/dev/null}"
   export SKIP=$skip
 fi
-timed "pre-commit ${range[*]}" uvx --with pre-commit-uv pre-commit run "${range[@]}" --show-diff-on-failure --color never
+# uvx reads no .python-version, and a `language: system` hook's `python` is this environment's.
+python=()
+[ ! -s .python-version ] || python=(--python "$(head -n1 .python-version)")
+timed "pre-commit ${range[*]}" uvx "${python[@]}" --with pre-commit-uv pre-commit run "${range[@]}" --show-diff-on-failure --color never
