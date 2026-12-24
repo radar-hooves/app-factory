@@ -2758,8 +2758,10 @@ def test_an_unowned_path_an_images_dockerfile_copies_ships_it(ctx):
     assert shipped(p) == ["srv"] and "image takes scripts/shared.sh" in p["reasons"]["srv"]
 
 
-JUDGE = ["self-hosted", "household", "linux", "judge"]
+LINUX = ["self-hosted", "household", "linux"]
+JUDGE = [*LINUX, "judge"]
 GATED = {"frontend/scripts/check-layout-gate.mjs": "1\n"}
+JUDGES = {"frontend/scripts/check-layout-gate.mjs": "env: { LITELLM_VIRTUAL_KEY: key }\n"}
 
 
 def answers(commit: str) -> dict[str, str]:
@@ -2770,13 +2772,20 @@ OWN = ["self-hosted", "household", "mine"]
 OWN_PKG = '{"name": "frontend", "packageManager": "pnpm@10.0.0", "change": {"test_on": ["self-hosted", "household", "mine"]}}\n'
 
 
+@pytest.mark.parametrize("gate, on", [(JUDGES, JUDGE), (GATED, LINUX)])
 @pytest.mark.parametrize("update", [False, True])
-def test_a_gated_members_layout_row_asks_the_judge_runners_and_its_test_leg_none(app, update):
+def test_only_a_gate_that_calls_the_judge_asks_the_judge_runners(app, update, gate, on):
     repo, _ = app
-    base = change(repo, GATED | answers("v1"))
+    base = change(repo, gate | answers("v1"))
     head = change(repo, (answers("v2") if update else {}) | {"frontend/src/a.ts": "1\n"})
     m = member(plan(repo, head, base), "frontend")
-    assert m["layout_on"] == JUDGE and "test_on" not in m
+    assert m["layout_on"] == on and "test_on" not in m
+
+
+def test_an_update_that_brings_the_recorded_gate_leaves_the_judge_runners(app):
+    repo, _ = app
+    base = change(repo, JUDGES | answers("v1"))
+    assert member(plan(repo, change(repo, GATED | answers("v2")), base), "frontend")["layout_on"] == LINUX
 
 
 @pytest.mark.parametrize("update", [False, True])
@@ -2798,7 +2807,7 @@ def test_an_ungated_member_has_no_layout_runners(app):
 
 def test_the_layout_job_rows_take_their_runners_from_layout_on(app, tmp_path):
     repo, _ = app
-    base = change(repo, GATED | answers("v1"))
+    base = change(repo, JUDGES | answers("v1"))
     head = change(repo, {"frontend/src/a.ts": "1\n"})
     out = run_plan_sh(repo, head, [(base, "success")], tmp_path)
     assert [r["test_on"] for r in json.loads(out["layouts"])] == [JUDGE]
