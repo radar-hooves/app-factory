@@ -2758,7 +2758,6 @@ def test_an_unowned_path_an_images_dockerfile_copies_ships_it(ctx):
     assert shipped(p) == ["srv"] and "image takes scripts/shared.sh" in p["reasons"]["srv"]
 
 
-JUDGE = ["self-hosted", "household", "linux", "judge"]
 GATED = {"frontend/scripts/check-layout-gate.mjs": "1\n"}
 
 
@@ -2771,37 +2770,29 @@ OWN_PKG = '{"name": "frontend", "packageManager": "pnpm@10.0.0", "change": {"tes
 
 
 @pytest.mark.parametrize("update", [False, True])
-def test_a_gated_members_layout_row_asks_the_judge_runners_and_its_test_leg_none(app, update):
+def test_a_gated_member_names_no_runners_of_its_own(app, update):
     repo, _ = app
     base = change(repo, GATED | answers("v1"))
     head = change(repo, (answers("v2") if update else {}) | {"frontend/src/a.ts": "1\n"})
     m = member(plan(repo, head, base), "frontend")
-    assert m["layout_on"] == JUDGE and "test_on" not in m
+    assert "test_on" not in m
 
 
 @pytest.mark.parametrize("update", [False, True])
-def test_a_gated_members_own_test_on_is_kept_for_both_legs(app, update):
+def test_a_gated_members_own_test_on_is_kept(app, update):
     repo, _ = app
     base = change(repo, GATED | answers("v1") | {"frontend/package.json": OWN_PKG})
     head = change(repo, (answers("v2") if update else {}) | {"frontend/src/a.ts": "1\n"})
     m = member(plan(repo, head, base), "frontend")
-    assert m["layout_on"] == OWN and m["test_on"] == OWN
+    assert m["test_on"] == OWN
 
 
-def test_an_ungated_member_has_no_layout_runners(app):
-    repo, _ = app
-    base = change(repo, answers("v1"))
-    head = change(repo, answers("v2") | {"frontend/src/a.ts": "1\n"})
-    m = member(plan(repo, head, base), "frontend")
-    assert "layout_on" not in m and "test_on" not in m
-
-
-def test_the_layout_job_rows_take_their_runners_from_layout_on(app, tmp_path):
+def test_the_layout_job_rows_take_the_default_test_runners(app, tmp_path):
     repo, _ = app
     base = change(repo, GATED | answers("v1"))
     head = change(repo, {"frontend/src/a.ts": "1\n"})
     out = run_plan_sh(repo, head, [(base, "success")], tmp_path)
-    assert [r["test_on"] for r in json.loads(out["layouts"])] == [JUDGE]
+    assert [r.get("test_on") for r in json.loads(out["layouts"])] == [None]
 
 
 def test_a_gated_member_is_a_layout_row(app):

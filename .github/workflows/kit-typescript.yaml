@@ -7,7 +7,7 @@ name: kits/typescript
 # from kits/typescript.
 #
 # The household CI rule's self-hosted default applies (rules-library/fleet/ci.md):
-# a push or a same-repo PR runs on atlas. This repo is PUBLIC and takes fork
+# a push or a same-repo PR runs on a household Linux runner. This repo is PUBLIC and takes fork
 # PRs, so a fork's own code runs on a GitHub-hosted runner instead, as in
 # kit-rust.yaml.
 
@@ -38,8 +38,8 @@ jobs:
   build:
     name: Build, test and type-check
     # by-exception (2026-09-28): public repo takes fork PRs; fork code must not run on the household runner
-    # atlas, not the pool: huginn has no npm, so Setup pnpm failed there (24/10/2026).
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON('["self-hosted", "household", "atlas"]') }}
+    # linux, not the whole pool: the macOS runner has no npm, so Setup pnpm failed there (24/10/2026).
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON('["self-hosted", "household", "linux"]') }}
     timeout-minutes: 30
     steps:
       - name: Checkout

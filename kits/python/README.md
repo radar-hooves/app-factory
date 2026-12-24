@@ -26,9 +26,10 @@ A kit's tables live in the app's database and the app's Alembic history. After r
 
 ## Building and testing
 
-The uv workspace is rooted at the repo root (`pyproject.toml`, `uv.lock`), because the shared publish workflow builds the workspace from the checkout's root. From a package directory:
+The uv workspace is rooted at the repo root (`pyproject.toml`, `uv.lock`), because the shared publish workflow builds the workspace from the checkout's root. `pyproject.toml` and `uv.lock` carry a placeholder for the household index, so set `UV_INDEX_GODSWOOD_URL` to its simple URL and point the workspace at it (`tools/house-index.sh`, and `--restore` before committing a lock change). From a package directory:
 
 ```console
+$ ../../../tools/house-index.sh
 $ uv sync
 $ uv run ruff format --check src tests && uv run ruff check src tests
 $ uv run mypy src tests

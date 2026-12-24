@@ -32,8 +32,8 @@ concurrency:
 jobs:
   publish:
     if: github.ref_type == 'tag'
-    # atlas, not the pool: the runner's keyring answers for the index only on atlas (huginn failed v2026.10.72).
-    runs-on: [self-hosted, household, atlas]
+    # release, not the pool: it publishes.
+    runs-on: [self-hosted, household, release]
     steps:
       - name: Take the index and its user from the runner
         run: |

@@ -7,6 +7,8 @@
 #
 #   tests/elements/proof.sh <self-test render>   # dependencies installed, as CI leaves it
 #
+# INDEX_NAME and UV_INDEX_GODSWOOD_URL name the package index, as CI sets them.
+#
 # Both pages sit outside (protected)/: the proof has no forward-auth and no
 # database to sign anyone in, and placing an element is the same on any page.
 set -euo pipefail
@@ -30,7 +32,7 @@ uvx copier copy --defaults --trust --vcs-ref=HEAD --quiet \
 	--data backend_port=8397 --data frontend_port=5197 --data frontend_e2e_port=5227 \
 	--data postgres_host=127.0.0.1 --data postgres_port=5432 \
 	--data portcullis_url=http://127.0.0.1:1 \
-	--data private_index_name=godswood --data private_index_url=http://172.21.0.2:3141/poodle64/prod/+simple/ \
+	--data private_index_name="${INDEX_NAME:?}" --data private_index_url="${UV_INDEX_GODSWOOD_URL:?}" \
 	--data registry_host=registry.invalid --data registry_credential_file=/dev/null \
 	"$factory" "$placer"
 

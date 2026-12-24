@@ -32,8 +32,6 @@ IGNORED = re.compile(
 )
 SMOKE = ".github/image-smoke.sh"
 GATE = "scripts/check-layout-gate.mjs"
-# The layout gate judges any change on a runner whose gateway serves the judge only; their units carry `judge`. A gated member's `layout` job asks them unless the member names its own `test_on`.
-JUDGE_RUNNERS = ["self-hosted", "household", "linux", "judge"]
 # A repo with no recognised manifest declares its one test command here: `test = "..."`.
 DECLARED = ".github/change.toml"
 SYSTEM = "system-packages.txt"  # the factory image's apt list
@@ -1419,11 +1417,6 @@ def plan(
                 "workers": workers(m.change or {}),
                 "fast": quick,
                 "select": " ".join(select or ()),
-                **(
-                    {"layout_on": runners(m.change, "test_on") if "test_on" in (m.change or {}) else JUDGE_RUNNERS}
-                    if gated
-                    else {}
-                ),
                 **(
                     {
                         "test_on": runners(
