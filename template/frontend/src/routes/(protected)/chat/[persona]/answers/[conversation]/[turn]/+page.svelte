@@ -15,6 +15,7 @@
 	import type { Turn } from '@poodle64/librarian/transcript';
 	import { defaultVisuals } from '@poodle64/librarian/visuals';
 	import { EmptyState } from '@poodle64/ui/empty-state';
+	import { ErrorState } from '@poodle64/ui/error-state';
 	import { LoadingState } from '@poodle64/ui/loading-state';
 	import { api } from '#lib/api/index.js';
 	import * as app from '#lib/agent/app.js';
@@ -31,6 +32,7 @@
 	let persona = $state<Persona | null>(null);
 	let turn = $state<Turn | null>(null);
 	let refused = $state<'persona' | 'answer' | null>(null);
+	let failed = $state(false);
 
 	const who = $derived(persona?.name ?? '');
 	const copy = $derived(persona ? extensions.copy?.(persona) : undefined);
@@ -44,13 +46,19 @@
 		persona = null;
 		turn = null;
 		refused = null;
+		failed = false;
+		// Null is an answer that is not there to read; undefined, a read that failed.
 		const [personas, shared] = await Promise.all([
 			api.GET('/api/agent/personas'),
-			sharedAnswer(id, conversation, at).catch(() => null)
+			sharedAnswer(id, conversation, at).catch((error: { status?: number }) =>
+				[403, 404, 422].includes(error.status ?? 0) ? null : undefined
+			)
 		]);
 		const found = personas.data?.find((p) => p.id === id);
-		if (!found) refused = 'persona';
-		else if (!shared) refused = 'answer';
+		if (!personas.data) failed = true;
+		else if (!found) refused = 'persona';
+		else if (shared === null) refused = 'answer';
+		else if (!shared) failed = true;
 		else {
 			persona = found;
 			turn = storedTurn(conversation, at, shared);
@@ -58,7 +66,13 @@
 	}
 </script>
 
-{#if refused === 'persona'}
+{#if failed}
+	<ErrorState
+		message="This answer could not be loaded. Check your connection and try again."
+		onretry={() =>
+			read(page.params.persona ?? '', page.params.conversation ?? '', Number(page.params.turn))}
+	/>
+{:else if refused === 'persona'}
 	<EmptyState
 		title="Nothing to ask here"
 		description="You have not been given access to this, or it is no longer offered."

@@ -155,3 +155,15 @@ describe('formatErrorDetails', () => {
 		expect(formatErrorDetails({ field: 'name', limit: 64 })).toBe('name, 64');
 	});
 });
+
+describe("a server's bare status phrase", () => {
+	it.each([
+		'Internal Server Error',
+		{ detail: 'Internal server error' },
+		{ error: 'internal_error', message: 'Internal server error.' }
+	])('becomes a sentence a person can act on: %j', (body) => {
+		expect(extractApiError(body, 'Could not load').description).toBe(
+			'Something went wrong on the server. Try again shortly.'
+		);
+	});
+});

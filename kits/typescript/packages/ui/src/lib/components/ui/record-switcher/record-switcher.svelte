@@ -117,7 +117,7 @@
 		<Popover.Trigger
 			class={cn(
 				buttonVariants({ variant: 'outline', size: 'sm' }),
-				'bg-card min-w-0 gap-1.5 text-sm font-semibold'
+				'bg-card min-w-0 shrink gap-1.5 text-sm font-semibold'
 			)}
 			aria-label="{name}: switch to another {noun}"
 			data-slot="record-switcher-trigger"

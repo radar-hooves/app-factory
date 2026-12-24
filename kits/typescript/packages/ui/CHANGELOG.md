@@ -2,6 +2,32 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.32] - 2026-12-25
+
+Need: a long value, a failed read, a wide list and a long record name all stay usable (consumer: a household app, after a review of every page at 390, 1440 and 3360px).
+
+### Added
+
+- **`ErrorState`** takes `onretry` and `retryLabel` ("Try again"): it draws the button and holds it while a returned promise is pending. `action` is unchanged and sits beside it.
+
+### Fixed
+
+- **`SelectTrigger`** ends a long value inside its box with an ellipsis, and the open list wraps it inside the window. Its children now sit in one `data-slot="select-label"` element.
+- A `tool` page with an aside no longer caps a **`RecordList`** or **`Ledger`** at 84rem, which cut its last columns off on an ultrawide screen.
+- **`RecordSwitcher`**: a long record name truncates instead of pushing the top bar past a phone's edge.
+
+### Consumer must change
+
+Nothing. A hand-written retry button becomes the prop: replace
+
+```svelte
+<ErrorState message={failure}>
+	{#snippet action()}<Button variant="outline" onclick={load}>Try again</Button>{/snippet}
+</ErrorState>
+```
+
+with `<ErrorState message={failure} onretry={load} />`. A style that reached a trigger's child with a direct-child selector reaches it through `data-slot="select-label"`.
+
 ## [2026.12.31] - 2026-12-25
 
 Need: a page has one level-1 heading, and its actions sit with the bar's right-hand controls (consumers: two household apps, app-factory#293).

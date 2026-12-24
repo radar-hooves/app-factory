@@ -3,19 +3,35 @@
 	import type { HTMLAttributes } from 'svelte/elements';
 	import AlertCircle from '#lib/icons/warning-circle.svelte';
 	import { cn, type WithElementRef } from '#lib/utils.js';
+	import Button from '../button/button.svelte';
 
 	type Props = WithElementRef<HTMLAttributes<HTMLDivElement>> & {
 		message: string;
+		/** Reads again. Given, the state offers the button itself. */
+		onretry?: () => unknown;
+		retryLabel?: string;
 		action?: Snippet;
 	};
 
 	let {
 		message,
+		onretry,
+		retryLabel = 'Try again',
 		action,
 		ref = $bindable(null),
 		class: className,
 		...restProps
 	}: Props = $props();
+
+	let retrying = $state(false);
+	async function retry() {
+		retrying = true;
+		try {
+			await onretry?.();
+		} finally {
+			retrying = false;
+		}
+	}
 </script>
 
 <!--
@@ -46,7 +62,12 @@
 		<AlertCircle class="text-destructive size-8" aria-hidden="true" />
 	</div>
 	<p class="text-destructive mb-4 max-w-sm text-sm">{message}</p>
-	{#if action}
-		{@render action()}
+	{#if onretry}
+		<div class="flex flex-wrap items-center justify-center gap-2">
+			<Button variant="outline" disabled={retrying} onclick={retry}>{retryLabel}</Button>
+			{@render action?.()}
+		</div>
+	{:else}
+		{@render action?.()}
 	{/if}
 </div>

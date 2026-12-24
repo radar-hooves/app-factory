@@ -38,6 +38,7 @@
 	import { PagePane, type PageColumnState } from '@poodle64/ui/app-shell';
 	import { Button } from '@poodle64/ui/button';
 	import { EmptyState } from '@poodle64/ui/empty-state';
+	import { ErrorState } from '@poodle64/ui/error-state';
 	import { LoadingState } from '@poodle64/ui/loading-state';
 	import { toast } from 'svelte-sonner';
 	import * as app from '#lib/agent/app.js';
@@ -68,6 +69,7 @@
 	// False until the library's list has arrived (or the persona reads none).
 	let listed = $state(false);
 	let missing = $state(false);
+	let failed = $state(false);
 	let clearing = $state(false);
 	/** The Cancel button of the delete-all confirmation, which takes focus when it opens. */
 	let cancel = $state<HTMLElement | null>(null);
@@ -147,13 +149,15 @@
 		collections = [];
 		listed = false;
 		missing = false;
+		failed = false;
 		// Read beside the personas, and waited on by nothing: a persona that
 		// reads no collections has its answer discarded.
-		const pending = id ? collectionsOf({ id }).catch((): Collection[] => []) : null;
+		const pending = id ? collectionsOf({ id }).catch(() => null) : null;
 		const found = await personasOf()
 			.then((all) => all.find((p) => p.id === id) ?? null)
-			.catch(() => null);
+			.catch(() => undefined);
 		if (personaId !== id) return;
+		failed = found === undefined;
 		missing = found === null;
 		if (!found) return;
 		const card = extensions.briefing?.(found);
@@ -170,7 +174,8 @@
 			return;
 		}
 		void pending.then((list) => {
-			if (personaId !== id) return;
+			// A list that could not be read leaves the address's narrowing standing.
+			if (personaId !== id || !list) return;
 			collections = list;
 			listed = true;
 		});
@@ -281,7 +286,12 @@
 	}
 </script>
 
-{#if missing}
+{#if failed}
+	<ErrorState
+		message="This page could not be loaded. Check your connection and try again."
+		onretry={() => enter(personaId)}
+	/>
+{:else if missing}
 	<EmptyState
 		title="Nothing to ask here"
 		description="You have not been given access to this, or it is no longer offered."
@@ -442,6 +452,11 @@
 		name={who}
 		{copy}
 	/>
+	{#if c.listFailed}
+		<div class="px-3">
+			<Button variant="outline" size="sm" onclick={() => void c.list()}>Try again</Button>
+		</div>
+	{/if}
 {/snippet}
 
 <!-- Delete all, at the foot of past questions, behind its confirmation. -->

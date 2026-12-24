@@ -91,6 +91,7 @@
 	import Records from './Records.svelte';
 	import Phone from './Phone.svelte';
 	import Tables from './Tables.svelte';
+	import Fit from './Fit.svelte';
 	import Figures from './Figures.svelte';
 	import Graph from './Graph.svelte';
 	import DashboardSurface from './Dashboard.svelte';
@@ -933,6 +934,8 @@
 
 {#if surface === 'phone'}
 	<Phone />
+{:else if surface === 'fit'}
+	<Fit {params} />
 {:else if surface === 'tables'}
 	<Tables {params} />
 {:else if surface === 'graph'}

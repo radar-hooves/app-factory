@@ -1101,6 +1101,17 @@ seconds and 65,000 nodes. Its look is measured in a real engine at 390, 1000,
 
 ## Lists that are not money
 
+A failed read is an `ErrorState` with `onretry`, which draws the "Try again"
+button (`retryLabel` renames it) and holds it while the returned promise is
+pending; `action` is for anything else beside it.
+
+```svelte
+<ErrorState message="Could not load the properties." onretry={load} />
+```
+
+A tool page holding a `RecordList` or a `Ledger` beside an aside gives it the
+whole frame; other tool pages stop at `--ds-page-tool-main`.
+
 Properties, managers, tools, the lines of a profit and loss: `RecordList` wears
 the ledger's look, so every list in an app reads one way. The same bar, head
 card, row cards with hairlines and group labels on the ground, drawn from the

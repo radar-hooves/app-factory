@@ -105,11 +105,21 @@ function humanise(code: string): string {
 	return code.replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
+// A server's bare status phrase is not a sentence a person can act on.
+const BARE_SERVER_ERROR = /^internal server error\.?$/i;
+
 export function extractApiError(
 	error: unknown,
 	fallbackTitle = 'Error',
 	fallbackDescription = 'An error occurred'
 ): ApiErrorInfo {
+	const info = extract(error, fallbackTitle, fallbackDescription);
+	return BARE_SERVER_ERROR.test(info.description.trim())
+		? { ...info, description: 'Something went wrong on the server. Try again shortly.' }
+		: info;
+}
+
+function extract(error: unknown, fallbackTitle: string, fallbackDescription: string): ApiErrorInfo {
 	if (error === null || error === undefined || typeof error !== 'object') {
 		if (typeof error !== 'string' || error.length === 0) {
 			return { title: fallbackTitle, description: fallbackDescription };
