@@ -120,11 +120,4 @@ jobs:
         working-directory: kits/rust
         run: |
           swiftc -o "$RUNNER_TEMP/drive" mac-example/drive.swift
-          "$RUNNER_TEMP/drive" "target/debug/bundle/macos/Mac Example.app" "$RUNNER_TEMP/shots"
-
-      - name: Keep the pictures
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: mac-example-shots
-          path: ${{ runner.temp }}/shots
+          "$RUNNER_TEMP/drive" "target/debug/bundle/macos/Mac Example.app" -
