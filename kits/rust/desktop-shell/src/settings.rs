@@ -29,15 +29,20 @@ pub fn open<R: Runtime>(app: &AppHandle<R>, tab: Option<&str>) {
         }
     };
 
-    // Building a window inside an event handler deadlocks on Windows.
-    #[cfg(windows)]
-    let started = std::thread::Builder::new().spawn(task).map(drop);
-    #[cfg(not(windows))]
-    let started = app.run_on_main_thread(task);
-
-    if let Err(e) = started {
-        tracing::error!("settings window failed to open: {e}");
-    }
+    // A later turn: a plugin handler holds the plugin lock that building a window takes.
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        // Windows builds off the main thread: inside an event handler it deadlocks.
+        #[cfg(windows)]
+        {
+            let _ = app;
+            task();
+        }
+        #[cfg(not(windows))]
+        if let Err(e) = app.run_on_main_thread(task) {
+            tracing::error!("settings window failed to open: {e}");
+        }
+    });
 }
 
 fn open_now<R: Runtime>(app: &AppHandle<R>, tab: Option<&str>) -> tauri::Result<()> {

@@ -134,6 +134,12 @@ describe('SettingsWindow Escape', () => {
 		expect(tauri.close).not.toHaveBeenCalled();
 	});
 
+	it('leaves the Escape that ends a composition in WebKit', async () => {
+		open();
+		await escape({ keyCode: 229 });
+		expect(tauri.close).not.toHaveBeenCalled();
+	});
+
 	it('closes an open select first, and the window on the next', async () => {
 		location.hash = 'words';
 		open();

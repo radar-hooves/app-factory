@@ -70,7 +70,9 @@
 
 	function onKeydown(event: KeyboardEvent) {
 		// An open select, dialogue or popover prevents the default: Escape is its own.
-		if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+		if (event.key !== 'Escape' || event.defaultPrevented) return;
+		// WebKit ends a composition with keyCode 229 and isComposing already false.
+		if (event.isComposing || event.keyCode === 229) return;
 		if (isTauri()) void getCurrentWindow().close();
 	}
 </script>

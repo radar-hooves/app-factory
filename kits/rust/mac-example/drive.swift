@@ -1,7 +1,10 @@
 // Drives Mac Example through the accessibility API and reports each check.
 //
-//   swiftc -o drive drive.swift && ./drive "<path>/Mac Example.app" [shots dir]
+//   swiftc -o drive drive.swift
+//   ./drive "<path>/Mac Example.app" <shots dir or -> [section...]
 //
+// Sections: bar actions editing settings shots relaunch tray dock (default: all).
+// Exit 0 passed, 1 a check failed, 2 usage, 3 a person touched the Mac.
 // Needs Accessibility (and Screen Recording for shots) and an unlocked screen.
 // Keys go only to the launched process, and only while its own window has focus.
 
@@ -12,9 +15,21 @@ import ApplicationServices
 
 var failures = 0
 var passes = 0
+var launched: [App] = []
+let started = Date()
+
+/// Events posted to a process do not count: only the hardware resets this.
+func yieldToAPerson() {
+    let any = CGEventType(rawValue: ~0) ?? .null
+    if CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: any) + 1 < -started.timeIntervalSinceNow {
+        print("STOP someone touched the Mac")
+        finish(3)
+    }
+}
 
 @discardableResult
 func check(_ name: String, _ ok: Bool, _ observed: @autoclosure () -> String = "") -> Bool {
+    if !ok { yieldToAPerson() }
     let seen = observed()
     print("\(ok ? "ok  " : "FAIL") \(name)\(seen.isEmpty ? "" : " [\(seen)]")")
     if ok { passes += 1 } else { failures += 1 }
@@ -30,25 +45,13 @@ func pause(_ seconds: Double) {
 }
 
 @discardableResult
-func until(_ timeout: Double = 3, _ condition: () -> Bool) -> Bool {
+func until(_ timeout: Double = 5, _ condition: () -> Bool) -> Bool {
     let end = Date(timeIntervalSinceNow: timeout)
     repeat {
         if condition() { return true }
         pause(0.04)
     } while Date() < end
     return condition()
-}
-
-/// Keys posted to a process do not count: only the hardware resets this.
-func idle() -> Double {
-    CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: CGEventType(rawValue: ~0) ?? .null)
-}
-let started = Date()
-func yieldToAPerson() {
-    if idle() + 1 < Date().timeIntervalSince(started) {
-        check("nobody touched the Mac during the run", false, "stopped")
-        finish(1)
-    }
 }
 
 // MARK: - Accessibility
@@ -70,11 +73,11 @@ struct El: Equatable {
     func flag(_ name: String) -> Bool { raw(name) as? Bool ?? false }
 
     var role: String { string(kAXRoleAttribute) }
-    var subrole: String { string(kAXSubroleAttribute) }
     var title: String { string(kAXTitleAttribute) }
     var label: String { title.isEmpty ? string(kAXDescriptionAttribute) : title }
     var value: String { string(kAXValueAttribute) }
     var enabled: Bool { flag(kAXEnabledAttribute) }
+    var focused: Bool { flag(kAXFocusedAttribute) }
     var children: [El] { list(kAXChildrenAttribute) }
 
     var frame: CGRect {
@@ -89,44 +92,46 @@ struct El: Equatable {
     func perform(_ action: String = kAXPressAction) -> Bool {
         AXUIElementPerformAction(ax, action as CFString) == .success
     }
-    func set(_ name: String, _ value: CFTypeRef) {
-        AXUIElementSetAttributeValue(ax, name as CFString, value)
-    }
-    func move(to origin: CGPoint, size: CGSize) {
-        var o = origin
-        var s = size
-        if let v = AXValueCreate(.cgSize, &s) { set(kAXSizeAttribute, v) }
-        if let v = AXValueCreate(.cgPoint, &o) { set(kAXPositionAttribute, v) }
+    func set(_ name: String, _ value: CFTypeRef) { AXUIElementSetAttributeValue(ax, name as CFString, value) }
+    func focus() { set(kAXFocusedAttribute, kCFBooleanTrue) }
+    func move(to frame: CGRect) {
+        var origin = frame.origin
+        var size = frame.size
+        if let v = AXValueCreate(.cgSize, &size) { set(kAXSizeAttribute, v) }
+        if let v = AXValueCreate(.cgPoint, &origin) { set(kAXPositionAttribute, v) }
     }
 
     /// Breadth first, self excluded.
     func all(_ matches: (El) -> Bool) -> [El] {
         var queue = children
-        var found: [El] = []
         var next = 0
         while next < queue.count && next < 3000 {
-            let e = queue[next]
+            queue.append(contentsOf: queue[next].children)
             next += 1
-            if matches(e) { found.append(e) }
-            queue.append(contentsOf: e.children)
         }
-        return found
+        return queue.filter(matches)
     }
     func first(_ matches: (El) -> Bool) -> El? { all(matches).first }
 }
 
 // MARK: - Arguments
 
-let arguments = CommandLine.arguments
-guard arguments.count >= 2, let bundle = Bundle(path: arguments[1]), let binary = bundle.executableURL else {
-    print("usage: drive <path to Mac Example.app> [shots dir]")
+let sectionNames = ["bar", "actions", "editing", "settings", "shots", "relaunch", "tray", "dock"]
+let arguments = Array(CommandLine.arguments.dropFirst())
+let wanted = arguments.count > 2 ? Array(arguments.dropFirst(2)) : sectionNames
+guard arguments.count >= 2, wanted.allSatisfy(sectionNames.contains), let bundle = Bundle(path: arguments[0]),
+      let binary = bundle.executableURL
+else {
+    print("usage: drive <Mac Example.app> <shots dir or -> [\(sectionNames.joined(separator: " | "))]...")
     exit(2)
 }
-let shots: URL? = arguments.count > 2 ? URL(fileURLWithPath: arguments[2], isDirectory: true) : nil
+let shots: URL? = arguments[1] == "-" ? nil : URL(fileURLWithPath: arguments[1], isDirectory: true)
 if let shots { try? FileManager.default.createDirectory(at: shots, withIntermediateDirectories: true) }
 
 let appName = "Mac Example"
 let settingsTitle = "\(appName) Settings"
+let menuNames = [appName, "File", "Edit", "View", "Controls", "Window", "Help"]
+let tabNames = ["General", "Shortcuts", "Words", "Advanced"]
 
 // MARK: - Pasteboard, kept and put back
 
@@ -155,13 +160,20 @@ func pasteboard() -> String { NSPasteboard.general.string(forType: .string) ?? "
 
 // MARK: - The app under test
 
+/// Front to back.
+struct Shown {
+    let id: CGWindowID
+    let layer: Int
+    let bounds: CGRect
+}
+
 final class App {
     let process = Process()
     private let lock = NSLock()
     private var output = ""
     let ax: El
 
-    init(_ binary: URL, dock: Bool) throws {
+    init(_ binary: URL, dock: Bool) {
         process.executableURL = binary
         var environment = ProcessInfo.processInfo.environment
         environment["MAC_EXAMPLE_DOCK"] = dock ? "1" : "0"
@@ -169,7 +181,10 @@ final class App {
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice
-        try process.run()
+        do { try process.run() } catch {
+            print("FAIL launch [\(error.localizedDescription)]")
+            exit(1)
+        }
         ax = El(ax: AXUIElementCreateApplication(process.processIdentifier))
         AXUIElementSetMessagingTimeout(ax.ax, 1)
         pipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
@@ -182,37 +197,38 @@ final class App {
             self.output += String(decoding: data, as: UTF8.self)
             self.lock.unlock()
         }
+        launched.append(self)
+        let up = until(20) { window(appName) != nil && barItems.count > 2 && extra != nil }
+        activate()
+        if !check("launch (dock=\(dock ? 1 : 0)), frontmost", up && isFront,
+                  "windows=\(windows.map(\.title)) front=\(frontmost())") { finish(1) }
     }
 
     var pid: pid_t { process.processIdentifier }
     var running: NSRunningApplication? { NSRunningApplication(processIdentifier: pid) }
-    var lines: [String] {
+    func count(_ line: String) -> Int {
         lock.lock()
         defer { lock.unlock() }
-        return output.split(separator: "\n").map(String.init)
+        return output.split(separator: "\n").filter { $0 == line }.count
     }
-    func count(_ line: String) -> Int { lines.filter { $0 == line }.count }
-
     func stop() {
         guard process.isRunning else { return }
         process.terminate()
-        if !until(2, { !self.process.isRunning }) { kill(pid, SIGKILL) }
+        if !until(3, { !process.isRunning }) { kill(pid, SIGKILL) }
     }
 
     // Windows
 
     var windows: [El] { ax.list(kAXWindowsAttribute) }
     func window(_ title: String) -> El? { windows.first { $0.title == title } }
-    func count(windows title: String) -> Int { windows.filter { $0.title == title }.count }
     var focused: El? { ax.el(kAXFocusedWindowAttribute) }
     var isFront: Bool { NSWorkspace.shared.frontmostApplication?.processIdentifier == pid }
 
     func activate() {
         yieldToAPerson()
         if !isFront { ax.set(kAXFrontmostAttribute, kCFBooleanTrue) }
-        until(2) { isFront }
+        until { isFront }
     }
-
     @discardableResult
     func focus(_ title: String) -> Bool {
         activate()
@@ -221,7 +237,7 @@ final class App {
             w.perform(kAXRaiseAction)
             w.set(kAXMainAttribute, kCFBooleanTrue)
         }
-        return until(2) { isFront && focused == w }
+        return until { isFront && focused == w }
     }
 
     // Keys: to this process only, and only when `title` is its focused window.
@@ -229,10 +245,9 @@ final class App {
     @discardableResult
     func key(_ code: CGKeyCode, _ flags: CGEventFlags = [], in title: String, text: String? = nil) -> Bool {
         yieldToAPerson()
-        guard until(2, { isFront && focused?.title == title }) else {
-            check("key \(code) has a focused window to go to", false,
-                  "front=\(isFront) focused=\(focused?.title ?? "none") wanted=\(title)")
-            return false
+        guard until(5, { isFront && focused?.title == title }) else {
+            return check("key \(code) has a focused window to go to", false,
+                         "front=\(isFront) focused=\(focused?.title ?? "none") wanted=\(title)")
         }
         for down in [true, false] {
             guard let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down) else { return false }
@@ -246,36 +261,32 @@ final class App {
         pause(0.03)
         return true
     }
-    func type(_ text: String, in title: String) {
-        for c in text {
-            if !key(0, in: title, text: String(c)) { return }
-        }
-    }
+    func command(_ code: CGKeyCode, in title: String) { key(code, .maskCommand, in: title) }
+    func escape() { key(53, in: settingsTitle) }
 
     // Menus
 
     var barItems: [El] { ax.el(kAXMenuBarAttribute)?.children ?? [] }
-    func menu(_ name: String) -> [El] {
-        barItems.first { $0.title == name }?.children.first?.children ?? []
-    }
-    func item(_ menuName: String, _ title: String) -> El? {
-        menu(menuName).first { $0.title == title }
-    }
-    @discardableResult
-    func press(_ menuName: String, _ title: String) -> Bool {
+    func menu(_ name: String) -> [El] { barItems.first { $0.title == name }?.children.first?.children ?? [] }
+    func names(_ name: String) -> [String] { menu(name).map { $0.title.isEmpty ? "-" : $0.title } }
+    func item(_ menuName: String, _ title: String) -> El? { menu(menuName).first { $0.title == title } }
+    func press(_ menuName: String, _ title: String) {
+        yieldToAPerson()
         guard let i = item(menuName, title) else {
-            return check("menu item \(menuName) > \(title) exists", false)
+            check("menu item \(menuName) > \(title) exists", false)
+            return
         }
-        return i.perform()
+        i.perform()
     }
 
     var extra: El? { ax.el("AXExtrasMenuBar")?.children.first }
+    var popups: [Shown] { onScreen.filter { $0.layer >= 100 && $0.bounds.height > 40 } }
     // A status item's menu has no items to read until it is open.
     func openTray() -> [El] {
         activate()
         var items: [El] = []
         extra?.perform()
-        until(2) {
+        until {
             items = extra?.children.first?.children ?? []
             return !items.isEmpty
         }
@@ -283,44 +294,41 @@ final class App {
     }
     func closeTray() {
         extra?.children.first?.perform(kAXCancelAction)
-        until(2) { !onScreen.contains { App.layer($0) >= 100 && App.bounds($0).height > 40 } }
+        until { popups.isEmpty }
     }
-    @discardableResult
-    func tray(_ title: String) -> Bool {
+    func tray(_ title: String) {
         guard let i = openTray().first(where: { $0.title == title }) else {
             closeTray()
-            return check("tray item \(title) exists", false)
+            check("tray item \(title) exists", false)
+            return
         }
-        return i.perform()
+        i.perform()
     }
 
-    // CG windows of this process, front to back.
+    // The window server's view of this process
 
-    var onScreen: [[String: Any]] {
+    var onScreen: [Shown] {
         let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
-        return all.filter { ($0[kCGWindowOwnerPID as String] as? pid_t) == pid }
-    }
-    static func bounds(_ info: [String: Any]) -> CGRect {
-        (info[kCGWindowBounds as String] as? NSDictionary)
-            .flatMap { CGRect(dictionaryRepresentation: $0) } ?? .zero
-    }
-    static func id(_ info: [String: Any]) -> CGWindowID { info[kCGWindowNumber as String] as? CGWindowID ?? 0 }
-    static func layer(_ info: [String: Any]) -> Int { info[kCGWindowLayer as String] as? Int ?? 0 }
-
-    func cgWindow(_ window: El) -> (index: Int, id: CGWindowID)? {
-        let f = window.frame
-        for (i, info) in onScreen.enumerated() {
-            let b = App.bounds(info)
-            if abs(b.minX - f.minX) < 2 && abs(b.minY - f.minY) < 2 && abs(b.width - f.width) < 2
-                && abs(b.height - f.height) < 2
-            {
-                return (i, App.id(info))
-            }
+        return all.filter { ($0[kCGWindowOwnerPID as String] as? pid_t) == pid }.map { info in
+            Shown(id: info[kCGWindowNumber as String] as? CGWindowID ?? 0,
+                  layer: info[kCGWindowLayer as String] as? Int ?? 0,
+                  bounds: (info[kCGWindowBounds as String] as? NSDictionary)
+                      .flatMap { CGRect(dictionaryRepresentation: $0) } ?? .zero)
         }
-        return nil
+    }
+    /// Front-to-back position and id of the window with this title.
+    func stacked(_ title: String) -> (index: Int, id: CGWindowID)? {
+        guard let f = window(title)?.frame else { return nil }
+        return stacked(at: f)
+    }
+    func stacked(at f: CGRect) -> (index: Int, id: CGWindowID)? {
+        onScreen.enumerated().first { _, shown in
+            abs(shown.bounds.minX - f.minX) < 2 && abs(shown.bounds.minY - f.minY) < 2
+                && abs(shown.bounds.width - f.width) < 2 && abs(shown.bounds.height - f.height) < 2
+        }.map { ($0.offset, $0.element.id) }
     }
 
-    // Pictures
+    // Pictures: one window at a time, so nothing else on the screen is in them.
 
     func capture(_ extraArguments: [String], _ name: String) {
         guard let shots else { return }
@@ -333,542 +341,490 @@ final class App {
     }
     func shoot(_ window: El?, _ name: String) {
         guard shots != nil else { return }
-        guard let window, let cg = cgWindow(window) else {
+        guard let window, let found = stacked(at: window.frame) else {
             check("picture \(name)", false, "no window on screen")
             return
         }
-        capture(["-o", "-l", String(cg.id)], name)
+        capture(["-o", "-l", String(found.id)], name)
     }
-    /// Opens a menu, pictures its window alone, and closes it.
     func shootMenu(_ opener: El?, _ name: String) {
-        guard shots != nil, let opener else { return }
         activate()
-        let popups = { self.onScreen.filter { App.layer($0) >= 100 && App.bounds($0).height > 40 } }
-        opener.perform()
-        if until(2, { !popups().isEmpty }), let menu = popups().first {
-            pause(0.25)
-            capture(["-o", "-l", String(App.id(menu))], name)
+        opener?.perform()
+        if until(5, { !popups.isEmpty }), let menu = popups.first {
+            pause(0.3)
+            capture(["-o", "-l", String(menu.id)], name)
         } else {
             check("picture \(name)", false, "the menu did not open")
         }
-        opener.children.first?.perform(kAXCancelAction)
-        if !until(1, { popups().isEmpty }) { opener.perform(kAXCancelAction) }
-        check("menu closed after \(name)", until(2) { popups().isEmpty })
+        opener?.children.first?.perform(kAXCancelAction)
+        if !until(1, { popups.isEmpty }) { opener?.perform(kAXCancelAction) }
+        if !until(5, { popups.isEmpty }) { check("menu closed after \(name)", false) }
     }
 
     // Web content
 
-    func field(_ window: String, _ matches: @escaping (El) -> Bool) -> El? {
+    func field(_ title: String, _ label: String) -> El? {
         var found: El?
-        until(4) {
-            found = self.window(window)?.first {
-                ($0.role == kAXTextFieldRole || $0.role == kAXTextAreaRole) && matches($0)
+        until(10) {
+            found = window(title)?.first {
+                ($0.role == kAXTextFieldRole || $0.role == kAXTextAreaRole) && $0.label == label
             }
             return found != nil
         }
         return found
     }
-    func control(_ label: String, roles: [String] = [kAXRadioButtonRole, kAXCheckBoxRole, kAXButtonRole]) -> El? {
+
+    // Settings
+
+    func control(_ label: String, roles: [String] = [kAXRadioButtonRole]) -> El? {
         window(settingsTitle)?.first { roles.contains($0.role) && $0.label == label }
     }
     func tab(_ name: String) -> El? {
         window(settingsTitle)?.first { $0.role == "AXTabGroup" }?.children
             .first { $0.role == kAXRadioButtonRole && $0.label == name }
     }
-    func selected(_ name: String) -> Bool {
-        guard let t = tab(name) else { return false }
-        return (t.raw(kAXValueAttribute) as? Int) == 1
-    }
+    func selected(_ name: String) -> Bool { (tab(name)?.raw(kAXValueAttribute) as? Int) == 1 }
     func select(tab name: String) {
-        until(4) { tab(name) != nil }
+        until(10) { tab(name) != nil }
         tab(name)?.perform()
-        until { selected(name) }
+        if !until(5, { selected(name) }) { check("tab \(name) selects", false) }
     }
     var settingsOpen: Bool { window(settingsTitle) != nil }
-    func settingsReady(_ timeout: Double = 5) -> Bool {
-        until(timeout) { focused?.title == settingsTitle && tab("General") != nil }
+    var settingsFrame: CGRect { window(settingsTitle)?.frame ?? .zero }
+    /// Opens it by `how`; there must then be exactly one, focused and loaded.
+    func opened(_ how: String, _ open: () -> Void) {
+        open()
+        let ready = until(10) { focused?.title == settingsTitle && tab("General") != nil }
+        check("Settings \(how): one window, focused",
+              ready && windows.filter { $0.title == settingsTitle }.count == 1,
+              "windows=\(windows.map(\.title)) focused=\(focused?.title ?? "none")")
     }
     func closeSettings() {
-        guard settingsOpen else { return }
         focus(settingsTitle)
-        key(13, .maskCommand, in: settingsTitle)
-        until { !settingsOpen }
+        command(13, in: settingsTitle)
+        check("⌘W hides Settings", until { !settingsOpen })
+    }
+    func closeMain() {
+        focus(appName)
+        command(13, in: appName)
+        check("⌘W hides the main window", until { window(appName) == nil }, "\(windows.map(\.title))")
     }
 }
 
-// MARK: - Life and death
+func frontmost() -> String { NSWorkspace.shared.frontmostApplication?.localizedName ?? "none" }
 
-var launched: [App] = []
+// MARK: - Sections
+
+func bar(_ app: App) {
+    let titles = app.barItems.dropFirst().map(\.title)
+    check("menu bar titles", titles == menuNames, "\(titles)")
+
+    let ours: [String: [String]] = [
+        appName: ["About \(appName)", "-", "Settings…", "-", "Services", "-", "Hide \(appName)", "Hide Others",
+                  "Show All", "-", "Quit \(appName)"],
+        "File": ["Open Notes…", "-", "Close Window"],
+        "Edit": ["Undo", "Redo", "-", "Cut", "Copy", "Paste", "Select All"],
+        "View": ["Show Details", "-", "Enter Full Screen"],
+        "Controls": ["Play"],
+        "Window": ["Minimise", "Zoom", "-", "Bring All to Front"],
+        "Help": ["\(appName) Website"],
+    ]
+    // AppKit's ⌥ alternates. Elsewhere it may add what it likes.
+    let allowed = [appName: ["Quit and Keep Windows"], "File": ["Close All"]]
+    for menu in menuNames {
+        var next = 0
+        var added: [String] = []
+        let want = ours[menu] ?? []
+        for title in app.names(menu) {
+            if next < want.count && title == want[next] { next += 1 } else if title != "-" { added.append(title) }
+        }
+        let ok = next == want.count && (allowed[menu].map { list in added.allSatisfy(list.contains) } ?? true)
+        check("\(menu) menu", ok, "AppKit added \(added)")
+    }
+
+    // Modifiers as AX counts them: 0 is ⌘ alone, 1 adds ⇧, 2 adds ⌥.
+    let shortcuts: [(String, String, String, Int)] = [
+        (appName, "Settings…", ",", 0), (appName, "Quit \(appName)", "Q", 0), (appName, "Hide \(appName)", "H", 0),
+        (appName, "Hide Others", "H", 2), ("File", "Open Notes…", "O", 0), ("File", "Close Window", "W", 0),
+        ("Edit", "Undo", "Z", 0), ("Edit", "Redo", "Z", 1), ("Edit", "Cut", "X", 0), ("Edit", "Copy", "C", 0),
+        ("Edit", "Paste", "V", 0), ("Edit", "Select All", "A", 0), ("Window", "Minimise", "M", 0),
+    ]
+    let wrong = shortcuts.compactMap { menu, title, char, modifiers -> String? in
+        let i = app.item(menu, title)
+        let have = i?.string("AXMenuItemCmdChar") ?? ""
+        let mask = i?.raw("AXMenuItemCmdModifiers") as? Int ?? -1
+        return have.uppercased() == char && mask == modifiers ? nil : "\(title): \(have) \(mask)"
+    }
+    check("\(shortcuts.count) shortcuts", wrong.isEmpty, wrong.joined(separator: ", "))
+    let fullScreen = app.names("View").filter { $0.contains("Full Screen") }
+    check("one full-screen item", fullScreen.count == 1, "\(fullScreen)")
+}
+
+func actions(_ app: App) {
+    app.focus(appName)
+    let before = app.windows
+    app.press(appName, "About \(appName)")
+    var about: El?
+    until {
+        about = app.windows.first { !before.contains($0) }
+        return about != nil
+    }
+    let text = about?.all { $0.role == kAXStaticTextRole }.map(\.value) ?? []
+    check("About shows name and version", text.contains(appName) && text.contains { $0.contains("0.0.0") }, "\(text)")
+    pause(0.3)
+    app.shoot(about, "about")
+    about?.el(kAXCloseButtonAttribute)?.perform()
+    check("About closes", until { app.windows.count == before.count }, "\(app.windows.map(\.title))")
+
+    func own(_ menu: String, _ title: String, _ id: String) {
+        app.press(menu, title)
+        until { app.count("menu: \(id)") > 0 }
+        pause(0.2)
+        check("\(title) prints menu: \(id) once", app.count("menu: \(id)") == 1, "\(app.count("menu: \(id)")) lines")
+    }
+
+    check("Window menu lists only the main window",
+          app.names("Window").contains(appName) && !app.names("Window").contains("Notes"), "\(app.names("Window"))")
+    own("File", "Open Notes…", "open-notes")
+    check("Notes opens and joins the Window menu",
+          until { app.window("Notes") != nil && app.names("Window").contains("Notes") }, "\(app.names("Window"))")
+    app.focus("Notes")
+    app.press("File", "Close Window")
+    check("Notes closes and leaves the Window menu",
+          until { app.window("Notes") == nil && !app.names("Window").contains("Notes") }, "\(app.names("Window"))")
+
+    app.focus(appName)
+    own("View", "Show Details", "show-details")
+    own("Controls", "Play", "play")
+    own("Help", "\(appName) Website", "website")
+    check("Services has a submenu", app.item(appName, "Services")?.children.first?.role == kAXMenuRole)
+    // Pressing either would touch other apps.
+    check("Hide Others enabled (not pressed)", app.item(appName, "Hide Others")?.enabled == true)
+    check("Bring All to Front enabled", app.item("Window", "Bring All to Front")?.enabled == true)
+    check("Enter Full Screen enabled (not pressed)", app.item("View", "Enter Full Screen")?.enabled == true)
+
+    app.press(appName, "Hide \(appName)")
+    check("Hide hides", until { app.running?.isHidden == true })
+    app.running?.unhide()
+    check("unhide brings it back", until { app.running?.isHidden == false && app.stacked(appName) != nil })
+
+    app.focus(appName)
+    app.press("Window", "Minimise")
+    check("Minimise minimises", until { app.window(appName)?.flag(kAXMinimizedAttribute) == true })
+    app.window(appName)?.set(kAXMinimizedAttribute, kCFBooleanFalse)
+    check("unminimise", until { app.window(appName)?.flag(kAXMinimizedAttribute) == false && app.stacked(appName) != nil })
+    pause(0.5)
+
+    app.focus(appName)
+    let unzoomed = app.window(appName)?.frame ?? .zero
+    app.press("Window", "Zoom")
+    check("Zoom changes the frame", until { app.window(appName)?.frame != unzoomed },
+          "\(unzoomed) -> \(app.window(appName)?.frame ?? .zero)")
+    pause(0.5)
+    app.press("Window", "Zoom")
+    check("Zoom again restores it", until { app.window(appName)?.frame == unzoomed },
+          "\(app.window(appName)?.frame ?? .zero)")
+}
+
+/// Types into the field, then drives each editing command from the Edit menu.
+func edit(_ app: App, _ window: String, _ label: String) {
+    guard let field = app.field(window, label) else {
+        check("\(label) found", false)
+        return
+    }
+    app.focus(window)
+    field.focus()
+    guard until(5, { field.focused }) else {
+        check("\(label) takes focus", false)
+        return
+    }
+    func menu(_ title: String) {
+        app.press("Edit", title)
+        pause(0.15)
+    }
+    func expect(_ step: String, _ want: String) {
+        until { field.value == want }
+        check("\(label) \(step)", field.value == want, "value=\(field.value.debugDescription)")
+    }
+    func selectAll() {
+        let all = field.value
+        menu("Select All")
+        until { field.string(kAXSelectedTextAttribute) == all }
+    }
+
+    selectAll()
+    for c in "alpha" { app.key(0, in: window, text: String(c)) }
+    expect("typed", "alpha")
+    selectAll()
+    check("\(label) Select All", field.string(kAXSelectedTextAttribute) == "alpha",
+          "selected=\(field.string(kAXSelectedTextAttribute).debugDescription)")
+    setPasteboard("drive-sentinel")
+    menu("Copy")
+    check("\(label) Copy", until { pasteboard() == "alpha" } && field.value == "alpha",
+          "pasteboard=\(pasteboard().debugDescription)")
+    setPasteboard("drive-sentinel")
+    menu("Cut")
+    expect("Cut empties", "")
+    check("\(label) Cut fills the pasteboard", until { pasteboard() == "alpha" }, pasteboard().debugDescription)
+    menu("Paste")
+    expect("Paste", "alpha")
+    menu("Undo")
+    expect("Undo", "")
+    menu("Redo")
+    expect("Redo", "alpha")
+}
+
+func editing(_ app: App) {
+    savePasteboard()
+    setPasteboard("drive-sentinel")
+    edit(app, appName, "Title")
+    edit(app, appName, "Note")
+    app.opened("by the tray's Words Tab") { app.tray("Words Tab") }
+    edit(app, settingsTitle, "Signature")
+    restorePasteboard()
+}
+
+func settings(_ app: App) {
+    app.focus(appName)
+    check("no Settings window before it is asked for", !app.settingsOpen)
+
+    // The first frame the window server shows of it, to catch a blank flash.
+    let known = Set(app.onScreen.map(\.id))
+    app.opened("by ⌘,") {
+        app.command(43, in: appName)
+        var first: CGWindowID?
+        let since = Date()
+        while shots != nil && first == nil && -since.timeIntervalSinceNow < 5 {
+            first = app.onScreen.first { $0.layer == 0 && !known.contains($0.id) }?.id
+            usleep(2000)
+        }
+        if let first { app.capture(["-o", "-l", String(first)], "settings-first-frame") }
+    }
+
+    let openers: [(String, () -> Void)] = [
+        ("⌘,", { app.command(43, in: appName) }),
+        ("the app menu", { app.press(appName, "Settings…") }),
+        ("the tray", { app.tray("Settings…") }),
+    ]
+    func under() -> Bool {
+        guard let s = app.stacked(settingsTitle), let m = app.stacked(appName) else { return false }
+        return s.index > m.index
+    }
+    for (how, open) in openers {
+        app.focus(appName)
+        check("Settings goes behind the main window", until { under() })
+        app.opened("from behind by \(how)", open)
+        check("Settings comes to the front by \(how)", until { !under() })
+    }
+
+    let tabs = tabNames.filter { app.tab($0) != nil }
+    check("tabs are named tab buttons", tabs == tabNames, "\(tabs)")
+    for (name, attribute) in [("minimise", kAXMinimizeButtonAttribute), ("zoom", kAXZoomButtonAttribute)] {
+        let button = app.window(settingsTitle)?.el(attribute)
+        check("Settings \(name) button disabled", button?.enabled == false, button == nil ? "no button" : "")
+    }
+
+    app.select(tab: "General")
+    app.tab("General")?.focus()
+    until { app.tab("General")?.focused == true }
+    app.key(124, in: settingsTitle)
+    check("right arrow moves to the next tab", until { app.selected("Shortcuts") })
+    app.key(123, in: settingsTitle)
+    check("left arrow moves back", until { app.selected("General") })
+
+    app.closeSettings()
+    app.opened("by Words Tab while hidden") { app.tray("Words Tab") }
+    check("Words selected when opened while hidden", until { app.selected("Words") })
+    app.select(tab: "General")
+    app.opened("by Words Tab while visible") { app.tray("Words Tab") }
+    check("Words selected when visible on another tab", until { app.selected("Words") })
+
+    // Escape with the select open closes only the select.
+    func option() -> El? {
+        app.window(settingsTitle)?.first { $0.value == "British English" || $0.label == "British English" }
+    }
+    let language = app.control("Language", roles: [kAXPopUpButtonRole, kAXButtonRole, kAXComboBoxRole])
+    app.focus(settingsTitle)
+    language?.perform()
+    if check("the Language select opens on AXPress", until { option() != nil }, "role=\(language?.role ?? "not found")") {
+        app.escape()
+        check("Escape closes the select", until { option() == nil })
+        pause(0.5)
+        check("Escape on the open select leaves the window", app.settingsOpen)
+    }
+
+    let signature = app.field(settingsTitle, "Signature")
+    signature?.focus()
+    check("Signature takes focus", until { signature?.focused == true })
+    app.escape()
+    check("Escape from a text field hides Settings", until { !app.settingsOpen })
+    app.opened("again by ⌘,") { app.command(43, in: appName) }
+    app.escape()
+    check("Escape from the body hides Settings", until { !app.settingsOpen })
+
+    app.closeMain()
+    pause(0.6)
+    check("alive with every window closed", app.windows.isEmpty && app.process.isRunning, "\(app.windows.map(\.title))")
+    app.opened("with every window closed") { app.tray("Settings…") }
+}
+
+func pictures(_ app: App) {
+    guard shots != nil else {
+        print("     shots skipped: no directory")
+        return
+    }
+    app.opened("by ⌘,") { app.command(43, in: appName) }
+    for mode in ["Light", "Dark"] {
+        app.select(tab: "General")
+        until { app.control(mode) != nil }
+        check("Appearance \(mode) pressed", app.control(mode)?.perform() == true)
+        pause(0.4)
+        for name in tabNames {
+            app.select(tab: name)
+            pause(0.25)
+            app.shoot(app.window(settingsTitle), "settings-\(name.lowercased())-\(mode.lowercased())")
+        }
+        app.shoot(app.window(appName), "main-\(mode.lowercased())")
+    }
+    app.select(tab: "General")
+    app.control("System")?.perform()
+    app.closeSettings()
+    app.focus(appName)
+    for (file, title) in [("app", appName), ("file", "File"), ("edit", "Edit"), ("window", "Window")] {
+        app.shootMenu(app.barItems.first { $0.title == title }, "menu-\(file)")
+    }
+    app.shootMenu(app.extra, "menu-tray")
+}
+
+/// The frame is kept across a close and a quit; a tab can be asked for first.
+func relaunch(_ app: App) {
+    app.opened("by ⌘,") { app.command(43, in: appName) }
+    // Both fit a 1024x768 display.
+    let first = CGRect(x: 60, y: 60, width: 760, height: 520)
+    app.window(settingsTitle)?.move(to: first)
+    check("Settings moves and resizes", until { app.settingsFrame == first }, "\(app.settingsFrame)")
+    app.closeSettings()
+    app.opened("reopened") { app.tray("Settings…") }
+    check("same frame after close and reopen", until { app.settingsFrame == first }, "\(app.settingsFrame)")
+    let second = CGRect(x: 120, y: 90, width: 720, height: 480)
+    app.window(settingsTitle)?.move(to: second)
+    until { app.settingsFrame == second }
+    app.select(tab: "General")
+    // Web storage is written behind the page: give "General" time to land.
+    pause(1.5)
+    app.focus(settingsTitle)
+    app.command(12, in: settingsTitle)
+    check("⌘Q quits", until(10) { !app.process.isRunning })
+    check("⌘Q runs RunEvent::Exit", until { app.count("exit") == 1 }, "\(app.count("exit")) exit lines")
+
+    let again = App(binary, dock: true)
+    again.opened("by Words Tab before it was ever opened") { again.tray("Words Tab") }
+    check("Words selected on first open", until { again.selected("Words") })
+    check("same frame after quit and relaunch", until { again.settingsFrame == second }, "\(again.settingsFrame)")
+}
+
+func tray(_ app: App) {
+    let items = app.openTray()
+    let titles = items.map { $0.title.isEmpty ? "-" : $0.title }
+    check("tray order",
+          titles == ["Ready", "Start", "Words Tab", "-", appName, "Notes", "-", "Settings…", "-", "Quit \(appName)"],
+          "\(titles)")
+    check("Ready disabled", items.first?.enabled == false)
+    app.closeTray()
+
+    app.tray("Start")
+    check("Start prints once", until { app.count("menu: start") == 1 })
+    app.closeMain()
+    app.tray(appName)
+    check("\"\(appName)\" brings the main window back", until { app.focused?.title == appName }, "\(app.windows.map(\.title))")
+    app.tray("Notes")
+    check("\"Notes\" shows Notes", until { app.focused?.title == "Notes" }, "\(app.windows.map(\.title))")
+    app.tray("Quit \(appName)")
+    check("tray Quit exits", until(10) { !app.process.isRunning })
+    check("tray Quit prints exit", until { app.count("exit") == 1 }, "\(app.count("exit")) exit lines")
+}
+
+/// Launched with no Dock icon asked for.
+func dock(_ app: App) {
+    func policy() -> String {
+        switch app.running?.activationPolicy {
+        case .regular: return "regular"
+        case .accessory: return "accessory"
+        case .prohibited: return "prohibited"
+        default: return "gone"
+        }
+    }
+    check("regular while a window is open", until { policy() == "regular" }, policy())
+    app.closeMain()
+    check("accessory once all are closed", until { policy() == "accessory" }, policy())
+    pause(0.5)
+    print("     frontmost after the last window closed: \(frontmost())")
+
+    app.opened("from no window") { app.tray("Settings…") }
+    check("regular again when Settings opens", until { policy() == "regular" }, policy())
+    check("frontmost and owns the menu bar", until { app.isFront && app.running?.ownsMenuBar == true },
+          "front=\(app.isFront) ownsMenuBar=\(app.running?.ownsMenuBar == true)")
+    let titles = app.barItems.dropFirst().map(\.title)
+    check("menu bar holds our menus", titles == menuNames, "\(titles)")
+    // The one region picture: cropped to our own menu titles.
+    pause(0.5)
+    if let left = app.barItems.first?.frame, let right = app.barItems.last?.frame {
+        let strip = [left.minX, left.minY, right.maxX - left.minX + 8, left.height].map { String(Int($0)) }
+        app.capture(["-R", strip.joined(separator: ",")], "dock0-menu-bar")
+    }
+
+    app.press(appName, "Hide \(appName)")
+    check("Hide hides", until { app.running?.isHidden == true })
+    pause(0.8)
+    check("stays regular while hidden", policy() == "regular", policy())
+    app.running?.unhide()
+    until { app.running?.isHidden == false }
+    app.closeSettings()
+    check("accessory again", until { policy() == "accessory" }, policy())
+}
+
+// MARK: - Run
+
 func finish(_ status: Int32) -> Never {
     restorePasteboard()
     launched.forEach { $0.stop() }
     print("\(passes) ok, \(failures) failed")
     exit(status)
 }
-signal(SIGINT, SIG_IGN)
-signal(SIGTERM, SIG_IGN)
 let signals = [SIGINT, SIGTERM].map { number -> DispatchSourceSignal in
-    let source = DispatchSource.makeSignalSource(signal: number, queue: .global())
-    source.setEventHandler {
-        DispatchQueue.main.async { finish(1) }
-    }
+    signal(number, SIG_IGN)
+    let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
+    source.setEventHandler { finish(1) }
     source.resume()
     return source
 }
-DispatchQueue.global().asyncAfter(deadline: .now() + 180) {
-    print("FAIL watchdog: the run took over three minutes")
-    restorePasteboard()
-    launched.forEach { if $0.process.isRunning { kill($0.pid, SIGKILL) } }
-    exit(1)
-}
-
-func launch(dock: Bool = true) -> App {
-    guard let app = try? App(binary, dock: dock) else {
-        check("launch", false, "could not start \(binary.path)")
-        finish(1)
-    }
-    launched.append(app)
-    let up = until(8) { app.window(appName) != nil && app.barItems.count > 2 && app.extra != nil }
-    if !check("launch (dock=\(dock ? 1 : 0))", up, "windows=\(app.windows.map(\.title))") { finish(1) }
-    app.activate()
-    check("launched app can be made frontmost", app.isFront,
-          NSWorkspace.shared.frontmostApplication?.localizedName ?? "none")
-    return app
-}
 
 let session = CGSessionCopyCurrentDictionary() as? [String: Any]
-if session?["CGSSessionScreenIsLocked"] as? Bool == true {
-    print("FAIL preflight: the screen is locked; no window can take focus")
+let preflight: [(Bool, String)] = [
+    (session?["CGSSessionScreenIsLocked"] as? Bool == true, "the screen is locked; no window can take focus"),
+    (!AXIsProcessTrusted(), "no Accessibility permission"),
+    (!NSRunningApplication.runningApplications(withBundleIdentifier: bundle.bundleIdentifier ?? "").isEmpty,
+     "Mac Example is already running"),
+]
+if let failed = preflight.first(where: { $0.0 }) {
+    print("FAIL preflight: \(failed.1)")
     exit(1)
 }
-if !AXIsProcessTrusted() {
-    print("FAIL preflight: no Accessibility permission")
-    exit(1)
-}
-if NSRunningApplication.runningApplications(withBundleIdentifier: bundle.bundleIdentifier ?? "").count > 0 {
-    print("FAIL preflight: Mac Example is already running")
-    exit(1)
-}
 
-// MARK: - A. Menu bar
-
-let app = launch()
-let mainTitle = appName
-
-let titles = app.barItems.dropFirst().map(\.title)
-check("A menu bar titles", titles == [appName, "File", "Edit", "View", "Controls", "Window", "Help"], "\(titles)")
-
-func names(_ menu: String) -> [String] { app.menu(menu).map { $0.title.isEmpty ? "-" : $0.title } }
-/// ⌥ stand-ins AppKit adds ("Close All", "Quit and Keep Windows"): each names its primary.
-func alternates(_ menu: String) -> [String] {
-    app.menu(menu).filter { i in i.el("AXMenuItemPrimaryUIElement").map { $0 != i } == true }.map(\.title)
-}
-
-/// Ours, in order; `extras` are what AppKit added.
-func extras(_ have: [String], _ want: [String]) -> (ok: Bool, extras: [String]) {
-    var next = 0
-    var added: [String] = []
-    for title in have {
-        if next < want.count && title == want[next] { next += 1 } else { added.append(title) }
+let sections = [bar, actions, editing, settings, pictures, relaunch, tray, dock]
+for (name, section) in zip(sectionNames, sections) where wanted.contains(name) {
+    print("-- \(name)")
+    // The main thread may be the thing that is stuck.
+    let watchdog = DispatchWorkItem {
+        print("FAIL watchdog: \(name) took over a minute")
+        restorePasteboard()
+        launched.forEach { if $0.process.isRunning { kill($0.pid, SIGKILL) } }
+        exit(1)
     }
-    return (next == want.count, added.filter { $0 != "-" })
+    DispatchQueue.global().asyncAfter(deadline: .now() + 60, execute: watchdog)
+    section(App(binary, dock: name != "dock"))
+    launched.forEach { $0.stop() }
+    launched = []
+    watchdog.cancel()
 }
-
-let exact: [(String, [String])] = [
-    (appName, ["About \(appName)", "-", "Settings…", "-", "Services", "-", "Hide \(appName)", "Hide Others",
-               "Show All", "-", "Quit \(appName)"]),
-    ("File", ["Open Notes…", "-", "Close Window"]),
-    ("Controls", ["Play"]),
-    ("Help", ["\(appName) Website"]),
-]
-for (menu, want) in exact {
-    // AppKit puts a search field in Help that has no title.
-    let added = alternates(menu)
-    let have = names(menu).filter { !added.contains($0) && (menu != "Help" || $0 != "-") }
-    check("A \(menu) menu", have == want, "\(have), alternates \(added)")
-}
-let subset: [(String, [String])] = [
-    ("Edit", ["Undo", "Redo", "-", "Cut", "Copy", "Paste", "Select All"]),
-    ("View", ["Show Details", "-", "Enter Full Screen"]),
-    ("Window", ["Minimise", "Zoom", "-", "Bring All to Front"]),
-]
-for (menu, want) in subset {
-    let have = names(menu)
-    let result = extras(have, want)
-    check("A \(menu) menu", result.ok, "AppKit added \(result.extras)")
-}
-
-/// Modifiers as AX counts them: 0 is ⌘ alone, 1 adds ⇧, 2 adds ⌥.
-let shortcuts: [(String, String, String, Int)] = [
-    (appName, "Settings…", ",", 0), ("File", "Close Window", "W", 0), (appName, "Quit \(appName)", "Q", 0),
-    (appName, "Hide \(appName)", "H", 0), (appName, "Hide Others", "H", 2), ("Edit", "Undo", "Z", 0),
-    ("Edit", "Redo", "Z", 1), ("Edit", "Cut", "X", 0), ("Edit", "Copy", "C", 0), ("Edit", "Paste", "V", 0),
-    ("Edit", "Select All", "A", 0), ("Window", "Minimise", "M", 0), ("File", "Open Notes…", "O", 0),
-]
-for (menu, title, char, modifiers) in shortcuts {
-    let i = app.item(menu, title)
-    let have = i?.string("AXMenuItemCmdChar") ?? ""
-    let mask = i?.raw("AXMenuItemCmdModifiers") as? Int ?? -1
-    check("A shortcut \(title)", have.uppercased() == char && mask == modifiers, "char=\(have) modifiers=\(mask)")
-}
-let fullScreen = app.menu("View").filter { $0.title.contains("Full Screen") }
-check("A one full-screen item", fullScreen.count == 1, "\(fullScreen.map(\.title))")
-
-// MARK: - B. Actions
-
-check("B main window focused at launch", app.focus(mainTitle), app.focused?.title ?? "none")
-
-let before = app.windows
-app.press(appName, "About \(appName)")
-var about: El?
-until {
-    about = app.windows.first { !before.contains($0) }
-    return about != nil
-}
-let aboutText = about?.all { $0.role == kAXStaticTextRole }.map(\.value) ?? []
-check("B About shows name and version",
-      aboutText.contains(appName) && aboutText.contains { $0.contains("0.0.0") }, "\(aboutText)")
-pause(0.3)
-app.shoot(about, "about")
-about?.el(kAXCloseButtonAttribute)?.perform()
-check("B About closes", until { app.windows.count == before.count }, "\(app.windows.map(\.title))")
-
-func own(_ name: String, _ id: String, _ action: () -> Void) {
-    let was = app.count("menu: \(id)")
-    action()
-    until { app.count("menu: \(id)") > was }
-    pause(0.15)
-    check("B \(name) prints menu: \(id) once", app.count("menu: \(id)") == was + 1,
-          "\(app.count("menu: \(id)") - was) lines")
-}
-
-check("B Window menu lists the main window only",
-      names("Window").contains(mainTitle) && !names("Window").contains("Notes"), "\(names("Window"))")
-own("Open Notes…", "open-notes") { app.press("File", "Open Notes…") }
-check("B Notes opens", until { app.window("Notes") != nil }, "\(app.windows.map(\.title))")
-check("B Window menu gains Notes", until { names("Window").contains("Notes") }, "\(names("Window"))")
-app.focus("Notes")
-app.press("File", "Close Window")
-check("B Close Window closes Notes", until { app.window("Notes") == nil }, "\(app.windows.map(\.title))")
-check("B Window menu drops Notes", until { !names("Window").contains("Notes") }, "\(names("Window"))")
-
-app.focus(mainTitle)
-own("Show Details", "show-details") { app.press("View", "Show Details") }
-own("Play", "play") { app.press("Controls", "Play") }
-own("Website", "website") { app.press("Help", "\(appName) Website") }
-
-check("B Services has a submenu", app.item(appName, "Services")?.children.first?.role == kAXMenuRole)
-
-app.press(appName, "Hide \(appName)")
-check("B Hide hides", until { app.running?.isHidden == true })
-app.running?.unhide()
-check("B unhide brings it back",
-      until { app.running?.isHidden == false && app.window(mainTitle).flatMap { app.cgWindow($0) } != nil })
-
-let others = app.item(appName, "Hide Others")
-check("B Hide Others present and enabled (not pressed)", others?.enabled == true)
-
-app.focus(mainTitle)
-app.press("Window", "Minimise")
-check("B Minimise minimises", until { app.window(mainTitle)?.flag(kAXMinimizedAttribute) == true })
-app.window(mainTitle)?.set(kAXMinimizedAttribute, kCFBooleanFalse)
-check("B unminimise", until { app.window(mainTitle)?.flag(kAXMinimizedAttribute) == false })
-pause(0.4)
-
-app.focus(mainTitle)
-let unzoomed = app.window(mainTitle)?.frame ?? .zero
-app.press("Window", "Zoom")
-check("B Zoom changes the frame", until { app.window(mainTitle)?.frame != unzoomed },
-      "\(unzoomed) -> \(app.window(mainTitle)?.frame ?? .zero)")
-pause(0.3)
-app.press("Window", "Zoom")
-check("B Zoom again restores it", until { app.window(mainTitle)?.frame == unzoomed },
-      "\(app.window(mainTitle)?.frame ?? .zero)")
-
-check("B Bring All to Front enabled", app.item("Window", "Bring All to Front")?.enabled == true)
-check("B Enter Full Screen enabled (not pressed)", app.item("View", "Enter Full Screen")?.enabled == true)
-
-// MARK: - C. Editing
-
-savePasteboard()
-setPasteboard("drive-sentinel")
-
-func edit(_ name: String, window: String, _ field: El?) {
-    guard let field else {
-        check("C \(name) found", false)
-        return
-    }
-    app.focus(window)
-    field.set(kAXFocusedAttribute, kCFBooleanTrue)
-    guard check("C \(name) takes focus", until { field.flag(kAXFocusedAttribute) }) else { return }
-
-    func menu(_ title: String) {
-        app.press("Edit", title)
-        pause(0.1)
-    }
-    func value(_ step: String, _ want: String) {
-        until(2) { field.value == want }
-        check("C \(name) \(step)", field.value == want, "value=\(field.value.debugDescription)")
-    }
-
-    menu("Select All")
-    app.type("alpha", in: window)
-    value("typed", "alpha")
-    menu("Select All")
-    until { field.string(kAXSelectedTextAttribute) == "alpha" }
-    check("C \(name) Select All", field.string(kAXSelectedTextAttribute) == "alpha",
-          "selected=\(field.string(kAXSelectedTextAttribute).debugDescription)")
-    setPasteboard("drive-sentinel")
-    menu("Copy")
-    until(2) { pasteboard() == "alpha" }
-    check("C \(name) Copy", pasteboard() == "alpha" && field.value == "alpha",
-          "pasteboard=\(pasteboard().debugDescription) value=\(field.value.debugDescription)")
-    setPasteboard("drive-sentinel")
-    menu("Cut")
-    value("Cut empties", "")
-    check("C \(name) Cut fills the pasteboard", until(2) { pasteboard() == "alpha" },
-          pasteboard().debugDescription)
-    menu("Paste")
-    value("Paste", "alpha")
-    menu("Undo")
-    value("Undo", "")
-    menu("Redo")
-    value("Redo", "alpha")
-}
-
-edit("Title", window: mainTitle, app.field(mainTitle) { $0.label == "Title" })
-edit("Note", window: mainTitle, app.field(mainTitle) { $0.label == "Note" })
-
-// MARK: - D. Settings
-
-func opened(_ how: String, _ open: () -> Void) {
-    open()
-    let ready = app.settingsReady()
-    check("D \(how): one Settings window, focused", ready && app.count(windows: settingsTitle) == 1,
-          "windows=\(app.windows.map(\.title)) focused=\(app.focused?.title ?? "none")")
-}
-
-func behindMain(_ how: String, _ open: () -> Void) {
-    app.focus(mainTitle)
-    let under = { () -> Bool in
-        guard let s = app.window(settingsTitle).flatMap({ app.cgWindow($0) }),
-              let m = app.window(mainTitle).flatMap({ app.cgWindow($0) })
-        else { return false }
-        return s.index > m.index
-    }
-    check("D \(how): Settings starts behind the main window", until { under() })
-    opened("\(how) from behind", open)
-    check("D \(how): Settings comes to the front", until { !under() })
-}
-
-app.focus(mainTitle)
-check("D no Settings window before it is asked for", !app.settingsOpen)
-
-// The first frame the window server shows of it, to catch a blank flash.
-app.key(43, .maskCommand, in: mainTitle)
-var firstFrame: CGWindowID?
-let waitingSince = Date()
-while firstFrame == nil && Date().timeIntervalSince(waitingSince) < 5 {
-    firstFrame = app.onScreen.first { App.layer($0) == 0 && abs(App.bounds($0).width - 680) < 2 }.map { App.id($0) }
-    usleep(2000)
-}
-if let firstFrame { app.capture(["-o", "-l", String(firstFrame)], "settings-first-frame") }
-opened("by ⌘,") {}
-
-behindMain("⌘,") { app.key(43, .maskCommand, in: mainTitle) }
-behindMain("app menu") { app.press(appName, "Settings…") }
-behindMain("tray") { app.tray("Settings…") }
-
-let tabNames = ["General", "Shortcuts", "Words", "Advanced"]
-let tabs = tabNames.filter { app.tab($0) != nil }
-check("D tabs are named tab buttons", tabs == tabNames, "\(tabs)")
-
-let settings = app.window(settingsTitle)
-for (name, attribute) in [("minimise", kAXMinimizeButtonAttribute), ("zoom", kAXZoomButtonAttribute)] {
-    let button = settings?.el(attribute)
-    check("D \(name) button disabled", button != nil && button?.enabled == false,
-          button == nil ? "no button" : "enabled=\(button?.enabled ?? true)")
-}
-
-app.select(tab: "General")
-app.tab("General")?.set(kAXFocusedAttribute, kCFBooleanTrue)
-until { app.tab("General")?.flag(kAXFocusedAttribute) == true }
-app.key(124, in: settingsTitle)
-check("D right arrow moves to the next tab", until { app.selected("Shortcuts") })
-app.key(123, in: settingsTitle)
-check("D left arrow moves back", until { app.selected("General") })
-
-// Pictures of every tab, light and dark, set by the window's own control.
-for mode in ["Light", "Dark"] {
-    app.select(tab: "General")
-    until { app.control(mode) != nil }
-    check("D Appearance \(mode) pressed", app.control(mode)?.perform() == true)
-    pause(0.3)
-    for name in tabNames {
-        app.select(tab: name)
-        pause(0.25)
-        app.shoot(app.window(settingsTitle), "settings-\(name.lowercased())-\(mode.lowercased())")
-    }
-    app.closeSettings()
-    app.focus(mainTitle)
-    pause(0.25)
-    app.shoot(app.window(mainTitle), "main-\(mode.lowercased())")
-    opened("reopened after \(mode)") { app.tray("Settings…") }
-}
-app.select(tab: "General")
-app.control("System")?.perform()
-
-app.closeSettings()
-check("D ⌘W hides Settings", !app.settingsOpen)
-
-opened("tray Words Tab while hidden") { app.tray("Words Tab") }
-check("D Words selected when opened while hidden", until { app.selected("Words") })
-app.select(tab: "General")
-app.tray("Words Tab")
-check("D Words selected when visible on another tab", until { app.selected("Words") })
-check("D still one Settings window", app.count(windows: settingsTitle) == 1)
-
-edit("Signature", window: settingsTitle, app.field(settingsTitle) { $0.label == "Signature" || $0.value == "Sent from Jotter" })
-restorePasteboard()
-
-// Escape with the select open closes only the select.
-func option() -> El? {
-    app.window(settingsTitle)?.first {
-        ($0.value == "British English" || $0.label == "British English")
-    }
-}
-let language = app.control("Language", roles: [kAXPopUpButtonRole, kAXButtonRole, kAXComboBoxRole])
-app.focus(settingsTitle)
-language?.perform()
-if check("D the Language select opens on AXPress", language != nil && until(2) { option() != nil },
-         "role=\(language?.role ?? "not found")")
-{
-    app.key(53, in: settingsTitle)
-    check("D Escape closes the select", until { option() == nil })
-    pause(0.3)
-    check("D Escape on the open select leaves the window", app.settingsOpen)
-}
-
-let signature = app.field(settingsTitle) { $0.label == "Signature" || $0.value == "alpha" }
-signature?.set(kAXFocusedAttribute, kCFBooleanTrue)
-check("D text field focused for Escape", until { signature?.flag(kAXFocusedAttribute) == true })
-app.key(53, in: settingsTitle)
-check("D Escape from a text field hides Settings", until { !app.settingsOpen })
-
-opened("by ⌘, again") { app.key(43, .maskCommand, in: mainTitle) }
-app.key(53, in: settingsTitle)
-check("D Escape from the body hides Settings", until { !app.settingsOpen })
-
-app.focus(mainTitle)
-app.key(13, .maskCommand, in: mainTitle)
-check("D ⌘W hides the main window", until { app.windows.isEmpty }, "\(app.windows.map(\.title))")
-pause(0.6)
-check("D alive with every window closed", app.process.isRunning)
-
-opened("tray, every window closed") { app.tray("Settings…") }
-app.select(tab: "General")
-let first = CGRect(x: 220, y: 160, width: 760, height: 520)
-app.window(settingsTitle)?.move(to: first.origin, size: first.size)
-until { app.window(settingsTitle)?.frame == first }
-check("D Settings moves and resizes", app.window(settingsTitle)?.frame == first,
-      "\(app.window(settingsTitle)?.frame ?? .zero)")
-app.closeSettings()
-opened("reopen for the frame") { app.tray("Settings…") }
-check("D same frame after close and reopen", app.window(settingsTitle)?.frame == first,
-      "\(app.window(settingsTitle)?.frame ?? .zero)")
-let second = CGRect(x: 300, y: 210, width: 720, height: 480)
-app.window(settingsTitle)?.move(to: second.origin, size: second.size)
-until { app.window(settingsTitle)?.frame == second }
-// Web storage is written behind the page: give "General" time to land.
-pause(1)
-app.focus(settingsTitle)
-app.key(12, .maskCommand, in: settingsTitle)
-check("D ⌘Q quits", until(5) { !app.process.isRunning })
-check("D ⌘Q runs RunEvent::Exit", until { app.count("exit") == 1 }, "\(app.count("exit")) exit lines")
-
-// MARK: - Second launch: the frame, the tab before first open, E. tray
-
-let again = launch()
-again.tray("Words Tab")
-check("D tray Words Tab before Settings was ever opened", again.settingsReady() && until { again.selected("Words") },
-      "windows=\(again.windows.map(\.title)) words=\(again.selected("Words"))")
-check("D same frame after quit and relaunch", again.window(settingsTitle)?.frame == second,
-      "\(again.window(settingsTitle)?.frame ?? .zero)")
-again.select(tab: "General")
-
-let items = again.openTray()
-let tray = items.map { $0.title.isEmpty ? "-" : $0.title }
-check("E tray order",
-      tray == ["Ready", "Start", "Words Tab", "-", appName, "Notes", "-", "Settings…", "-", "Quit \(appName)"],
-      "\(tray)")
-check("E Ready disabled", items.first?.enabled == false)
-again.closeTray()
-
-let startWas = again.count("menu: start")
-again.tray("Start")
-check("E Start prints once", until { again.count("menu: start") == startWas + 1 })
-
-again.closeSettings()
-again.focus(appName)
-again.key(13, .maskCommand, in: appName)
-check("E main closed", until { again.window(appName) == nil })
-again.tray(appName)
-check("E \"\(appName)\" brings the main window back", until { again.focused?.title == appName },
-      "\(again.windows.map(\.title))")
-again.tray("Notes")
-check("E \"Notes\" shows Notes", until { again.focused?.title == "Notes" }, "\(again.windows.map(\.title))")
-again.press("File", "Close Window")
-until { again.window("Notes") == nil }
-
-again.focus(appName)
-for name in ["app": appName, "file": "File", "edit": "Edit", "window": "Window"].sorted(by: { $0.key < $1.key }) {
-    again.shootMenu(again.barItems.first { $0.title == name.value }, "menu-\(name.key)")
-}
-again.shootMenu(again.extra, "menu-tray")
-
-again.tray("Quit \(appName)")
-check("E tray Quit exits", until(5) { !again.process.isRunning })
-check("E tray Quit prints exit", until { again.count("exit") == 1 }, "\(again.count("exit")) exit lines")
-
-// MARK: - F. No Dock icon asked for
-
-let quiet = launch(dock: false)
-func policy() -> String {
-    switch quiet.running?.activationPolicy {
-    case .regular: return "regular"
-    case .accessory: return "accessory"
-    case .prohibited: return "prohibited"
-    default: return "gone"
-    }
-}
-check("F regular while a window is open", until { policy() == "regular" }, policy())
-quiet.focus(appName)
-quiet.key(13, .maskCommand, in: appName)
-check("F accessory once all are closed", until { quiet.windows.isEmpty && policy() == "accessory" }, policy())
-pause(0.5)
-print("     frontmost after the last window closed: \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "none")")
-
-quiet.tray("Settings…")
-check("F regular again when Settings opens", quiet.settingsReady() && until { policy() == "regular" }, policy())
-pause(0.6)
-check("F app is frontmost and owns the menu bar", quiet.isFront && quiet.running?.ownsMenuBar == true,
-      "front=\(quiet.isFront) ownsMenuBar=\(quiet.running?.ownsMenuBar == true)")
-let shown = quiet.barItems.dropFirst().map(\.title)
-check("F menu bar holds our menus", shown == [appName, "File", "Edit", "View", "Controls", "Window", "Help"], "\(shown)")
-if let left = quiet.barItems.first?.frame, let right = quiet.barItems.last?.frame {
-    let strip = [left.minX, left.minY, right.maxX - left.minX + 8, left.height].map { String(Int($0)) }
-    quiet.capture(["-R", strip.joined(separator: ",")], "dock0-menu-bar")
-}
-
-quiet.press(appName, "Hide \(appName)")
-check("F Hide hides", until { quiet.running?.isHidden == true })
-pause(0.6)
-check("F stays regular while hidden", policy() == "regular", policy())
-quiet.running?.unhide()
-until { quiet.running?.isHidden == false }
-quiet.closeSettings()
-check("F accessory again", until { policy() == "accessory" }, policy())
-quiet.tray("Quit \(appName)")
-check("F Quit exits with exit printed", until(5) { !quiet.process.isRunning && quiet.count("exit") == 1 })
-
 finish(failures == 0 ? 0 : 1)

@@ -28,8 +28,8 @@ use crate::{dock, menus, settings};
 
 /// Registers single-instance (a second launch shows and focuses `label`'s
 /// window, then exits), window-state (everything but visibility, for every
-/// window) and the kit's own menu items and Dock icon. Register it first: single-instance must run before anything else
-/// starts.
+/// window) and the kit's own menu items and Dock icon. Register it first:
+/// single-instance must run before anything else starts.
 pub fn plugins<R: Runtime>(builder: Builder<R>, label: &'static str) -> Builder<R> {
     plugins_with(builder, move |app| show(app, label), |_| true)
 }
@@ -116,6 +116,7 @@ pub fn setup_with<R: Runtime>(
     });
     if start_minimised {
         let _ = window.hide();
+        dock::refresh(app, None);
     }
 }
 
