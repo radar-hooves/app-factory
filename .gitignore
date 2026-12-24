@@ -7,3 +7,7 @@ target/
 dist/
 __pycache__/
 shell-review/
+# The self-test's scratch renders (tests/selftest.sh): never in the snapshot copier takes of this checkout.
+/scratch*
+# mypy writes its cache directory's own ignore file only when it ends, and copier adds this checkout meanwhile.
+.mypy_cache/

@@ -36,4 +36,4 @@ $ uv run mypy src tests
 $ uv run pytest
 ```
 
-`app-slices`' suite starts its own throwaway Postgres (testcontainers), so Docker must be running. CI runs exactly that, and only there, in `.github/workflows/factory-selftest.yaml`, then renders a scratch app that resolves the kit from the same checkout, so kit and stamp are tested together. Ruff takes the root `ruff.toml`, the width a stamped app ships.
+`app-slices`' suite starts its own throwaway Postgres (testcontainers), so Docker must be running. CI runs exactly that, and only there, in the `kits` lane of `tests/selftest.sh`; its other lanes render scratch apps that resolve the kit from the same checkout, so kit and stamp are tested together. Ruff takes the root `ruff.toml`, the width a stamped app ships.

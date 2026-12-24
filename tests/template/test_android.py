@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 import yaml
+from render import render
 
 ROOT = Path(__file__).resolve().parents[2]
 COPIER = yaml.safe_load((ROOT / "copier.yaml").read_text())
@@ -49,3 +50,11 @@ def test_the_launcher_background_is_an_app_owned_drawable() -> None:
     assert (SKELETON / "src/main/res/drawable/ic_launcher_background.xml").is_file()
     assert not (SKELETON / "src/main/res/values/colors.xml").exists()
     assert "src/main/res/drawable/" in COPIER["_skip_if_exists"]
+
+
+def test_an_android_stamp_renders_whole() -> None:
+    """The consumer's own build is pinned to a tag; this catches a render that fails before any tag carries it."""
+    app = render(skeleton="android", project_name="voice-recorder")
+    assert (app / ".copier-answers.yml").is_file()
+    assert len(list((app / "src/main/kotlin").rglob("voicerecorder/VoiceRecorderApplication.kt"))) == 1
+    assert [p for p in (app / "src").rglob("*") if p.is_file() and b"{{" in p.read_bytes()] == []

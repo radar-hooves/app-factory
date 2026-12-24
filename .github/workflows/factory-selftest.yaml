@@ -6,13 +6,13 @@ name: Factory self-test
 # the scratch render carries the ~20 test_*.py/*.test.ts files that assert
 # behaviour of a factory-owned module (auth, rate limiting, the admin/agent/
 # feedback APIs, vend, the mcp mount…) and that an ordinary stamp no longer
-# receives at all. Runs their own suite there, on a rendered app, exactly as a
-# real app would run it — never against template/ source directly, which is
-# Jinja, not Python or TypeScript.
+# receives at all. tests/selftest.sh runs their own suite there, on a rendered app,
+# exactly as a real app would run it — never against template/ source directly,
+# which is Jinja, not Python or TypeScript.
 #
 # The kits a stamp imports are tested here too, beside it: each Python kit's
-# own lint, types and suite first, then the render resolves every Python kit
-# and @poodle64/ui and @poodle64/librarian from THIS checkout rather than the index or npm, so a change
+# own lint, types and suite, while the renders resolve every Python kit and the
+# TypeScript ones from THIS checkout rather than the index or npm, so a change
 # to kit and stamp is proven together before either is released.
 #
 # Never on the stamped caller (change.yaml under template/.github/workflows):
@@ -43,17 +43,10 @@ on:
       - 'copier.yaml'
       - 'variants.yaml'
       - 'slices.yaml'
-      - 'tests/template/**'
       - 'skeletons/desktop/**'
       - 'skeletons/android/**'
-      - 'tests/desktop/**'
-      - 'tests/migrations/**'
-      - 'tests/arbitrary-values/**'
-      - 'tests/layout-gate/**'
-      - 'tests/layout-ownership/**'
-      - 'tests/listener/**'
+      - 'tests/**'
       - 'kits/typescript/packages/design-tokens/bin/**'
-      - 'tests/elements/**'
       - 'kits/python/**'
       - 'kits/typescript/packages/ui/**'
       - 'kits/typescript/packages/librarian/**'
@@ -67,17 +60,10 @@ on:
       - 'copier.yaml'
       - 'variants.yaml'
       - 'slices.yaml'
-      - 'tests/template/**'
       - 'skeletons/desktop/**'
       - 'skeletons/android/**'
-      - 'tests/desktop/**'
-      - 'tests/migrations/**'
-      - 'tests/arbitrary-values/**'
-      - 'tests/layout-gate/**'
-      - 'tests/layout-ownership/**'
-      - 'tests/listener/**'
+      - 'tests/**'
       - 'kits/typescript/packages/design-tokens/bin/**'
-      - 'tests/elements/**'
       - 'kits/python/**'
       - 'kits/typescript/packages/ui/**'
       - 'kits/typescript/packages/librarian/**'
@@ -139,24 +125,10 @@ jobs:
     needs: reuse
     if: ${{ !cancelled() && needs.reuse.outputs.reused != 'true' && !github.event.pull_request.head.repo.fork && inputs.macos-signing-identity == '' }}
     runs-on: ['self-hosted', 'household', 'linux']
-    timeout-minutes: 75  # green runs reach 48 min on a loaded host; the design checks add more
+    timeout-minutes: 40
     env:
-      # Deliberately NOT UV_FROZEN=1. That pin is for a real app's CI, which
-      # syncs against a uv.lock a developer already committed; template/ ships
-      # no uv.lock at all (every app generates its own on first setup), so a
-      # fresh scratch render has nothing to freeze against — `uv sync` here
-      # resolves and writes one, exactly as an app's own first setup does.
-      # Measured 29/09/2026: UV_FROZEN=1 here fails every run before pytest
-      # ever starts, "Unable to find lockfile at `uv.lock`".
-      #
-      # A subdirectory of the checkout, not a sibling of it (as an earlier cut
-      # of this workflow had it) — pnpm/action-setup's package_json_file input
-      # resolves relative to GITHUB_WORKSPACE, and this job passes it as
-      # '${{ env.SCRATCH }}/frontend/package.json';
-      # an absolute path outside the workspace measured 29/09/2026 as "No pnpm
-      # version is specified" despite the file existing with one, on this
-      # runner. Untracked and never staged, so it costs nothing to leave inside
-      # the checkout; "Clean up" below removes it regardless.
+      # A subdirectory of the checkout: pnpm/action-setup's package_json_file resolves
+      # relative to GITHUB_WORKSPACE, and refuses a path outside it.
       SCRATCH: scratch
     steps:
       - name: Checkout
@@ -185,116 +157,9 @@ jobs:
         with:
           version: '0.9.30' # the household uv pin, HOUSEHOLD_UV_VERSION in .github/actions/setup-uv
 
-      - name: Desktop signing runner — full contract suite
-        run: nix shell nixpkgs#jq --command uv run --frozen pytest -q tests/desktop
-
-      - name: Migration branch, carried revisions, parity derivation
-        run: uv run --frozen pytest -q tests/migrations
-
-      - name: Copier answers — omitted slices, run mode
-        run: uv run --frozen pytest -q tests/template
-
-      - name: Android skeleton — a Rootstock app renders into its module
-        # rootstock's :stamp leg builds it, pinned to a tag; this catches a render
-        # that fails before any tag carries it.
-        run: |
-          set -euo pipefail
-          uvx copier copy --defaults --trust --vcs-ref=HEAD --data skeleton=android \
-            --data project_name=voice-recorder . "$SCRATCH-android/apps/voice-recorder"
-          app="$SCRATCH-android/apps/voice-recorder"
-          test -f "$app/.copier-answers.yml"
-          test -f "$app/src/main/kotlin/com/rootstock/voicerecorder/VoiceRecorderApplication.kt"
-          if grep -rn '{{' "$app/src"; then echo "unrendered Jinja in the android stamp" >&2; exit 1; fi
-
-      - name: Arbitrary-values ratchet — the wrapper against the real bin
-        run: node --test tests/arbitrary-values/ratchet.test.mjs
-
-      - name: Layout gate — which routes a change names, and what its record refuses
-        run: node --test tests/layout-gate/routes.test.mjs tests/layout-gate/record.test.mjs tests/layout-gate/rule.test.mjs
-
-      - name: Layout ownership gate — what it refuses
-        run: node --test tests/layout-ownership/ownership.test.mjs
-
-      - name: Kits — lint, types and test
-        # The root uv workspace's own committed lock, so frozen here, unlike
-        # the scratch app below. One layer only for each gate: nothing in
-        # pre-commit runs them (kits/python/README.md).
-        env:
-          UV_FROZEN: '1'
-        working-directory: kits/python
-        run: |
-          set -euo pipefail
-          for kit in */; do
-            (
-              cd "$kit"
-              uv sync
-              uv run ruff format --check src tests
-              uv run ruff check src tests
-              uv run mypy src tests
-              uv run pytest -q
-            )
-          done
-
-      - name: Render a scratch app (factory_selftest=true)
-        # Fixed, throwaway answers: nothing here is deployed or reached over the
-        # network. postgres_host/port are never connected to — backend tests run
-        # on their own ephemeral testcontainers Postgres (canonical-app-shape.md),
-        # not the dev-server address a real app would give. registry_host/
-        # registry_credential_file gate the deploy only, which this job never runs.
-        run: |
-          set -euo pipefail
-          uvx copier copy --defaults --trust --vcs-ref=HEAD \
-            --data factory_selftest=true \
-            --data project_name=factory-selftest \
-            --data description="Factory self-test scratch render — never deployed" \
-            --data backend_port=8398 --data frontend_port=5198 --data frontend_e2e_port=5228 \
-            --data postgres_host=127.0.0.1 --data postgres_port=5432 \
-            --data portcullis_url=http://127.0.0.1:1 \
-            --data private_index_name="${INDEX_NAME:?}" --data private_index_url="$UV_INDEX_GODSWOOD_URL" \
-            --data registry_host=registry.invalid --data registry_credential_file=/dev/null \
-            . "$SCRATCH"
-        # private_index_url is the household index every real app resolves
-        # from, as the runner names it: this public tree names no household
-        # host. A real app answers it from its fleet's own declaration.
-
-      - name: The app's own parity check passes on a pristine stamp
-        # The manifest tool and the stamped check, end to end, before any later step
-        # edits the scratch (the tarball dependencies, the e2e specs). The tool runs
-        # from a clean clone, as in a real stamp: copier copies the factory it renders
-        # from, and this workspace holds the scratch app as a nested repo. The scratch
-        # is rendered inside this checkout, where copier's own task stands down.
-        working-directory: ${{ env.SCRATCH }}
-        run: |
-          set -euo pipefail
-          trap 'rm -rf .git .template-parity.json' EXIT
-          git init -q
-          rm -rf "${RUNNER_TEMP}/factory"
-          git clone -q "${GITHUB_WORKSPACE}" "${RUNNER_TEMP}/factory"
-          uvx --from copier python "${RUNNER_TEMP}/factory/tools/template-parity-manifest.py" HEAD factory_selftest=true
-          python3 .github/template-parity.py
-
-      - name: Backend — install and test
-        # Same sync-args as every real app's change.yaml pipeline: base + dev only, so CI
-        # resolves the same packages a real app's CI does, off the household
-        # index rather than an editable sibling path — all but the kits, which
-        # `uv add --frozen` repoints at this checkout first, in the scratch
-        # app's pyproject.toml alone.
-        working-directory: ${{ env.SCRATCH }}/backend
-        run: |
-          for kit in "${GITHUB_WORKSPACE}"/kits/python/*/; do
-            uv add --frozen --editable "$kit"
-          done
-          uv sync --no-default-groups --group dev
-          # The stamp must already be in the shape the app's own ruff-format
-          # hook leaves it, or a re-stamp can never commit clean.
-          uv run ruff format --check .
-          uv run mypy src
-          uv run pytest -q -n 4
-
-      - name: Listener — answered on the front door's network only
-        # The rendered gunicorn.conf.py on a container joined to the front door's network,
-        # a telemetry one (a collector) and a third (app-factory#109).
-        run: tests/listener/proof.sh "$SCRATCH/backend" 8398
+      - name: Render the scratch apps
+        # pnpm/action-setup reads scratch/frontend/package.json, so the renders come first.
+        run: tests/selftest.sh render
 
       - name: Set up pnpm
         # The household pin, the same one kit-typescript.yaml takes.
@@ -310,200 +175,8 @@ jobs:
         with:
           node-version: '26'
 
-      - name: Frontend — install and test (unit)
-        # `pnpm test -- --run`: vitest once, not watch mode. No
-        # --frozen-lockfile, for the same reason backend sync above carries no
-        # UV_FROZEN: template/ ships no pnpm-lock.yaml either, so a scratch
-        # render has nothing to freeze against — pnpm resolves and writes one.
-        #
-        # @poodle64/design-tokens, @poodle64/ui and @poodle64/librarian come from THIS
-        # checkout, packed as a publish would ship them, since the stamp may pin a version npm does not have until this
-        # merges. `pnpm add` resolves the whole tree around it but does not
-        # always run the app's `prepare`, so svelte-kit sync is run by name.
-        working-directory: ${{ env.SCRATCH }}/frontend
-        run: |
-          set -euo pipefail
-          (cd "${GITHUB_WORKSPACE}/kits/typescript" && pnpm install --frozen-lockfile && pnpm --filter @poodle64/design-tokens --filter @poodle64/ui --filter @poodle64/librarian run build)
-          pnpm --dir "${GITHUB_WORKSPACE}/kits/typescript" --filter @poodle64/design-tokens pack --pack-destination "${RUNNER_TEMP}"
-          pnpm --dir "${GITHUB_WORKSPACE}/kits/typescript" --filter @poodle64/ui pack --pack-destination "${RUNNER_TEMP}"
-          pnpm --dir "${GITHUB_WORKSPACE}/kits/typescript" --filter @poodle64/librarian pack --pack-destination "${RUNNER_TEMP}"
-          pnpm add \
-            "@poodle64/design-tokens@file:$(ls "${RUNNER_TEMP}"/poodle64-design-tokens-*.tgz)" \
-            "@poodle64/ui@file:$(ls "${RUNNER_TEMP}"/poodle64-ui-*.tgz)" \
-            "@poodle64/librarian@file:$(ls "${RUNNER_TEMP}"/poodle64-librarian-*.tgz)"
-          # What superforms-field.test.ts renders; a stamp carries none of them.
-          pnpm add -D sveltekit-superforms formsnap zod
-          pnpm exec svelte-kit sync
-          # Same reason as ruff format --check above: the app's prettier hook
-          # must change nothing in a fresh stamp.
-          pnpm exec prettier --check .
-          pnpm test -- --run
-          pnpm check
-
-      - name: Layout gate — on the scratch app, on the backend it starts itself
-        # POSTGRES_* names an address nothing answers, so a backend that inherited it fails.
-        working-directory: ${{ env.SCRATCH }}/frontend
-        env:
-          LAYOUT_GATE_JUDGE: 'off'
-          POSTGRES_HOST: 192.0.2.1
-          POSTGRES_PORT: '1'
-          POSTGRES_USER: unreachable
-          POSTGRES_PASSWORD: not-a-server
-        run: pnpm layout-gate / /settings
-
-      - name: Stamped pre-commit — the app's own lint hooks over the scratch app
-        # What an app runs on its first commit, which `ruff format` and `prettier`
-        # alone never did (app-factory#63 and #76 shipped through that gap). Only
-        # the hooks that need nothing but the app's own install: the household
-        # hooks (pii, history, rules-fence, handoff, template-parity, gitleaks,
-        # actionlint) are left out of this loop, which runs only the others.
-        # design-craft and design-drift run statically over the frontend's own
-        # install; drift banks its baseline on its first run, so that run comes
-        # before staging and the hook finds nothing to rewrite.
-        working-directory: ${{ env.SCRATCH }}
-        run: |
-          set -euo pipefail
-          # The Elements step stamps beside this app, and git refuses a nested repo with no commit.
-          trap 'rm -rf .git' EXIT
-          node frontend/scripts/check-ui-drift.mjs
-          git init -q
-          git add .
-          for hook in ruff gateway-only-models stylelint stylelint-svelte eslint \
-              design-arbitrary-values colour-surface layout-ownership design-craft design-drift; do
-            uvx pre-commit run "$hook" --all-files
-          done
-
-      - name: Elements — one element, two placements, in a real browser
-        # The scratch app serves <selftest-card>; the proof stamps a second app in
-        # another palette that places it, and drives both pages in Chromium (the
-        # host's own, NixOS running no downloaded browser: host-browser.ts).
-        run: tests/elements/proof.sh "$SCRATCH"
-
-      - name: Render the other shapes — slices omitted
-        # The default render above carries every slice and a front end. These are
-        # the shape an app's answers can ask for instead: slices that leave the
-        # render when omitted (agent, feedback, alerts, files, which go together
-        # here). Both extremes, so every branch in a template file renders and is
-        # run at least once.
-        run: |
-          set -euo pipefail
-          render() {
-            dest=$1; shift
-            uvx copier copy --defaults --trust --vcs-ref=HEAD \
-              --data factory_selftest=true \
-              --data project_name=factory-selftest \
-              --data description="Factory self-test scratch render — never deployed" \
-              --data backend_port=8398 --data frontend_port=5198 --data frontend_e2e_port=5228 \
-              --data postgres_host=127.0.0.1 --data postgres_port=5432 \
-              --data portcullis_url=http://127.0.0.1:1 \
-              --data private_index_name="${INDEX_NAME:?}" --data private_index_url="$UV_INDEX_GODSWOOD_URL" \
-              --data registry_host=registry.invalid --data registry_credential_file=/dev/null \
-              "$@" . "$dest"
-          }
-          lean='omitted_slices=[agent, alerts, feedback, files]'
-          render "$SCRATCH-lean" --data "$lean"
-          # An app with no users slice (no entitlements to gate chores on) and a full MCP tool
-          # budget omits the chores surface: the runner stays, the routes and the tool leave.
-          render "$SCRATCH-nousers" --data 'omitted_slices=[users, chores]'
-          for gone in api/chores/router.py mcp/dispatchers/chores.py; do
-            test ! -e "$SCRATCH-nousers/backend/src/factory_selftest/$gone"
-          done
-          test -e "$SCRATCH-nousers/backend/src/factory_selftest/api/chores/runner.py"
-          test ! -e "$SCRATCH-nousers/frontend/src/routes/(protected)/settings/chores"
-          if grep -rq "settings/chores" "$SCRATCH-nousers/frontend/src" "$SCRATCH-nousers/frontend/tests"; then echo "chores page still listed without the slice" >&2; exit 1; fi
-          if grep -rq "chores.router\|dispatchers.chores" "$SCRATCH-nousers/backend/src"; then echo "chores surface imported without the slice" >&2; exit 1; fi
-          (cd "$SCRATCH-nousers/backend" && uv run --no-project --python '>=3.15' python -m compileall -q src tests)
-          test ! -e "$SCRATCH-lean/backend/src/factory_selftest/api/agent"
-          if grep -q claude "$SCRATCH-lean/Dockerfile"; then echo "Claude Code installed without the agent slice" >&2; exit 1; fi
-
-      - name: Frontend — the shell test as the lean render stamps it
-        # An app with no chat client (the library) runs the shell.test.ts its
-        # own render gives it, with the Ask-row case left out at render time.
-        # That file runs here against the default render with the agent slice's
-        # client set aside, put back with the full file for the steps after it.
-        working-directory: ${{ env.SCRATCH }}/frontend
-        run: |
-          set -euo pipefail
-          cp src/lib/shell.test.ts "$RUNNER_TEMP/shell.test.ts"
-          mv src/lib/agent/chat.ts "$RUNNER_TEMP/chat.ts"
-          trap 'mv "$RUNNER_TEMP/chat.ts" src/lib/agent/chat.ts; cp "$RUNNER_TEMP/shell.test.ts" src/lib/shell.test.ts' EXIT
-          cp "${GITHUB_WORKSPACE}/${SCRATCH}-lean/frontend/src/lib/shell.test.ts" src/lib/shell.test.ts
-          pnpm exec vitest run src/lib/shell.test.ts
-
-      - name: Other shapes — backend install, lint and test
-        # Each takes only the kits its own pyproject names: a lean render that
-        # declares no agent must not get agent-common back from this loop.
-        run: |
-          set -euo pipefail
-          for app in "$SCRATCH-lean"; do
-            (
-              cd "$app/backend"
-              for kit in "${GITHUB_WORKSPACE}"/kits/python/*/; do
-                if grep -q "\"$(basename "$kit")>=" pyproject.toml; then uv add --frozen --editable "$kit"; fi
-              done
-              uv sync --no-default-groups --group dev
-              uv run ruff format --check .
-              uv run ruff check .
-              uv run mypy src
-            )
-          done
-
-      - name: Every shape, at project-name extremes — ruff format and check under the app's pinned ruff
-        # The renders above carry one name length, and the app's formatter wraps by
-        # line length, so a name that is shorter or longer fails a file those never
-        # saw. The ruff is the one the rendered pre-commit config pins, not the one
-        # uv resolves, because that is the one an app's commit hook runs.
-        run: |
-          set -euo pipefail
-          for shape in "" "--data omitted_slices=[agent,alerts,feedback,files]" "--data omitted_slices=[users,chores]"; do
-            for name in ab abcdefghijklmnopqrst; do
-              dest="$SCRATCH-fmt-$name-$(echo "$shape" | tr -dc 'a-z')"
-              # shellcheck disable=SC2086
-              uvx copier copy --defaults --trust --vcs-ref=HEAD \
-                --data factory_selftest=true \
-                --data project_name="$name" \
-                --data description="Factory self-test scratch render — never deployed" \
-                --data backend_port=8398 --data frontend_port=5198 --data frontend_e2e_port=5228 \
-                --data postgres_host=127.0.0.1 --data postgres_port=5432 \
-                --data portcullis_url=http://127.0.0.1:1 \
-                --data private_index_name="${INDEX_NAME:?}" --data private_index_url="$UV_INDEX_GODSWOOD_URL" \
-                --data registry_host=registry.invalid --data registry_credential_file=/dev/null \
-                $shape . "$dest"
-              rev=$(sed -n '/ruff-pre-commit/{n;s/.*rev: v//p;}' "$dest/.pre-commit-config.yaml")
-              (cd "$dest/backend" && uvx "ruff@$rev" format --check . && uvx "ruff@$rev" check .)
-            done
-          done
-
-      - name: Slices omitted — the frontend without agent, feedback and alerts
-        # The shell, the protected layout and the e2e shell spec render without
-        # them, and so does @poodle64/librarian; the same install, check and suite
-        # as the default render's.
-        working-directory: ${{ env.SCRATCH }}-lean/frontend
-        run: |
-          set -euo pipefail
-          pnpm add \
-            "@poodle64/design-tokens@file:$(ls "${RUNNER_TEMP}"/poodle64-design-tokens-*.tgz)" \
-            "@poodle64/ui@file:$(ls "${RUNNER_TEMP}"/poodle64-ui-*.tgz)"
-          pnpm add -D sveltekit-superforms formsnap zod
-          pnpm exec svelte-kit sync
-          pnpm exec prettier --check .
-          pnpm test -- --run
-          pnpm check
-          pnpm exec eslint .
-
-      - name: Backend — the household packages at their declared floors
-        # A floor is the oldest release the template's code runs on. `uv sync` takes the
-        # newest, so a floor below what the template calls ships green (api-common's
-        # `low_entropy_secret_keys`, 2026.11.60, never held at its floor of 2026.9.5).
-        # Here api-common, nextcloud, the retrieval client and SQLAlchemy install at the
-        # lowest release their floor admits, everything else at the version just tested, and the
-        # suite runs again. Last, because it rewrites the scratch app's pyproject and lock.
-        working-directory: ${{ env.SCRATCH }}/backend
-        run: |
-          set -euo pipefail
-          python3 "${GITHUB_WORKSPACE}/tests/template/pin_to_floors.py" .
-          uv sync --no-default-groups --group dev --resolution lowest-direct
-          uv run --no-sync pytest -q -n 4
+      - name: Every lane, side by side
+        run: tests/selftest.sh
 
       - name: Clean up the scratch renders
         if: always()
