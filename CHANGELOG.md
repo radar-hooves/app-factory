@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: web search steps show their MCP results and expose malformed replies (consumer: repository governance). The librarian reads the MCP `data` array for both the count and page cards; empty results and tool failures remain distinct. Consumer must change: nothing.
+
 Need: an app's own browser specs run somewhere in the change pipeline, so they cannot drift silently (consumer: a household app; 11 of 18 specs in two files failed on its main for weeks while every change run was green). The pipeline runs no Playwright spec and stays that way: the whole set takes 7-8 minutes warm and 19 cold, and the household's one heavy runner takes every repo's legs in turn, so a leg on every change would cost every app. A stamped `.github/workflows/e2e.yaml` calls the factory's reusable `e2e.yaml` nightly (03:30 AEST) and on dispatch, which runs `pnpm test:e2e` through the pipeline's own pnpm leg; the config's trigger filter then runs every spec, not `@smoke`. A red run on main is the alarm. Consumer must change: take the Copier update and regenerate `.template-parity.json` (the new workflow is a gated file).
 
 Need: the layout gate never judges a cold dev server's blank first load of `/` as the app's home (consumer: a household app). `/` was exempt from the reload-until-shell and from the "no shell" finding by its path; it is now decided as every route is, by `LAYOUT_GATE_BARE`. Consumer must change: an app whose home is a landing outside the shell names it a `(bare)` route (the gate reads the file tree); regenerate `.template-parity.json`.

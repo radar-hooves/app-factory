@@ -54,13 +54,28 @@ function parse(text: string | undefined): unknown {
 	}
 }
 
+/** Read the MCP search envelope once for the row and its page cards. */
+export function searchResult(text: string):
+	| { kind: 'success'; data: Record<string, unknown>[] }
+	| { kind: 'failure' }
+	| { kind: 'malformed' } {
+	const found = parse(text);
+	if (typeof found !== 'object' || found === null || Array.isArray(found)) return { kind: 'malformed' };
+	const envelope = found as Record<string, unknown>;
+	if (envelope.success === false) return { kind: 'failure' };
+	if (envelope.success !== true || !Array.isArray(envelope.data) ||
+		envelope.data.some((item: unknown) => typeof item !== 'object' || item === null || Array.isArray(item) ||
+			!('url' in item) || typeof item.url !== 'string' || !('title' in item) || typeof item.title !== 'string')) return { kind: 'malformed' };
+	return { kind: 'success', data: envelope.data };
+}
+
 /** The pages a successful web search step found. */
 export function searchPages(block: ToolBlock): FoundPage[] {
-	if (block.name !== 'mcp__supacrawl__supacrawl_search' || block.isError) return [];
-	const found = parse(block.result) as { results?: unknown } | undefined;
-	if (!Array.isArray(found?.results)) return [];
+	if (block.name !== 'mcp__supacrawl__supacrawl_search' || block.isError || block.result === undefined) return [];
+	const found = searchResult(block.result);
+	if (found.kind !== 'success') return [];
 	const pages: FoundPage[] = [];
-	for (const item of found.results as Array<Record<string, unknown>>) {
+	for (const item of found.data) {
 		if (typeof item !== 'object' || item === null || !isWeb(item.url)) continue;
 		const host = hostOf(item.url);
 		const title = [item.title, host].find((t) => typeof t === 'string' && t.trim()) as string;

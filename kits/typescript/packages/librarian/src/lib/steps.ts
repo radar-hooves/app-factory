@@ -12,6 +12,7 @@
 import { fill, type ChatCopy } from './copy';
 import type { ActivityStep, Block, ToolBlock } from './transcript.svelte';
 import type { Written } from './written';
+import { searchResult } from './web-sources';
 
 export type StepKind =
 	| 'attachment'
@@ -208,9 +209,10 @@ export function stepMeta(block: Block, words: ChatCopy): string {
 		return list.length === 1 ? words.stepFoundOne : fill(words.stepFound, { n: list.length });
 	}
 	if (block.name === 'mcp__supacrawl__supacrawl_search') {
-		const found = (parse(block.result) as { results?: unknown } | undefined)?.results;
-		if (!Array.isArray(found)) return '';
-		return found.length === 1 ? words.stepPageRead : fill(words.stepPagesRead, { n: found.length });
+		const found = searchResult(block.result);
+		if (found.kind === 'malformed') return 'Expected an MCP data array in the search reply.';
+		if (found.kind === 'failure') return words.stepFailed;
+		return found.data.length === 1 ? words.stepPageRead : fill(words.stepPagesRead, { n: found.data.length });
 	}
 	return '';
 }

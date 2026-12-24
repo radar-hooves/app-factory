@@ -42,10 +42,13 @@ export const WEB_TURN: AgentEvent[] = [
 	said(
 		'w1',
 		JSON.stringify({
-			results: [
-				{ title: 'Pay rise announced', url: 'https://www.defence.gov.au/news/pay-rise' },
-				{ title: 'Allowances', url: 'https://example.org/allowances#top' }
-			]
+			success: true,
+			data: [
+				{ title: 'Pay rise announced', url: 'https://www.defence.gov.au/news/pay-rise', description: 'Pay news', source_type: 'web' },
+				{ title: 'Allowances', url: 'https://example.org/allowances#top', description: 'Allowance news', source_type: 'web' }
+			],
+			error: null,
+			health: null
 		})
 	),
 	assistant(use('w2', 'mcp__supacrawl__supacrawl_scrape', { url: 'https://example.org/allowances' })),
