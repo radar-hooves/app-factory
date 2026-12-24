@@ -31,6 +31,8 @@ class ChoreState(Base):
 
     name: Mapped[str] = mapped_column(String(100), primary_key=True)
     next_due: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # When the standing silence was last alerted; null when none stands.
+    silence_raised_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class ChoreRun(Base):

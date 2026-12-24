@@ -6,6 +6,11 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: an app's chores say when they go silent, and tell a job that failed once from one failing for days (consumer: a household app, moving its own loops onto the runner). A chore owed a finished run for longer than its new `margin` (an hour unless declared) raises `chore:<name>:silent`, whether it was never claimed, is stuck, or lost its process; every process watches every chore, and the next finish clears it. A failure or silence that stands alerts again at 1, 2, 4, 8 and 16 days, and a standing failure's title and body say for how long and how many runs; it alerted once, ever. Running at a household time of day is `At`, released in v2026.12.43. One new nullable column, `chores.silence_raised_at`; no new table. Consumer must change:
+
+- Take the Copier update, repoint the new migration's `down_revision` at the app's own head, and regenerate `.template-parity.json`. Existing declarations are unchanged.
+- A chore whose run can take longer than an hour declares `margin=timedelta(hours=...)`, or it is called silent while it works.
+
 Need: two desktop apps behave like proper Mac apps in the same way (consumers: both desktop apps). `desktop-shell` 0.5.0 gives an app the Mac menu bar (`menus::bar`), the menu of its menu-bar icon in one order (`menus::tray`), one Settings window that Command-comma and both menus open (`settings::open`, at a named tab if asked) and a Dock icon that follows its open windows (`dock::show`). `@poodle64/ui` 2026.12.30 gives that window its look: `SettingsWindow`, a row of icon tabs, and `SettingsGroup`, a boxed panel of `SettingsRow`s. The app passes its own items as ordinary Tauri menu items and handles them in its own `on_menu_event`. `menus::bar` and `dock::show` do nothing on Windows and Linux. `kits/rust/mac-example` is a small app that uses all of it, and `drive.swift` beside it proves it on a Mac.
 
 A desktop app must change, to adopt it:

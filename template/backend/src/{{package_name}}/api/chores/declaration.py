@@ -46,6 +46,9 @@ class Chore:
     chore: its class (`operational` or `application`), whether it changes
     anything (False: it notifies only), and the R ladder (R0 read-only, R1
     recommend, R2 auto-fix bounded).
+
+    `margin` is how long a run may stay unfinished, after it was due or started,
+    before the chore is called silent; declare more for a run that takes longer.
     """
 
     name: str
@@ -55,6 +58,7 @@ class Chore:
     kind: Literal["operational", "application"]
     acts: bool
     autonomy: Literal["R0", "R1", "R2"]
+    margin: timedelta = timedelta(hours=1)
 
 
 # The event that stops this process's `runner.supervise`, held here so a chore can
@@ -74,7 +78,7 @@ def current_stopping() -> asyncio.Event:
 
 
 def validate(chores: Iterable[Chore]) -> None:
-    """Refuse a name that is malformed or declared twice, a period that is not positive, and a bad `At`.
+    """Refuse a name that is malformed or declared twice, a period or margin that is not positive, and a bad `At`.
 
     Raises:
         RuntimeError: naming the chore and the fault.
@@ -89,6 +93,8 @@ def validate(chores: Iterable[Chore]) -> None:
         if chore.name in seen:
             raise RuntimeError(f"chore {chore.name!r} is declared twice")
         seen.add(chore.name)
+        if chore.margin <= timedelta(0):
+            raise RuntimeError(f"chore {chore.name!r}: the margin must be greater than zero")
         if isinstance(chore.period, At):
             _validate_cron(chore.name, chore.period.cron)
         elif chore.period <= timedelta(0):

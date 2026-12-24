@@ -28,7 +28,7 @@ none of them behaves exactly as it does today.
     every process it runs, each a `Chore` (`api/chores/declaration.py`): a name,
     a no-argument `run_once` returning a note, a period, and the self-management
     index's facts. `api/chores/runner.py` runs them, records every run and
-    raises an alert through the alerts slice when one starts failing.
+    raises an alert through the alerts slice when one starts failing or goes silent.
   - `LIVE_CHECKS: tuple[Callable[[], bool], ...]` — in-process checks
     `/api/system/live` runs, which the container healthcheck polls: a check that
     returns False or raises turns the container unhealthy, so Docker restarts it.

@@ -45,6 +45,8 @@ USERINFO_URL = "https://idp.test/application/o/userinfo/"
 {%- endif %}
 
 ONE_DAY = datetime.timedelta(days=1)
+ONE_HOUR = datetime.timedelta(hours=1)
+DAILY = At("0 7 * * *")
 
 Declare = Callable[..., Chore]
 
@@ -53,9 +55,17 @@ def _chore(
     name: str = "probe",
     run_once: Callable[[], Any] = lambda: "did it",
     period: datetime.timedelta | At = ONE_DAY,
+    margin: datetime.timedelta = ONE_HOUR,
 ) -> Chore:
     return Chore(
-        name=name, run_once=run_once, period=period, purpose="A probe.", kind="operational", acts=False, autonomy="R0"
+        name=name,
+        run_once=run_once,
+        period=period,
+        purpose="A probe.",
+        kind="operational",
+        acts=False,
+        autonomy="R0",
+        margin=margin,
     )
 
 
@@ -127,8 +137,11 @@ def _fail(chore: Chore, note: str = "boom") -> None:
 # ── Once per period ──────────────────────────────────────────────────────────
 
 
-def test_claimers_at_once_start_one_run(chore_tables: None) -> None:
-    chore = _chore()
+@pytest.mark.parametrize("period", [ONE_DAY, DAILY], ids=["interval", "at"])
+def test_claimers_at_once_start_one_run(chore_tables: None, period: datetime.timedelta | At) -> None:
+    chore = _chore(period=period)
+    if isinstance(period, At):
+        _set_next_due(_slot(ago=ONE_DAY * 2))
     barrier = threading.Barrier(8)
     started: list[ChoreRun | None] = []
 
@@ -590,8 +603,6 @@ async def test_shutdown_interrupts_a_run_cancelled_while_it_records_before_its_c
 
 # ── At a wall-clock time ─────────────────────────────────────────────────────
 
-DAILY = At("0 7 * * *")
-
 
 def _zone() -> ZoneInfo:
     return ZoneInfo(get_settings().display_timezone)
@@ -711,9 +722,9 @@ async def test_an_at_chore_lists_its_schedule_in_place_of_an_interval(client: As
 # ── Alerts: once per distinct state ──────────────────────────────────────────
 
 
-def _alert() -> Any:
+def _alert(key: str = "chore:probe") -> Any:
     with get_session_factory()() as session:
-        return session.scalars(select(Alert).where(Alert.key == "chore:probe")).one_or_none()
+        return session.scalars(select(Alert).where(Alert.key == key)).one_or_none()
 
 
 def _read_the_alert() -> None:
@@ -798,7 +809,314 @@ def test_an_interrupted_run_neither_raises_nor_clears_the_alert(chore_tables: No
 
     assert _alert() is not None
     assert _load()[-1].outcome == INTERRUPTED
+
+
+def test_a_standing_failure_alerts_again_at_each_stage(chore_tables: None) -> None:
+    chore = _chore()
+    _fail(chore)
+    assert _alert().title == "probe failed"
+
+    def _fail_after(passed: datetime.timedelta) -> Any:
+        _read_the_alert()
+        _age(passed)
+        _make_due()
+        _fail(chore)
+        return _alert()
+
+    assert _fail_after(datetime.timedelta(0)).read_at is not None
+    for runs, title in [(3, "1 day"), (4, "2 days"), (5, None), (6, "4 days")]:
+        alert = _fail_after(ONE_DAY)
+        if title is None:
+            assert alert.read_at is not None
+            # An interrupted run neither breaks the streak nor counts in it.
+            _make_due()
+            assert runner._begin(chore, SCHEDULE, None) is not None
+            runner._interrupt_all()
+            continue
+        assert (alert.read_at, alert.title) == (None, f"probe has been failing for {title}")
+        began = _load()[0].started_at.astimezone(_zone())
+        assert f"boom\n{runs} runs in a row have failed since {began:%d/%m/%Y}." in alert.body
+
+    _make_due()
+    run = runner._begin(chore, SCHEDULE, None)
+    assert run is not None
+    runner._finish(chore, run.id, SUCCEEDED, None)
+    runner._unlock("probe")
+    _make_due()
+    _fail(chore)
+    assert _alert().title == "probe failed"
 {%- endif %}
+
+
+# ── Silence ──────────────────────────────────────────────────────────────────
+
+
+def _age(by: datetime.timedelta) -> None:
+    """Let `by` pass for the probe, by moving everything stored about it that far back."""
+    with get_engine().begin() as connection:
+        connection.execute(
+            text("UPDATE chore_runs SET started_at = started_at - :by, ended_at = ended_at - :by"), {"by": by}
+        )
+        connection.execute(
+            text("UPDATE chores SET next_due = next_due - :by, silence_raised_at = silence_raised_at - :by"), {"by": by}
+        )
+
+
+def _silence_raised() -> datetime.datetime | None:
+    with get_engine().connect() as connection:
+        query = text("SELECT silence_raised_at FROM chores WHERE name = 'probe'")
+        raised: datetime.datetime | None = connection.execute(query).scalar_one()
+    return raised
+
+
+def _overdue() -> None:
+    """Leave the probe due two hours ago, with nobody having claimed it."""
+    _set_next_due(datetime.datetime.now(datetime.UTC) - ONE_HOUR * 2)
+
+
+@pytest.mark.parametrize("margin", [ONE_HOUR, ONE_HOUR * 6], ids=["default", "declared"])
+def test_a_run_that_never_finishes_alerts_once_past_its_margin(chore_tables: None, margin: datetime.timedelta) -> None:
+    chore = _chore(margin=margin)
+    assert runner._begin(chore, SCHEDULE, None) is not None
+
+    _age(margin - datetime.timedelta(minutes=1))
+    runner._watch((chore,))
+    assert _silence_raised() is None
+
+    _age(datetime.timedelta(minutes=2))
+    runner._watch((chore,))
+    raised = _silence_raised()
+    assert raised is not None
+{%- if 'alerts' not in omitted_slices %}
+    alert = _alert("chore:probe:silent")
+    assert (alert.title, alert.read_at) == ("probe has gone silent", None)
+    started = _load()[0].started_at.astimezone(_zone())
+    assert f"{started:%d/%m/%Y %H:%M} has not finished." in alert.body
+    assert "A probe." in alert.body
+    _read_the_alert()
+{%- endif %}
+
+    runner._watch((chore,))
+    assert _silence_raised() == raised
+{%- if 'alerts' not in omitted_slices %}
+    assert _alert("chore:probe:silent").read_at is not None
+{%- endif %}
+
+
+def test_a_silence_standing_for_a_day_alerts_again_once(chore_tables: None) -> None:
+    chore = _chore()
+    _overdue()
+    runner._watch((chore,))
+{%- if 'alerts' not in omitted_slices %}
+    _read_the_alert()
+{%- endif %}
+
+    _age(ONE_DAY)
+    before = _silence_raised()
+    runner._watch((chore,))
+    again = _silence_raised()
+    assert before is not None
+    assert again is not None
+    assert again > before
+{%- if 'alerts' not in omitted_slices %}
+    assert _alert("chore:probe:silent").read_at is None
+    _read_the_alert()
+{%- endif %}
+
+    runner._watch((chore,))
+    assert _silence_raised() == again
+{%- if 'alerts' not in omitted_slices %}
+    assert _alert("chore:probe:silent").read_at is not None
+{%- endif %}
+
+
+def test_an_at_chore_caught_up_after_a_restart_is_not_called_silent(chore_tables: None) -> None:
+    chore = _chore(period=DAILY)
+    _set_next_due(_slot(ago=ONE_DAY * 4))
+    assert runner._begin(chore, SCHEDULE, None) is not None
+
+    runner._watch((chore,))
+
+    assert _silence_raised() is None
+
+
+def test_a_chore_with_no_row_is_enrolled_and_one_nobody_claims_is_silent(chore_tables: None) -> None:
+    chore = _chore()
+    runner._watch((chore,))
+    assert _silence_raised() is None
+
+    _overdue()
+    runner._watch((chore,))
+
+    assert _silence_raised() is not None
+{%- if 'alerts' not in omitted_slices %}
+    assert _alert("chore:probe:silent") is not None
+{%- endif %}
+
+
+@pytest.mark.parametrize("outcome", [SUCCEEDED, FAILED])
+def test_the_next_finish_ends_a_silence_and_a_later_one_alerts_again(chore_tables: None, outcome: str) -> None:
+    chore = _chore()
+
+    def _hang() -> ChoreRun:
+        _make_due()
+        run = runner._begin(chore, SCHEDULE, None)
+        assert run is not None
+        _age(ONE_HOUR * 2)
+        runner._watch((chore,))
+        assert _silence_raised() is not None
+{%- if 'alerts' not in omitted_slices %}
+        assert _alert("chore:probe:silent").read_at is None
+{%- endif %}
+        return run
+
+    runner._watch((chore,))
+    run = _hang()
+    runner._finish(chore, run.id, outcome, None)
+    runner._unlock("probe")
+
+    assert _silence_raised() is None
+{%- if 'alerts' not in omitted_slices %}
+    assert _alert("chore:probe:silent") is None
+{%- endif %}
+    _hang()
+
+
+def test_scheduled_runs_interrupted_every_time_are_silent_after_a_period_and_its_margin(chore_tables: None) -> None:
+    chore = _chore(period=ONE_HOUR)
+    step = datetime.timedelta(minutes=40)
+
+    def _rerun() -> ChoreRun:
+        _make_due()
+        run = runner._begin(chore, SCHEDULE, None)
+        assert run is not None
+        return run
+
+    for _ in range(2):
+        _rerun()
+        runner._interrupt_all()
+        _age(step)
+    # A rerun in flight and nothing overdue: only the first interruption can be what is owed.
+    run = _rerun()
+    _age(step - datetime.timedelta(minutes=1))
+    runner._watch((chore,))
+    assert _silence_raised() is None
+
+    _age(datetime.timedelta(minutes=2))
+    runner._watch((chore,))
+    assert _silence_raised() is not None
+
+    # A finish settles the interruptions before it.
+    runner._finish(chore, run.id, SUCCEEDED, None)
+    runner._unlock("probe")
+    _make_due()
+    runner._watch((chore,))
+    assert _silence_raised() is None
+
+
+def test_an_interrupted_hand_run_leaves_nothing_owed(chore_tables: None) -> None:
+    chore = _chore()
+    runner._watch((chore,))
+    assert runner._begin(chore, HAND, None) is not None
+    runner._interrupt_all()
+    _age(ONE_DAY * 2)
+    _make_due()
+
+    runner._watch((chore,))
+
+    assert _silence_raised() is None
+
+
+@pytest.mark.parametrize("edited", [False, True], ids=["rerun in flight", "schedule edited to weekly"])
+def test_an_interrupted_at_run_is_not_owed_before_the_next_slot(chore_tables: None, edited: bool) -> None:
+    # Daily at the time it was two hours ago, so the next slot is tomorrow's whenever this runs.
+    slot = (datetime.datetime.now(_zone()) - ONE_HOUR * 2).replace(second=0, microsecond=0)
+    chore = _chore(period=At(f"{slot.minute} {slot.hour} * * *"))
+    _set_next_due(slot)
+    assert runner._begin(chore, SCHEDULE, None) is not None
+    runner._interrupt_all()
+    with get_engine().begin() as connection:
+        connection.execute(text("UPDATE chore_runs SET started_at = :at"), {"at": slot})
+
+    if edited:
+        weekday = (slot + ONE_DAY * 3).isoweekday() % 7
+        chore = _chore(period=At(f"{slot.minute} {slot.hour} * * {weekday}"))
+        assert runner._begin(chore, SCHEDULE, None) is None
+        assert _next_due() > datetime.datetime.now(datetime.UTC)
+    else:
+        assert runner._begin(chore, SCHEDULE, None) is not None
+    runner._watch((chore,))
+
+    assert _silence_raised() is None
+
+
+def test_watchers_at_once_report_a_silence_once(chore_tables: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    chore = _chore()
+    _overdue()
+    errors: list[object] = []
+    monkeypatch.setattr(runner.logger, "error", lambda *args: errors.append(args))
+    barrier = threading.Barrier(8)
+
+    def _watcher() -> None:
+        barrier.wait()
+        runner._watch((chore,))
+
+    threads = [threading.Thread(target=_watcher) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert len(errors) == 1
+
+
+def test_a_run_finishing_as_the_watch_looks_is_not_called_silent(
+    chore_tables: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    chore = _chore()
+    run = runner._begin(chore, SCHEDULE, None)
+    assert run is not None
+    _age(ONE_HOUR * 2)
+    silent_since = runner._silent_since
+
+    def _then_finish(session: Session, probe: Chore) -> Any:
+        looked = silent_since(session, probe)
+        assert looked is not None
+        monkeypatch.setattr(runner, "_silent_since", silent_since)
+        runner._finish(probe, run.id, SUCCEEDED, None)
+        return looked
+
+    monkeypatch.setattr(runner, "_silent_since", _then_finish)
+    runner._watch((chore,))
+
+    assert _silence_raised() is None
+{%- if 'alerts' not in omitted_slices %}
+    assert _alert("chore:probe:silent") is None
+{%- endif %}
+
+
+async def test_the_supervisor_still_watches_when_claiming_fails(
+    declare: Declare, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    declare(_chore())
+    _overdue()
+
+    async def _consider(chore: Chore) -> None:
+        raise RuntimeError("claiming failed")
+
+    monkeypatch.setattr(runner, "_consider", _consider)
+    monkeypatch.setattr(runner, "_FACTORY_CHORES", ())
+    monkeypatch.setattr(runner, "MAX_TICK_SECONDS", 0.01)
+    monkeypatch.setattr(runner.get_settings(), "debug", False)
+    stopping = asyncio.Event()
+    supervising = asyncio.create_task(runner.supervise(stopping))
+    try:
+        async with asyncio.timeout(10):
+            while _silence_raised() is None:
+                await asyncio.sleep(0.02)
+    finally:
+        stopping.set()
+        await asyncio.wait_for(supervising, timeout=5)
 
 
 # ── Declaring ────────────────────────────────────────────────────────────────
@@ -812,6 +1130,7 @@ def test_an_interrupted_run_neither_raises_nor_clears_the_alert(chore_tables: No
         ([_chore("two"), _chore("two")], "declared twice"),
         ([_chore(period=datetime.timedelta(0))], "greater than zero"),
         ([_chore(period=datetime.timedelta(seconds=-1))], "greater than zero"),
+        ([_chore(margin=datetime.timedelta(0))], "margin must be greater than zero"),
     ],
 )
 def test_an_invalid_declaration_refuses_startup(

@@ -1,6 +1,6 @@
 # Chores
 
-A chore is a function an app declares with a period: an interval, or `At` a wall-clock time. It runs once per period or slot across every process the app runs (all gunicorn workers, and an app's own worker process where one exists), never once per worker. Every run is recorded; a failing one raises an alert once; the operator or an agent can run one by hand. Code: `api/chores/`, `mcp/dispatchers/chores.py`. An app that omits `users` (nothing to gate the routes on) or has no tool to spare omits `chores`: the routes and the tool leave the render, and the runner, tables and declared chores stay.
+A chore is a function an app declares with a period: an interval, or `At` a wall-clock time. It runs once per period or slot across every process the app runs (all gunicorn workers, and an app's own worker process where one exists), never once per worker. Every run is recorded; a failing or silent one raises an alert; the operator or an agent can run one by hand. Code: `api/chores/`, `mcp/dispatchers/chores.py`. An app that omits `users` (nothing to gate the routes on) or has no tool to spare omits `chores`: the routes and the tool leave the render, and the runner, tables and declared chores stay.
 
 The word is the one yggdrasil's trove runner uses (`Job(run_once, interval)`). "Jobs" already means agent jobs here.
 
@@ -16,11 +16,17 @@ class Chore:
     kind: Literal["operational", "application"]
     acts: bool         # False: notifies only
     autonomy: Literal["R0", "R1", "R2"]
+    margin: timedelta = timedelta(hours=1)  # how late a finished run may be before the chore is silent
 ```
 
 `run_once` takes no arguments and returns the run's note: what it did, or why it did nothing. A sync one runs in a thread; an async one is awaited on the loop of the process that claimed it (the agent slice's sweeps are async). It opens its own session with `get_session_factory()`.
 
-An app lists its own in `app_hooks.CHORES`, an optional hook read with `getattr`, so `main.py` is never edited. The declared set is the factory's chores (the agent slice's `agent-orphans`, `agent-lessons`, `agent-retention`, each every 60 s, rendered only with that slice) plus the app's. `create_app()` refuses to start with a `RuntimeError` on a malformed or duplicate name, a period that is not positive, or an `At` that is not a five-field cron expression with a slot.
+An app lists its own in `app_hooks.CHORES`, an optional hook read with `getattr`, so `main.py` is never edited. The declared set is the factory's chores (the agent slice's `agent-orphans`, `agent-lessons`, `agent-retention`, each every 60 s, rendered only with that slice) plus the app's. `create_app()` refuses to start with a `RuntimeError` on a malformed or duplicate name, a period that is not positive, a margin that is not positive, or an `At` that is not a five-field cron expression with a slot.
+
+```python
+Chore(name="bank-read", period=At("0 3 * * *"), margin=timedelta(hours=2), ...)  # 03:00 household time; may take 2 h
+Chore(name="order-pull", period=timedelta(hours=3), ...)                         # every 3 h; silent an hour after it is owed
+```
 
 ## Once per period
 
@@ -47,7 +53,7 @@ every worker, every tick (min(15 s, shortest period))
 - **Shutdown** (`runner.shutdown()`, from the lifespan, engine still open) cancels this process's async runs, marks every run it holds `interrupted`, puts a scheduled run's `next_due` back to now at the latest, so the period it claimed runs again on the next process to look, and releases its locks. The supervisor claims nothing once it is stopping. A sync thread cannot be stopped; its record attempt finds the run settled and changes nothing.
 - An app's own worker process joins the same claim with `await chores.supervise(stopping)`.
 
-Tables `chores` (`name`, `next_due`) and `chore_runs` (`id`, `chore`, `trigger` `schedule|hand`, `actor`, `started_at`, `ended_at`, `outcome` `running|succeeded|failed|interrupted`, `note`). Neither is workspace-scoped (`db/registry.py`).
+Tables `chores` (`name`, `next_due`, `silence_raised_at`) and `chore_runs` (`id`, `chore`, `trigger` `schedule|hand`, `actor`, `started_at`, `ended_at`, `outcome` `running|succeeded|failed|interrupted`, `note`). Neither is workspace-scoped (`db/registry.py`).
 
 ## At a wall-clock time
 
@@ -59,11 +65,27 @@ Tables `chores` (`name`, `next_due`) and `chore_runs` (`id`, `chore`, `trigger` 
 | a slot that has come, however long ago                 | runs once; moves to the next slot          |
 | anything else but the next slot (the schedule changed) | moves to the next slot; no run             |
 
-A time daylight saving skips runs as the clock jumps forward; a repeated time runs once. A hand run leaves `next_due` alone. A catch-up runs however late it is, so a job that is worthless after its hour checks the time itself.
+The time is the household's wall clock on both sides of a clock change: a time daylight saving skips runs as the clock jumps forward; a repeated time runs once, at the first. A hand run leaves `next_due` alone. A catch-up runs however late it is, so a job that is worthless after its hour checks the time itself.
 
 ## Alerts
 
-Through the alerts slice's in-process producer API, once per distinct state: `chore:<name>` is raised only when a run fails (or an orphan is settled failed) and the previous result was a success, there was no previous result, or the failure note changed; every `succeeded` run clears it. `interrupted` raises and clears nothing. Calling `raise_alert` on every failing run would mark it unread every period. With the alerts slice omitted the calls render out and a failure is logged at ERROR; the run row is still the record.
+Two, through the alerts slice's in-process producer API. Each is raised once per distinct state, never once per run or tick, which would mark it unread every period. With the alerts slice omitted both are logged at ERROR.
+
+A fault that stands reaches a new state, and alerts again, at 1, 2, 4, 8 and 16 days. That tells a job that failed once from one failing for days, and stops short of a daily nag.
+
+**Failing, `chore:<name>`.** Raised when a run fails (or an orphan is settled failed) and the previous result was a success, there was none, the failure note changed, or the streak of failures reached a new state. "bank-read failed" in the first day; after it "bank-read has been failing for 4 days", with how many runs in a row have failed and since when. Any `succeeded` run clears it; `interrupted` raises, clears and counts for nothing. A streak is read from `chore_runs`, so it reaches back 30 days at most.
+
+**Silent, `chore:<name>:silent`.** Raised when the chore has been owed a finished run for longer than its `margin`, whatever the cause. Any finish, good or failed, clears it. A run is owed since the earliest of:
+
+| What stands                                                            | Owed since                               | Catches                                                     |
+| ---------------------------------------------------------------------- | ---------------------------------------- | ----------------------------------------------------------- |
+| `next_due` has passed                                                  | `next_due`                               | nobody claims it: never started, the claim failing          |
+| a run is still `running`                                               | its start                                | stuck, or its process killed (no wait for the next period)  |
+| scheduled runs `interrupted`, none finished since the last finished run | the period or slot after the oldest one  | every run cut short by a restart                            |
+
+Every process looks at every chore each tick, on the database clock, whether or not claiming worked, so the alarm needs neither the run nor the process it watches. `chores.silence_raised_at`, written under a row lock, makes it one alert across processes. A run caught up after an outage is owed from its own start, so it raises nothing. If every process is gone, nothing inside the app can say so: `/api/system/live` and the container healthcheck do.
+
+A chore whose run takes longer than an hour declares a longer `margin`.
 
 ## By hand
 
