@@ -742,6 +742,47 @@ describe('Sharing an answer', () => {
 	});
 });
 
+describe('A read that failed', () => {
+	const down = async () => ({
+		error: { error: 'network_error' },
+		response: new Response(null, { status: 503 })
+	});
+
+	afterEach(() => {
+		page.params = { persona: 'outrider' };
+		fake.GET.mockImplementation(routes);
+	});
+
+	it('is said on a persona page, with a retry, and never as no access', async () => {
+		forgetAgent();
+		fake.GET.mockImplementation(down);
+		at('/chat/outrider');
+		const retry = await screen.findByRole('button', { name: 'Try again' });
+		expect(screen.queryByText('Nothing to ask here')).toBeNull();
+
+		fake.GET.mockImplementation(routes);
+		await fireEvent.click(retry);
+		expect(await screen.findByRole('textbox')).toBeInTheDocument();
+	});
+
+	it("is said on a shared answer's page, with a retry, and never as not shared", async () => {
+		fake.GET.mockImplementation(async (path: string) =>
+			path === '/api/agent/personas'
+				? { data: [PERSONA], response: new Response(null, { status: 200 }) }
+				: down()
+		);
+		page.params = { persona: 'outrider', conversation: 'c1', turn: '0' };
+		page.url = new URL('http://localhost/chat/outrider/answers/c1/0');
+		render(SharedPage);
+		const retry = await screen.findByRole('button', { name: 'Try again' });
+		expect(screen.queryByText('This answer is not shared')).toBeNull();
+
+		fake.GET.mockImplementation(routes);
+		await fireEvent.click(retry);
+		expect(await screen.findByTestId('app-turn')).toBeInTheDocument();
+	});
+});
+
 describe("A shared answer's page", () => {
 	function shared() {
 		page.params = { persona: 'outrider', conversation: 'c1', turn: '0' };

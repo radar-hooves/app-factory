@@ -482,7 +482,7 @@
         },
         {
           "name": "ErrorState",
-          "props": "message, action?",
+          "props": "message, onretry?, retryLabel?, action?",
           "insteadOf": "a hand-built error message with a retry button"
         }
       ]

@@ -471,6 +471,39 @@
 	}
 }
 
+/* A select's value ends inside its box, on one line with an ellipsis; the open
+   list shows the whole of it. Words, with or without an icon, truncate as one
+   run of text; elements (a dot and a name) sit in a row and each truncates. */
+@layer components {
+	:is([data-slot='select-label'], [data-slot='select-trigger'] [data-slot='select-value']) {
+		display: flex;
+		flex: 1 1 auto;
+		align-items: center;
+		gap: 0.375rem;
+		min-width: 0;
+		overflow: hidden;
+		white-space: nowrap;
+		text-align: start;
+	}
+
+	:is([data-slot='select-label'], [data-slot='select-trigger'] [data-slot='select-value']) > :not(svg) {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	:is([data-slot='select-label'], [data-slot='select-trigger'] [data-slot='select-value']):not(:has(> :not(svg))) {
+		display: block;
+		text-overflow: ellipsis;
+	}
+
+	:is([data-slot='select-label'], [data-slot='select-trigger'] [data-slot='select-value']):not(:has(> :not(svg))) > svg {
+		display: inline-block;
+		margin-inline-end: 0.25rem;
+		vertical-align: -0.125em;
+	}
+}
+
 @layer base {
 	/**
 	 * A scroller is a containing block. `sr-only` is absolutely positioned and
@@ -1489,6 +1522,13 @@
 
 	.ds-page[data-page='tool'][data-aside='column'] > .ds-page-main {
 		max-width: var(--ds-page-tool-main);
+	}
+
+	/* A list takes the frame: it chooses its columns by its own width and draws
+	   them side by side, so a cap here cuts the last ones off beside empty
+	   ground. */
+	.ds-page[data-page='tool'][data-aside='column'] > .ds-page-main:has([data-slot='record-list'], [data-slot='ledger']) {
+		max-width: none;
 	}
 
 	/* The pane: flush against the rail, as wide as the rail and folded as

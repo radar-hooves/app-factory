@@ -37,6 +37,7 @@
 	let running = $state<string | null>(null);
 	let selected = $state<string | null>(null);
 	let runs = $state<Run[] | 'loading'>('loading');
+	let runsFailure = $state<string | null>(null);
 
 	const canRun = $derived(auth.can('admin', true));
 
@@ -90,13 +91,13 @@
 	async function loadRuns(name: string) {
 		selected = name;
 		runs = 'loading';
+		runsFailure = null;
 		const { data, error } = await api.GET('/api/chores/{name}/runs', {
 			params: { path: { name }, query: { limit: RECENT_RUNS } }
 		});
 		if (selected !== name) return;
 		if (error || !data) {
-			toastApiError(error, 'Could not load the runs');
-			runs = [];
+			runsFailure = describeApiError(error, 'Could not load the runs');
 			return;
 		}
 		runs = data;
@@ -125,11 +126,7 @@
 {#if loading}
 	<LoadingState message="Loading chores…" />
 {:else if failure}
-	<ErrorState message={failure}>
-		{#snippet action()}
-			<Button variant="outline" onclick={load}>Try again</Button>
-		{/snippet}
-	</ErrorState>
+	<ErrorState message={failure} onretry={load} />
 {:else if chores.length === 0}
 	<EmptyState
 		icon={ClockClockwise}
@@ -272,7 +269,9 @@
 
 	<PageAside label="Recent runs" icon={ArrowsClockwise}>
 		<Panel title={selected ?? ''} subtitle="Recent runs" icon={ArrowsClockwise}>
-			{#if runs === 'loading'}
+			{#if runsFailure}
+				<ErrorState message={runsFailure} class="p-4" onretry={() => loadRuns(selected ?? '')} />
+			{:else if runs === 'loading'}
 				<LoadingState message="Loading runs…" />
 			{:else if runs.length === 0}
 				<p class="text-muted-foreground text-sm">No runs recorded.</p>

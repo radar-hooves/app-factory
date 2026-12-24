@@ -128,7 +128,9 @@ async function data<T>(
 	if (response.status === 422 && error && typeof error === 'object' && 'detail' in error) {
 		throw Object.assign(new Error('HTTP 422'), { status: 422, detail: error.detail });
 	}
-	if (error !== undefined || !response.ok) throw new Error(`HTTP ${response.status}`);
+	if (error !== undefined || !response.ok) {
+		throw Object.assign(new Error(`HTTP ${response.status}`), { status: response.status });
+	}
 	return data as T;
 }
 
