@@ -203,6 +203,9 @@ test('a person granted a seat chooses the shared workspace, and every request ca
 	await name.fill(' ');
 	await rename.click();
 	await expect(name).toHaveAccessibleDescription('Name is required');
+	// Leaving the field raises that message before the submit has answered, and the
+	// answer writes the blank back. The cursor returning says it has.
+	await expect(name).toBeFocused();
 	await name.fill(renamed);
 	await rejectNextField(page, `**/api/workspaces/${own.id}`, 'name', '');
 	await rename.click();
