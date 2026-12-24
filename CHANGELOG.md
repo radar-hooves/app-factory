@@ -16,8 +16,6 @@ A desktop app must change, to adopt it:
 - An app that forces light or dark sets it on the app, not the page alone: `setTheme` from `@tauri-apps/api/app`, or `AppHandle::set_theme`. A dark page in a light window has black window buttons.
 - `CFBundleAllowMixedLocalizations` in `src-tauri/Info.plist` puts the items macOS adds itself in the Mac's own English ("Minimise All", "Centre").
 
-||||||| 16f4a8e8
-
 Need: main's run does not repeat a library `sweep` that a branch's green landing-gate run passed on the identical tree (consumer: two household monorepos). A sweep that runs whole and green names a step `swept <library> with <pipeline digest>`; a later plan skips that sweep only on a successful step of that name in a successful job of a green non-pull-request run, on the very same tree and under the same pipeline scripts, workflow and `uv`, and never for a pull request or a roll. A check leg marks nothing, and every reused test, pre-commit job and sweep is now listed in the plan's reasons. A sweep no longer type-checks a dependent that has its own leg in the run, though its contract suite is still told of all of them. Tested in `plan_test.py`. Consumer must change: nothing; the pipeline reaches every caller at `@main`.
 
 Need: the factory's self-test and kit checks run on whichever Linux runner is free (consumer: the factory's own CI, queued on one loaded host). The self-test and the TypeScript kit's build ask for `linux`, publishing the Python kit asks for `release`, and no file names the package index by address: the workspace carries a placeholder that `tools/house-index.sh` swaps for `UV_INDEX_GODSWOOD_URL`. Consumer must change: nothing in an app; a developer of the Python kits sets `UV_INDEX_GODSWOOD_URL`.
