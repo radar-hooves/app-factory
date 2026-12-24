@@ -6,7 +6,9 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
-Need: a page has one level-1 heading, and its actions sit with the bar's right-hand controls (consumers: two household apps, app-factory#293). A titled `PageHeader` is the page's heading and `AppShell` leaves out its hidden one; `ShellActions` buttons no longer float mid-bar. Both are in `@poodle64/ui` and reach an app with the release of that package that carries them. Consumer must change: take that `@poodle64/ui` version. A test that finds the heading of a titled page by `data-testid="ds-page-heading"` asks for the level-1 heading role instead.
+Need: a write is sent once when a reused connection drops (consumer: every app that calls a vendor). The template asks for `api-common` 2026.12.24053749, the first version that does. Consumer must change: take the Copier update and `uv lock --upgrade-package api-common`.
+
+Need: a page has one level-1 heading, and its actions sit with the bar's right-hand controls (consumers: two household apps, app-factory#293). A titled `PageHeader` is the page's heading and `AppShell` leaves out its hidden one; `ShellActions` buttons no longer float mid-bar. The template asks for `@poodle64/ui` 2026.12.31, which carries both, and the stamped `shell.spec.ts` finds the heading by its role. Consumer must change: take the Copier update. An app's own test that finds the heading of a titled page by `data-testid="ds-page-heading"` asks for the level-1 heading role instead.
 
 Need: the browser suite and the layout gate of a stamped app never fail because another checkout of the same app is running its own on that machine (consumer: the factory's self-test, and a household app whose checkouts share a host). Each run takes a free port for its Vite server, unless `<APP>_E2E_PORT` names one, as it already did for its backend; the chat spec's `tests/e2e/chat/serve.sh` does the same for its two fakes. The `frontend_e2e_port` answer is gone, and copier drops it from `.copier-answers.yml`. Consumer must change:
 

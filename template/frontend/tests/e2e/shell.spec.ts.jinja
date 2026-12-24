@@ -45,11 +45,10 @@ test('the top bar search control opens the command palette', async ({ page }) =>
 
 // Every route the factory stamps sits under routes/(protected)/, so it renders inside
 // this app's own frame and behind the session guard with no move, whatever the
-// app has put in the frame (app-factory#6). The page body carries no title of its
-// own: the shell's last crumb names the page in the document's one heading, in the
-// top bar's banner (data-testid ds-page-heading, visually hidden). That crumb is
-// the rail's row for the path where the app has one, else the route's `title`, so
-// a case waits for that heading to name SOME page, and for the main landmark the
+// app has put in the frame (app-factory#6). A page has one level-1 heading: its own
+// titled PageHeader, or else the shell's visually hidden one, named by the last
+// crumb: the rail's row for the path where the app has one, else the route's `title`.
+// A case waits for that heading to name SOME page, and for the main landmark the
 // page renders into: the frame also renders around the loading state, so the
 // chrome alone would pass before the page ever did.
 {% if 'agent' not in omitted_slices -%}
@@ -72,8 +71,9 @@ const STAMPED_ROUTES = [
 {%- endif %}
 
 async function expectPageInShell(page: Page) {
-	await expect(page.getByTestId('ds-page-heading')).toHaveText(/\S/);
-	await expect(page.getByTestId('ds-page-heading')).not.toHaveText('Page not found');
+	const heading = page.getByRole('heading', { level: 1 });
+	await expect(heading).toHaveText(/\S/);
+	await expect(heading).not.toHaveText('Page not found');
 	await expect(page.locator('#ds-main')).toBeVisible();
 }
 

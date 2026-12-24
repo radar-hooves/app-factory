@@ -39,7 +39,7 @@ dependencies = [
     # gunicorn: production process manager (entrypoint.sh, gunicorn.conf.py).
     "gunicorn>=26.0.0",
     # api-common: logging.py's one telemetry call; the extra adds the OTLP exporter and instrumentation.
-    "api-common[telemetry]>=2026.12.19060842",
+    "api-common[telemetry]>=2026.12.24053749",
 {%- if calls_models %}
     # openai: the gateway's OpenAI-compatible route, called in {{ model_module }} alone.
     "openai>=3.72.0",
