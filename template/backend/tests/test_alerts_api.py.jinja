@@ -149,8 +149,8 @@ async def test_an_unknown_alert_answers_404(client: AsyncClient) -> None:
     assert (await client.delete(f"{API}/alerts/{missing}", headers=ADMIN)).status_code == 404
 
 
-async def test_a_caller_without_admin_cannot_see_alerts(client: AsyncClient) -> None:
-    assert (await client.get(f"{API}/alerts/")).status_code == 403
+async def test_a_caller_admitted_to_nothing_cannot_read_alerts(client: AsyncClient) -> None:
+    assert (await client.get(f"{API}/alerts/", headers=_person("stranger", ""))).status_code == 403
 
 
 async def test_acting_on_an_alert_needs_admin_write(client: AsyncClient, session: Session) -> None:
