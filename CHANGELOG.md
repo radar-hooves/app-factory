@@ -6,6 +6,14 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: two desktop apps behave like proper Mac apps in the same way (consumers: both desktop apps). `desktop-shell` 0.5.0 gives an app the Mac menu bar (`menus::bar`), the menu of its menu-bar icon in one order (`menus::tray`), one Settings window that Command-comma and both menus open (`settings::open`, at a named tab if asked) and a Dock icon that follows its open windows (`dock::show`). `@poodle64/ui` 2026.12.30 gives that window its look: `SettingsWindow`, a row of icon tabs, and `SettingsGroup`, a boxed panel of `SettingsRow`s. The app passes its own items as ordinary Tauri menu items and handles them in its own `on_menu_event`. `menus::bar` and `dock::show` do nothing on Windows and Linux. `kits/rust/mac-example` is a small app that uses all of it, and `drive.swift` beside it proves it on a Mac.
+
+A desktop app must change, to adopt it:
+
+- Call `menus::bar` in `setup`, build the tray's menu with `menus::tray`, and drop its own Settings and Quit items and their handlers: the kit handles both once `window::plugins` or `plugins_with` is registered.
+- Serve `/settings` with a `SettingsWindow`, and add `"settings"` to the `windows` of the capability that grants `core:window:allow-close` and `core:window:allow-start-dragging`.
+- An app that can leave the Dock calls `dock::show` with its own setting, never `set_activation_policy`. macOS gives an app outside the Dock no menu bar, so the kit keeps it in the Dock while one of its titled windows is open.
+
 Need: web search steps show their MCP results and expose malformed replies (consumer: repository governance). The librarian reads the MCP `data` array for both the count and page cards; empty results and tool failures remain distinct. `@poodle64/librarian` 2026.12.2; the template pins it. Consumer must change: take the Copier update and regenerate `.template-parity.json`.
 
 Need: the ⌘K palette answers with an app's own content (consumer: a household app; its API searched the person's records, and typing a name in the palette gave an empty box with no message). `shell.ts` may declare `paletteSearch`, an async function of the typed text and an abort signal that returns groups of rows with a label, a second line (`detail`) and a link. The palette draws them beneath the pages in the order given, never filters them, never shows an answer to an older text, and says when nothing matches or the search failed. `@poodle64/ui` 2026.12.29, the stamp's new floor.
