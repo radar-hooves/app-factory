@@ -53,6 +53,8 @@ render() {
 	# floors lanes' own trees, at the same depth so a kit's relative path holds.
 	local copy
 	for copy in parity backend floors; do cp -a "$SCRATCH" "$SCRATCH-$copy"; done
+	# A repo of its own, as a real app is: inside an ignored directory Tailwind scans all of node_modules.
+	for copy in "$SCRATCH"{,-lean,-parity}; do git init -q "$copy"; done
 }
 
 factory() {
@@ -65,7 +67,6 @@ factory() {
 	# The app's own parity check passes on a pristine stamp. The manifest tool runs from a clean clone, as
 	# in a real stamp: copier copies the factory it renders from, and this checkout holds nested repos.
 	cd "$SCRATCH-parity"
-	git init -q
 	clone=$(mktemp -d)
 	trap 'rm -rf "$clone"' EXIT
 	git clone -q "$root" "$clone"
@@ -150,17 +151,13 @@ frontend() {
 	# (app-factory#63 and #76). Only the hooks that need nothing but the app's own install; the household
 	# hooks are left out. Drift banks its baseline on its first run, so that run comes before staging.
 	cd "$SCRATCH"
-	# The Elements proof stamps beside this app, and git refuses a nested repo with no commit.
-	trap 'rm -rf "$SCRATCH/.git"' EXIT
 	node frontend/scripts/check-ui-drift.mjs
-	git init -q
 	git add .
 	local hook
 	for hook in ruff gateway-only-models stylelint stylelint-svelte eslint \
 		design-arbitrary-values colour-surface layout-ownership design-craft design-drift; do
 		uvx pre-commit run "$hook" --all-files
 	done
-	rm -rf .git
 	# One element, two placements, in a real browser.
 	"$root/tests/elements/proof.sh" "$SCRATCH"
 }

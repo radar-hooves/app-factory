@@ -28,6 +28,8 @@ placer_url=http://127.0.0.1:$placer_port
 rm -rf "$placer"
 python3 "$factory/tests/template/render.py" "$placer" factory_selftest=false project_name=factory-placer \
 	backend_port=8397 frontend_port=5197 frontend_e2e_port=5227
+# A repo of its own, as a real app is: inside an ignored directory Tailwind scans all of node_modules.
+git init -q "$placer"
 
 # The placer's one palette knob, its accent, moved off the factory default.
 sed -i 's/oklch(\(0\.[0-9]*\) 0\.12 145)/oklch(\1 0.16 25)/' "$placer/frontend/src/app.css"
