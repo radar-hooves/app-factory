@@ -7,8 +7,8 @@
 # household.run-from-source=true has its code put live by its host, so it builds only when its
 # environment moved and waits on no test. A root image's `[tool.change]` table (or a member's
 # own) declares its `image` name, BuildKit `secrets`, and the runner labels `build_on` and
-# `deploy_on`; they differ, the build runs in its own job on the first. Each library's sweep (its dependents type-checked
-# and the repo's contract suite) and the repo legs are early warnings: a consumer takes a
+# `deploy_on`; they differ, the build runs in its own job on the first. Each library's sweep (its dependents without a leg of their own type-checked,
+# and the repo's contract suite; not run again when a green run passed it on this very tree under this pipeline) and the repo legs are early warnings: a consumer takes a
 # new library only at its own next change, where its own leg checks it, so nothing ships
 # or waits on them. The aggregate `change` is the one status a branch protection requires.
 # A repo with no recognised manifest declares `test = "..."` in .github/change.toml, optionally `test_on = [labels]`: one member, run in its flake shell, shipping nothing, on `test_on` labels when it names them.
@@ -65,6 +65,7 @@ jobs:
       carrier_groups: ${{ steps.plan.outputs.carrier_groups }}
       layouts: ${{ steps.plan.outputs.layouts }}
       libraries: ${{ steps.plan.outputs.libraries }}
+      sweeps: ${{ steps.plan.outputs.sweeps }}
       deploys: ${{ steps.plan.outputs.deploys }}
       builds: ${{ steps.plan.outputs.builds }}
       ships: ${{ steps.plan.outputs.ships }}
@@ -337,7 +338,7 @@ jobs:
   # The early warning: never ships, and a red sweep is never rolled into the next run.
   sweep:
     needs: [plan, library]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.libraries != '[]' }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.sweeps != '[]' }}
     name: sweep ${{ matrix.member.name }}
     runs-on: [self-hosted, household, linux]
     timeout-minutes: 60
@@ -345,10 +346,11 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        member: ${{ fromJSON(needs.plan.outputs.libraries) }}
+        member: ${{ fromJSON(needs.plan.outputs.sweeps) }}
     env:
       UV_FROZEN: '1'
       CHANGE_FAST: ${{ matrix.member.fast }}
+      CHANGED_MEMBERS: ${{ needs.plan.outputs.changed }}
     steps:
       # A work directory a lean run left keeps its partial-clone config and missing blobs; a whole checkout starts from none.
       - if: vars.CHANGE_LEAN_CHECKOUT != 'true'
@@ -373,12 +375,16 @@ jobs:
             ${{ vars.CHANGE_LEAN_CHECKOUT == 'true' && '/*' || '' }}
             ${{ vars.CHANGE_LEAN_CHECKOUT == 'true' && '!/docs/research/' || '' }}
           sparse-checkout-cone-mode: false
-      - if: matrix.member.test
+      - id: sweep
         uses: radar-hooves/app-factory/.github/actions/change@main
         with:
           step: library
           path: ${{ matrix.member.path || '.' }}
           args: ${{ join(matrix.member.dependents, ' ') }}
+      # The job is green whatever it ran: only this step's name tells a later plan the sweep passed.
+      - if: steps.sweep.outputs.swept
+        name: ${{ steps.sweep.outputs.swept }}
+        run: 'true'
 
   repo:
     needs: plan

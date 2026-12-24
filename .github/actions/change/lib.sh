@@ -199,10 +199,21 @@ typecheck_all() {  # <root> [member-dir...]
   fi | xargs -r -P 4 -n 1 "$here/typecheck.sh"
 }
 
-# <workflow> <label...>: the labels (a job's name: `test <member>`, `precommit`, ...) that a green run of
-# <workflow> passed on a tree where nothing they read differs from head's, printed one per line. A `test`
-# label is answered as below; any other job reads the whole tree, so only a run on this very tree (its
-# branch, before it landed and however it was rebased) answers it.
+# The digest of what a sweep runs with, so a pass is reused only under the same pipeline.
+pipeline() {
+  local all uv
+  # Explicit: a caller may test this with ||, which turns off set -e in here.
+  all=$(cat "$here/library.sh" "$here/lib.sh" "$here/typecheck.sh" "$here/plan.sh" "$here/plan.py" \
+    "$here/action.yaml" "$here/../../workflows/change.yaml") && uv=$(uv --version) || return
+  # uv's version alone: its build hash and platform triple differ between hosts.
+  sha256sum <<<"$all $(cut -d' ' -f1,2 <<<"$uv")" | cut -c1-16
+}
+
+# <workflow> <label...>: the labels (a job's name: `test <member>`, `precommit`, ...; or a step's
+# `swept <library> with <pipeline>`) that a green run of <workflow> passed on a tree where nothing
+# they read differs from head's, printed one per line as `<label><TAB><why>`. A `test` label is
+# answered as below; any other reads the whole tree, so only a run on this very tree (its branch,
+# before it landed and however it was rebased) answers it.
 # Of the members named, those whose test leg a green run of this workflow passed on a tree
 # where nothing the member reads differs from this push's: the plan from that run's head
 # to this one reaches neither it nor, transitively, a workspace member it depends on (a
@@ -213,7 +224,7 @@ typecheck_all() {  # <root> [member-dir...]
 # main's own history, which the base already answers. Reads $repo, $head, $base, $slug.
 # shellcheck disable=SC2154
 tested() {
-  local wf=$1 need id sha l n reached passed
+  local wf=$1 need id sha l n why reached passed
   shift
   need=$(printf '%s\n' "$@")
   [ -n "$need" ] || return 0
@@ -223,7 +234,8 @@ tested() {
     ! { [ -n "$base" ] && git -C "$repo" merge-base --is-ancestor "$sha" "$base" 2>/dev/null; } || continue
     passed=$(gh api --paginate "repos/$slug/actions/runs/$id/jobs?per_page=100" </dev/null \
       --jq '.jobs[] | select(.conclusion == "success") | (.name | sub("^[^ ]+ / "; "")),
-        (.steps[]?.name | select(startswith("passed: ")) | ltrimstr("passed: ") | split(" ")[] | "test " + .)') || continue
+        (.steps[]? | select(.conclusion == "success") | .name |
+          (select(startswith("passed: ")) | ltrimstr("passed: ") | split(" ")[] | "test " + .), select(startswith("swept ")))') || continue
     grep -qxFf <(printf '%s\n' "$need") <<<"$passed" || continue
     git -C "$repo" cat-file -e "$sha^{commit}" 2>/dev/null ||
       git -C "$repo" fetch -q --no-tags origin "$sha" 2>/dev/null || continue
@@ -239,12 +251,14 @@ tested() {
       if [[ $l == "test "* ]]; then
         n=${l#test }
         ! grep -qxF "$n" <<<"$reached" || continue
-        note "$n passed run $id at ${sha:0:12}, and nothing it reads moved since: not tested again" >&2
+        why="passed run $id at ${sha:0:12}, and nothing it reads moved since: not tested again"
+        note "$n $why" >&2
       else
         git -C "$repo" diff --quiet "$sha" "$head" || continue
-        note "$l passed run $id on this very tree (${sha:0:12}): not run again" >&2
+        why="passed run $id on this very tree (${sha:0:12}): not run again"
+        note "$l $why" >&2
       fi
-      echo "$l"
+      printf '%s\t%s\n' "$l" "$why"
       need=$(grep -vxF "$l" <<<"$need" || true)
     done <<<"$need"
   done < <(gh api "repos/$slug/actions/workflows/$wf/runs?status=success&per_page=20" \
