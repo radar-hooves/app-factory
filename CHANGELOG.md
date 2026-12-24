@@ -6,7 +6,26 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
-Need: web search steps show their MCP results and expose malformed replies (consumer: repository governance). The librarian reads the MCP `data` array for both the count and page cards; empty results and tool failures remain distinct. Consumer must change: nothing.
+Need: web search steps show their MCP results and expose malformed replies (consumer: repository governance). The librarian reads the MCP `data` array for both the count and page cards; empty results and tool failures remain distinct. `@poodle64/librarian` 2026.12.2; the template pins it. Consumer must change: take the Copier update and regenerate `.template-parity.json`.
+
+Need: the ⌘K palette answers with an app's own content (consumer: a household app; its API searched the person's records, and typing a name in the palette gave an empty box with no message). `shell.ts` may declare `paletteSearch`, an async function of the typed text and an abort signal that returns groups of rows with a label, a second line (`detail`) and a link. The palette draws them beneath the pages in the order given, never filters them, never shows an answer to an older text, and says when nothing matches or the search failed. `@poodle64/ui` 2026.12.29, the stamp's new floor.
+
+```ts
+paletteSearch: async (text, signal) => {
+	const { data } = await api.GET('/api/books/', { params: { query: { q: text } }, signal });
+	if (!data) throw new Error('book search failed');
+	return [
+		{
+			heading: 'Books',
+			items: data.map((t) => ({ label: t.title, detail: t.author, href: `/books/${t.id}` }))
+		}
+	];
+}
+```
+
+The template's API client now honours a caller's `signal` beside its own timeout, so an abandoned call stops. It resolves as the client's timeout envelope (`error.error === 'timeout'`).
+
+In every app, a text that matches nothing now says "No results." where no Ask row answers it; the box was empty. Consumer must change: take the Copier update and regenerate `.template-parity.json`. An app whose own code passes a `signal` to `api` checks `signal.aborted` before it shows the error; nothing else for an app that declares no search.
 
 Need: an app's own browser specs run somewhere in the change pipeline, so they cannot drift silently (consumer: a household app; 11 of 18 specs in two files failed on its main for weeks while every change run was green). The pipeline runs no Playwright spec and stays that way: the whole set takes 7-8 minutes warm and 19 cold, and the household's one heavy runner takes every repo's legs in turn, so a leg on every change would cost every app. A stamped `.github/workflows/e2e.yaml` calls the factory's reusable `e2e.yaml` nightly (03:30 AEST) and on dispatch, which runs `pnpm test:e2e` through the pipeline's own pnpm leg; the config's trigger filter then runs every spec, not `@smoke`. A red run on main is the alarm. Consumer must change: take the Copier update and regenerate `.template-parity.json` (the new workflow is a gated file).
 
@@ -16,12 +35,12 @@ Need: `/settings/chores` shows every column and the whole "Run now" at 1728 and 
 
 Need: a stamped app's image builds, and uid 1000 can enter `/app/backend` and read `system-packages.txt`, whatever file modes the build context carries (consumer: a household app, app-factory#288; a runner's checkout leaves files 0600). `COPY --chmod=0644` also set 0644 on the `/app/backend` directory it created, so the build failed at `chmod +x ./backend/entrypoint.sh`. The line is now `--chown=1000:1000` like every other runtime `COPY`, and the template test refuses `--chmod` there. Consumer must change: take the Copier update, regenerate `.template-parity.json`, and drop any `parity:Dockerfile` exception carried for this line.
 
-Need: an app badges a nav row, places its own item in the header and hides nav rows a person's entitlements do not reach, without editing a shell file (consumer: a household app, app-factory#280). Two were there already: a row's `badge`, and `nav: (viewer) => [...]` with `viewer.can('name')`; `shell.ts` now says how a badge follows a live count. New is `barItem` in `shell.ts`: one component, drawn between the report button and the alerts once someone is signed in (`@poodle64/ui` 2026.12.28, the stamp's new floor). An app that declares none renders as before. Consumer must change:
+Need: an app badges a nav row, places its own item in the header and hides nav rows a person's entitlements do not reach, without editing a shell file (consumer: a household app, app-factory#280). Two were there already: a row's `badge`, and `nav: (viewer) => [...]` with `viewer.can('name')`; `shell.ts` now says how a badge follows a live count. New is `barItem` in `shell.ts`: one component, drawn between the report button and the alerts once someone is signed in (`@poodle64/ui` 2026.12.28). An app that declares none renders as before. Consumer must change:
 
 - Take `app-frame.svelte`, `shell.test.ts`, `src/test/stubs/bar-item.svelte` and `src/test/stubs/unread.svelte.ts`, and regenerate `.template-parity.json`.
 - An app with its own frame for these three moves them to `shell.ts` and drops the parity exceptions for it.
 
-Need: a pressed filter chip can be told from an unpressed one by sight (consumer: a household app, app-factory#285). `DataTableToolbar`'s pressed chip is filled, outlined and heavier (`@poodle64/ui` 2026.12.27, the stamp's new floor). Consumer must change: take the update; an app that styles the pressed chip itself deletes that override.
+Need: a pressed filter chip can be told from an unpressed one by sight (consumer: a household app, app-factory#285). `DataTableToolbar`'s pressed chip is filled, outlined and heavier (`@poodle64/ui` 2026.12.27). Consumer must change: take the update; an app that styles the pressed chip itself deletes that override.
 
 Need: a script driving a stamped app's plain dev server cannot write made-up data into the live database (consumer: every stamped app, app-factory#278). `vite.config.ts` refuses a write (anything but GET, HEAD or OPTIONS) with a 403 unless the backend answers, for that request, that its database is `local`; `production`, any other answer, an error status, a timeout and nothing answering are all refused. The message, in the backend's own error envelope so the app's toast shows it, says what was found and how to go on. Reads are unchanged, so development still reads the real database. `<APP>_DEV_WRITE_PRODUCTION=true pnpm dev` lets writes through for that run and says so at startup. The guard is `devWriteGuard` in `frontend/database-guard.ts`; it tries the probe under `/api` and at the root. `/api/system/database-environment` is exempt from the rate limit, since the dev server asks it before every write. A WebSocket opened through the proxy is not covered. Consumer must change:
 

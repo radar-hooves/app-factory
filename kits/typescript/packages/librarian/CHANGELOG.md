@@ -2,6 +2,18 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.2] - 2026-12-24
+
+Need: a web search step shows what it found (consumer: every stamped app with a chat persona). The search tool answers with its pages under `data`; the transcript read `results`, so the count and the page cards were missing.
+
+### Changed
+
+- **A web search step counts and lists the pages in the reply's `data`.** A search that failed says so, one that found nothing says 0 pages, and a reply of another shape is named as such on the row.
+
+### Consumer must change
+
+Nothing; take `2026.12.2`.
+
 ## [2026.12.1] - 2026-12-15
 
 Need: validate saved data entry in shared kit forms (consumer: stamped apps, radar-hooves/master-project#567).

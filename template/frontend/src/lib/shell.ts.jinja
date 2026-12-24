@@ -22,6 +22,11 @@
  *   array or `(viewer) => [...]`. The palette already lists the nav (a child
  *   as "Section · page"), the account's commands, and an Ask row for each
  *   chat persona.
+ * - `paletteSearch`: the app's own search in the same palette,
+ *   `async (text, signal) => [{ heading, items: [{ label, href, detail? }] }]`,
+ *   the rows shown in the order given. Throw on an API error: the `api` client
+ *   resolves `{ data, error }` rather than rejecting, so `if (error) throw error`,
+ *   or a failure reads as no results.
  * - `barItem`: one component of the app's own in the bar, between the report
  *   button and the alerts (a notification bell), drawn once someone is signed
  *   in.

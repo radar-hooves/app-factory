@@ -433,7 +433,7 @@
         },
         {
           "name": "CommandPalette",
-          "props": "nav, open, onNavigate?",
+          "props": "nav, open, onNavigate?, search?",
           "insteadOf": "a bespoke ⌘K command menu wired to raw Command.*"
         },
         {

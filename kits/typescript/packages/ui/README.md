@@ -342,6 +342,12 @@ the shell's search affordance. It binds ⌘K / Ctrl-K itself (`shortcut={false}`
 opt out) and takes a `children` snippet for app-specific command groups beneath
 the navigation group.
 
+`search` answers what was typed with the app's own content: an async function of
+the text and an abort signal, returning groups of `{ label, detail?, href, icon? }`.
+The palette waits for a pause in typing, drops an answer to an older text, draws
+the rows in the order given without filtering them, and says when nothing matches
+or the function rejected.
+
 The shell paints its chrome from `--ds-shell-chrome`, registered as the `shell`
 colour key. It is deliberately **not** `sidebar`: those keys stay the app's to
 define, and one-owner-per-key is what keeps an override from depending on

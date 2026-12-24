@@ -2,6 +2,19 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.29] - 2026-12-24
+
+Need: the command palette answers with an app's own content, not only its pages and account commands (consumer: a household app whose API already searches its records).
+
+### Added
+
+- **`CommandPalette` `search`, declared as `ShellData.paletteSearch`**: `(text, signal) => Promise<PaletteGroup[]>`. It is called with the trimmed text once typing pauses, and `signal` aborts when the text changes or the palette closes. Its rows are drawn beneath the palette's own, in the order given and never filtered, and only for the text now typed. The palette says when it is searching, when nothing matches and when the search failed (a rejection; `failedText`).
+- **`PaletteItem.detail`**: a second line under a row's label, in `groups` and in a search's answer alike.
+
+### Consumer must change
+
+Nothing; take `^2026.12.29` to declare a search.
+
 ## [2026.12.28] - 2026-12-24
 
 Need: an app places its own item in the header without editing the shell (consumer: a household app, app-factory#280).
