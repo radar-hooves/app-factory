@@ -384,7 +384,7 @@ final class App {
             pause(0.3)
             capture(["-o", "-l", String(menu.id)], name)
         } else {
-            check("picture \(name)", false, "the menu did not open")
+            check("picture \(name)", false, "the menu did not open: \(onScreen.map { "layer \($0.layer) \($0.bounds)" })")
         }
     }
 
@@ -673,8 +673,11 @@ func settings(_ app: App) {
     }
     let language = app.control("Language", roles: [kAXPopUpButtonRole, kAXButtonRole, kAXComboBoxRole])
     app.focus(settingsTitle)
-    language?.perform()
-    if check("the Language select opens on AXPress", until { option() != nil }, "role=\(language?.role ?? "not found")") {
+    // It opens on a pointer or a key, not on a bare click.
+    language?.focus()
+    until { language?.focused == true }
+    app.key(49, in: settingsTitle)
+    if check("the Language select opens on Space", until { option() != nil }, "role=\(language?.role ?? "not found")") {
         app.escape()
         check("Escape closes the select", until { option() == nil })
         pause(0.5)

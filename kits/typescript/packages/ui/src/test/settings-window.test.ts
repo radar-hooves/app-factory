@@ -51,6 +51,29 @@ describe('SettingsWindow tabs', () => {
 		expect(screen.queryByText('At login')).toBeNull();
 	});
 
+	it('moves a focused trigger with the hash, so returning focus selects nothing else', async () => {
+		open();
+		tab('General').focus();
+		location.hash = 'words';
+		await waitFor(() => expect(tab('Words')).toHaveFocus());
+		selected('Words');
+		await fireEvent.blur(window);
+		await fireEvent.focus(window);
+		await fireEvent.focus(document.activeElement!);
+		selected('Words');
+		expect(location.hash).toBe('#words');
+	});
+
+	it('leaves focus outside the tabs alone when the hash changes', async () => {
+		open();
+		const field = document.body.appendChild(document.createElement('input'));
+		field.focus();
+		location.hash = 'words';
+		await waitFor(() => selected('Words'));
+		expect(field).toHaveFocus();
+		field.remove();
+	});
+
 	it('sets the hash on a click', async () => {
 		open();
 		await fireEvent.click(tab('Words'));

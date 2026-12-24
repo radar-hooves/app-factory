@@ -6,8 +6,9 @@ const TAURI = () => {
 	window.closes = 0;
 	window.__TAURI_INTERNALS__ = {
 		metadata: { currentWindow: { label: 'settings' } },
-		invoke: async (command) => {
+		invoke: async (command, args) => {
 			if (command === 'plugin:window|close') window.closes += 1;
+			if (command === 'plugin:app|set_app_theme') window.theme = args.theme;
 		}
 	};
 };
@@ -105,11 +106,18 @@ export async function checkSettingsWindow({ engines, check, baseURL, PROBE, SETT
 			}));
 			check(`${name}: an arrow key moves the tab, the focus and the hash, with a ring`, arrow.focused === 'Shortcuts' && arrow.hash === '#shortcuts' && arrow.ring !== 'none', JSON.stringify(arrow));
 
+			// A shown window gets its old focus back, and a trigger selects itself on focus.
+			await show('general');
+			await page.getByRole('tab', { name: 'General' }).focus();
+			await show('words');
+			await page.waitForFunction(() => document.activeElement?.textContent.trim() === 'Words');
+			check(`${name}: a hash from outside takes the tab focus with it`, true);
+
 			await show('general');
 			const other = scheme === 'dark' ? 'Light' : 'Dark';
 			await page.getByRole('radio', { name: other }).click();
-			await page.waitForFunction((dark) => document.documentElement.classList.contains('dark') === dark, other === 'Dark');
-			check(`${name}: Appearance switches to ${other}`, true, other);
+			await page.waitForFunction((theme) => window.theme === theme, other.toLowerCase());
+			check(`${name}: Appearance sets the app's theme to ${other}`, true, other);
 			await context.close();
 		}
 	}

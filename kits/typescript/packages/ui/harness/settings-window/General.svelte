@@ -1,4 +1,11 @@
+<script lang="ts" module>
+	// In Tauri the choice is the app's theme, which outlives a remount of the tab.
+	let theme = $state<'system' | 'light' | 'dark'>('system');
+</script>
+
 <script lang="ts">
+	import { setTheme } from '@tauri-apps/api/app';
+	import { isTauri } from '@tauri-apps/api/core';
 	import { resetMode, setMode, userPrefersMode } from 'mode-watcher';
 	import { SettingsGroup } from '../../dist/components/ui/settings-window/index.js';
 	import { SettingsRow } from '../../dist/components/ui/settings-row/index.js';
@@ -12,6 +19,19 @@
 	] as const;
 
 	let atLogin = $state(true);
+
+	// The native window has to follow too, or its dimmed buttons stay in the system's colours:
+	// the app's theme drives prefers-color-scheme in every window, so mode-watcher stays on system.
+	async function choose(next: typeof theme) {
+		if (!isTauri()) return next === 'system' ? resetMode() : setMode(next);
+		resetMode();
+		try {
+			await setTheme(next === 'system' ? null : next);
+			theme = next;
+		} catch (error) {
+			console.error('Appearance not set', error);
+		}
+	}
 </script>
 
 <SettingsGroup title="General">
@@ -24,8 +44,8 @@
 			label="Appearance"
 			options={APPEARANCES}
 			bind:value={
-				() => userPrefersMode.current,
-				(next) => (next === 'system' ? resetMode() : setMode(next))
+				() => (isTauri() ? theme : userPrefersMode.current),
+				(next) => void choose(next)
 			}
 		/>
 	</SettingsRow>

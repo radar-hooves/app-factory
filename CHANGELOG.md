@@ -13,6 +13,8 @@ A desktop app must change, to adopt it:
 - Call `menus::bar` in `setup`, build the tray's menu with `menus::tray`, and drop its own Settings and Quit items and their handlers: the kit handles both once `window::plugins` or `plugins_with` is registered.
 - Serve `/settings` with a `SettingsWindow`, and add `"settings"` to the `windows` of the capability that grants `core:window:allow-close` and `core:window:allow-start-dragging`.
 - An app that can leave the Dock calls `dock::show` with its own setting, never `set_activation_policy`. macOS gives an app outside the Dock no menu bar, so the kit keeps it in the Dock while one of its titled windows is open.
+- An app that forces light or dark sets it on the app, not the page alone: `setTheme` from `@tauri-apps/api/app`, or `AppHandle::set_theme`. A dark page in a light window has black window buttons.
+- `CFBundleAllowMixedLocalizations` in `src-tauri/Info.plist` puts the items macOS adds itself in the Mac's own English ("Minimise All", "Centre").
 
 Need: web search steps show their MCP results and expose malformed replies (consumer: repository governance). The librarian reads the MCP `data` array for both the count and page cards; empty results and tool failures remain distinct. `@poodle64/librarian` 2026.12.2; the template pins it. Consumer must change: take the Copier update and regenerate `.template-parity.json`.
 

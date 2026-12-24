@@ -16,7 +16,7 @@
 	 * scrolling body. `location.hash` picks the tab and Escape closes the window.
 	 * The app needs `core:window:allow-close` and `core:window:allow-start-dragging`.
 	 */
-	import type { Snippet } from 'svelte';
+	import { tick, type Snippet } from 'svelte';
 	import { Tabs } from 'bits-ui';
 	import { isTauri } from '@tauri-apps/api/core';
 	import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -57,6 +57,7 @@
 
 	let selected = $state(resolve());
 	let body = $state<HTMLElement>();
+	let list = $state<HTMLElement | null>(null);
 
 	$effect(() => {
 		const id = selected;
@@ -68,6 +69,16 @@
 		if (body) body.scrollTop = 0;
 	});
 
+	// A trigger selects itself on focus, and WebKit hands focus back to it when a
+	// hidden window is shown: the focus has to move with a hash set from outside.
+	async function onHashChange() {
+		const onTab = list?.contains(document.activeElement);
+		selected = resolve();
+		if (!onTab) return;
+		await tick();
+		list?.querySelector<HTMLElement>('[data-state="active"]')?.focus();
+	}
+
 	function onKeydown(event: KeyboardEvent) {
 		// An open select, dialogue or popover prevents the default: Escape is its own.
 		if (event.key !== 'Escape' || event.defaultPrevented) return;
@@ -77,7 +88,7 @@
 	}
 </script>
 
-<svelte:window onhashchange={() => (selected = resolve())} onkeydown={onKeydown} />
+<svelte:window onhashchange={onHashChange} onkeydown={onKeydown} />
 
 <Tabs.Root
 	bind:value={() => selected, (id) => (location.hash = id)}
@@ -91,7 +102,7 @@
 		data-tauri-drag-region="deep"
 		class="border-border grid h-[52px] flex-none grid-cols-[minmax(80px,1fr)_auto_minmax(80px,1fr)] items-center border-b select-none"
 	>
-		<Tabs.List class="col-start-2 flex items-center gap-1">
+		<Tabs.List bind:ref={list} class="col-start-2 flex items-center gap-1">
 			{#each tabs as tab (tab.id)}
 				<Tabs.Trigger
 					value={tab.id}
