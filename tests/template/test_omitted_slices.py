@@ -2,11 +2,14 @@
 
 import fnmatch
 import re
-from pathlib import Path
+import shutil
+import subprocess
+import sys
 
+import pytest
 import yaml
+from render import ROOT, render
 
-ROOT = Path(__file__).resolve().parents[2]
 TEMPLATE = ROOT / "template"
 
 
@@ -86,3 +89,45 @@ def test_the_dashboards_files_that_import_the_users_slice_leave_with_it() -> Non
         "backend/tests/test_dashboards_api.py",
     ):
         assert path in owned
+
+
+def test_the_chores_surface_leaves_with_its_slices_and_the_runner_stays() -> None:
+    """An app with no users slice (no entitlements to gate chores on) and a full MCP tool budget omits it."""
+    app = render(omitted_slices="[users, chores]")
+    src = app / "backend/src/factory_selftest"
+    assert not (src / "api/chores/router.py").exists()
+    assert not (src / "mcp/dispatchers/chores.py").exists()
+    assert (src / "api/chores/runner.py").exists()
+    assert not (app / "frontend/src/routes/(protected)/settings/chores").exists()
+
+    def naming(pattern: bytes, *trees: str) -> list[str]:
+        files = (p for tree in trees for p in (app / tree).rglob("*") if p.is_file())
+        return [str(p.relative_to(app)) for p in files if re.search(pattern, p.read_bytes())]
+
+    assert naming(rb"settings/chores", "frontend/src", "frontend/tests") == []
+    assert naming(rb"chores\.router|dispatchers\.chores", "backend/src") == []
+    assert sys.version_info >= (3, 15), "the stamp's Python"
+    for path in (p for tree in ("src", "tests") for p in (app / "backend" / tree).rglob("*.py")):
+        compile(path.read_bytes(), str(path), "exec")
+
+
+def test_a_lean_render_carries_no_agent() -> None:
+    app = render(omitted_slices="[agent, alerts, feedback, files]")
+    assert not (app / "backend/src/factory_selftest/api/agent").exists()
+    assert "claude" not in (app / "Dockerfile").read_text(), "Claude Code installed without the agent slice"
+
+
+@pytest.mark.parametrize("omitted", ["[]", "[agent, alerts, feedback, files, users, chores]"])
+@pytest.mark.parametrize("name", ["ab", "abcdefghijklmnopqrst"])
+def test_every_shape_is_ruff_clean_at_project_name_extremes(name: str, omitted: str) -> None:
+    """The app's formatter wraps by line length, so a shorter or longer name can fail a file another never saw.
+    The ruff is the one the rendered pre-commit config pins: the one an app's commit hook runs."""
+    app = render(project_name=name, omitted_slices=omitted)
+    pin = re.search(r"ruff-pre-commit\s+rev: v([\d.]+)", (app / ".pre-commit-config.yaml").read_text())
+    uvx = shutil.which("uvx")
+    assert pin and uvx
+    for command in (["format", "--check"], ["check"]):
+        done = subprocess.run(
+            [uvx, f"ruff@{pin[1]}", *command, "--no-cache", "."], cwd=app / "backend", capture_output=True, text=True
+        )
+        assert done.returncode == 0, done.stdout + done.stderr

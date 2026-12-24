@@ -345,24 +345,6 @@ _tasks:
                         f.unlink()
                         print(f"carried already, not re-created: {f.name}")
 
-# An app's own `frontend/package.json` is not rewritten by an update that only
-# changed a script line it can still merge, so a script the factory dropped is left
-# pointing at nothing. v2026.12.33 deleted `scripts/check-colour-surface.mjs` for the
-# kit's `ds-check-colour-surface` bin; an app updating across it gets the call moved.
-_migrations:
-  - version: v2026.12.33
-    when: "{{ skeleton == 'web' }}"
-    command:
-      - python3
-      - -c
-      - |
-        import pathlib
-        p = pathlib.Path("frontend/package.json")
-        t = p.read_text()
-        new = t.replace('"node scripts/check-colour-surface.mjs"', '"ds-check-colour-surface"')
-        if new != t:
-            p.write_text(new)
-
 # Which skeleton this app is stamped from, asked first because `_subdirectory`
 # and every question below read it. `web` is the FastAPI + SvelteKit container
 # app in template/; `desktop` the Tauri + SvelteKit app in skeletons/desktop/;

@@ -73,7 +73,7 @@ flowchart TD
 
 ### CI (`.github/workflows/`)
 
-- `factory-selftest` renders a throwaway app from this commit and runs its suite plus each kit's own. `kit-rust`, `kit-typescript` and `security` gate their trees; the two `publish-kit-*` publish.
+- `factory-selftest` renders a throwaway app from this commit and runs its suite plus each kit's own, in the lanes of `tests/selftest.sh`. `kit-rust`, `kit-typescript` and `security` gate their trees; the two `publish-kit-*` publish.
 
 ## Further reading
 

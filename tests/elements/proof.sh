@@ -26,15 +26,8 @@ service_url=http://127.0.0.1:$service_port
 placer_url=http://127.0.0.1:$placer_port
 
 rm -rf "$placer"
-uvx copier copy --defaults --trust --vcs-ref=HEAD --quiet \
-	--data project_name=factory-placer \
-	--data description="Factory self-test placing app — never deployed" \
-	--data backend_port=8397 --data frontend_port=5197 --data frontend_e2e_port=5227 \
-	--data postgres_host=127.0.0.1 --data postgres_port=5432 \
-	--data portcullis_url=http://127.0.0.1:1 \
-	--data private_index_name="${INDEX_NAME:?}" --data private_index_url="${UV_INDEX_GODSWOOD_URL:?}" \
-	--data registry_host=registry.invalid --data registry_credential_file=/dev/null \
-	"$factory" "$placer"
+python3 "$factory/tests/template/render.py" "$placer" factory_selftest=false project_name=factory-placer \
+	backend_port=8397 frontend_port=5197 frontend_e2e_port=5227
 
 # The placer's one palette knob, its accent, moved off the factory default.
 sed -i 's/oklch(\(0\.[0-9]*\) 0\.12 145)/oklch(\1 0.16 25)/' "$placer/frontend/src/app.css"
@@ -58,6 +51,16 @@ serve() { # <app dir> <package> <port> [VAR=value...]
 	timeout 180 sh -c "until curl -sf -o /dev/null http://127.0.0.1:$port/openapi.json; do sleep 1; done"
 }
 
+# The placer's backend installs while the service's front end builds; the kits as the self-test render
+# took them, from this checkout, not the indexes.
+(
+	cd "$placer/backend"
+	for kit in "$factory"/kits/python/*/; do uv add --frozen --editable "$kit"; done
+	uv sync --no-default-groups
+) &
+install=$!
+pids+=("$install")
+
 # The build's own warnings fail the proof: a rule the kit emits that CSS cannot read.
 (cd "$service/frontend" && pnpm build) 2>&1 | tee "$service/build.log"
 if grep -q 'warning.* while optimizing generated CSS' "$service/build.log"; then
@@ -66,12 +69,7 @@ if grep -q 'warning.* while optimizing generated CSS' "$service/build.log"; then
 fi
 serve "$service" factory_selftest "$service_port" CORS_ORIGINS=$placer_url
 
-# The kits as the self-test render took them, from this checkout, not the indexes.
-(
-	cd "$placer/backend"
-	for kit in "$factory"/kits/python/*/; do uv add --frozen --editable "$kit"; done
-	uv sync --no-default-groups
-)
+wait "$install"
 cd "$placer/frontend"
 # All three, as the service took them: the template may pin a kit version npm does not have
 # until this change merges, and pnpm resolves every dependency whenever it adds one.
@@ -79,16 +77,19 @@ kit_spec() { node -p "require('$service/frontend/package.json').dependencies['@p
 pnpm add "@poodle64/design-tokens@$(kit_spec design-tokens)" "@poodle64/ui@$(kit_spec ui)" "@poodle64/librarian@$(kit_spec librarian)"
 pnpm exec svelte-kit sync
 ELEMENT_ORIGINS=$service_url pnpm generate:elements
-# The derived types bind: a word where the element declares a number fails the check.
+# The derived types bind: a word where the element declares a number is the check's one error.
 mkdir -p src/routes/proof/wrong
 echo '<selftest-card count="three"></selftest-card>' >src/routes/proof/wrong/+page.svelte
 if refused=$(pnpm check 2>&1); then
 	echo 'FAIL the placer type-checks count="three" against a Number attribute' >&2
 	exit 1
 fi
-grep -q 'proof/wrong/+page.svelte' <<<"$refused" || { echo "$refused" >&2; exit 1; }
+# svelte-check words its count differently for a person and for an agent.
+if ! grep -qE 'found 1 error | 1 ERRORS ' <<<"$refused" || ! grep -q 'proof/wrong/+page.svelte' <<<"$refused"; then
+	echo "$refused" >&2
+	exit 1
+fi
 rm -r src/routes/proof/wrong
-pnpm check
 pnpm build
 serve "$placer" factory_placer "$placer_port" ELEMENT_ORIGINS=$service_url
 
