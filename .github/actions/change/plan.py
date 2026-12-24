@@ -127,7 +127,7 @@ def cap(xs: list[str], n: int = 8) -> list[str]:
 
 
 # A build or deploy job holds a slot, not memory (the image builds in Docker): the light pool,
-# on the host that ships (`release`), since a plan or summary runs on any host's light unit.
+# on the host that ships (`release`), since a summary or a branch's plan runs on any host's.
 RUNNERS = ["self-hosted", "household", "light", "release"]
 
 

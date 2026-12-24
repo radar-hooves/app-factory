@@ -48,7 +48,9 @@ permissions:
 jobs:
   plan:
     # Plan, build, deploy, publish and the summary hold a slot for minutes on little memory: the light pool.
-    runs-on: [self-hosted, household, light]
+    # Main's plan reads each image's live revision from this host's own containers (live.sh), so it runs on
+    # the host that ships; a repo that ships from elsewhere names its labels in the variable CHANGE_PLAN_ON.
+    runs-on: ${{ github.ref == 'refs/heads/main' && fromJSON(vars.CHANGE_PLAN_ON || '["self-hosted","household","light","release"]') || fromJSON('["self-hosted","household","light"]') }}
     timeout-minutes: 10
     permissions:
       contents: read
