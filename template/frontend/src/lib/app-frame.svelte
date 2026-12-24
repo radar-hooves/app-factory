@@ -151,6 +151,17 @@
 	{#if Mark}<Mark class="text-primary size-6" />{/if}
 {/snippet}
 
+{#snippet askRows()}
+	{#if paletteQuery.trim()}
+		{#each personas as persona (persona.id)}
+			<Command.Item forceMount value={`ask ${persona.id}`} onSelect={() => ask(persona)}>
+				<MessageCircleQuestion class="mr-2 size-4" />
+				Ask {persona.name}: {paletteQuery.trim()}
+			</Command.Item>
+		{/each}
+	{/if}
+{/snippet}
+
 <AppShell
 	{nav}
 	bind:collapsed
@@ -216,18 +227,10 @@
 	bind:query={paletteQuery}
 	{nav}
 	groups={paletteGroups}
+	search={auth.user ? shell.paletteSearch : undefined}
+	lead={personas.length ? askRows : undefined}
 	onNavigate={goto}
 >
-	{#snippet lead()}
-		{#if paletteQuery.trim()}
-			{#each personas as persona (persona.id)}
-				<Command.Item forceMount value={`ask ${persona.id}`} onSelect={() => ask(persona)}>
-					<MessageCircleQuestion class="mr-2 size-4" />
-					Ask {persona.name}: {paletteQuery.trim()}
-				</Command.Item>
-			{/each}
-		{/if}
-	{/snippet}
 	<Command.Group heading="Account">
 		{#each accountCommands as command (command.label)}
 			<Command.Item

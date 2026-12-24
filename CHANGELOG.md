@@ -6,6 +6,25 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: the ⌘K palette answers with an app's own content (consumer: a household app; its API searched the person's records, and typing a name in the palette gave an empty box with no message). `shell.ts` may declare `paletteSearch`, an async function of the typed text and an abort signal that returns groups of rows with a label, a second line (`detail`) and a link. The palette draws them beneath the pages in the order given, never filters them, never shows an answer to an older text, and says when nothing matches or the search failed. `@poodle64/ui` 2026.12.29; the template pins it.
+
+```ts
+paletteSearch: async (text, signal) => {
+	const { data } = await api.GET('/api/books/', { params: { query: { q: text } }, signal });
+	if (!data) throw new Error('book search failed');
+	return [
+		{
+			heading: 'Books',
+			items: data.map((t) => ({ label: t.title, detail: t.author, href: `/books/${t.id}` }))
+		}
+	];
+}
+```
+
+The template's API client now passes a caller's `signal` on to the request beside its own timeout; it replaced it, so an abandoned call ran on.
+
+In every app, a text that matches nothing now says "No results." where no Ask row answers it; the box was empty. Consumer must change: take the Copier update and regenerate `.template-parity.json`; nothing else for an app that declares no search.
+
 Need: an app's own browser specs run somewhere in the change pipeline, so they cannot drift silently (consumer: a household app; 11 of 18 specs in two files failed on its main for weeks while every change run was green). The pipeline runs no Playwright spec and stays that way: the whole set takes 7-8 minutes warm and 19 cold, and the household's one heavy runner takes every repo's legs in turn, so a leg on every change would cost every app. A stamped `.github/workflows/e2e.yaml` calls the factory's reusable `e2e.yaml` nightly (03:30 AEST) and on dispatch, which runs `pnpm test:e2e` through the pipeline's own pnpm leg; the config's trigger filter then runs every spec, not `@smoke`. A red run on main is the alarm. Consumer must change: take the Copier update and regenerate `.template-parity.json` (the new workflow is a gated file).
 
 Need: the layout gate never judges a cold dev server's blank first load of `/` as the app's home (consumer: a household app). `/` was exempt from the reload-until-shell and from the "no shell" finding by its path; it is now decided as every route is, by `LAYOUT_GATE_BARE`. Consumer must change: an app whose home is a landing outside the shell names it a `(bare)` route (the gate reads the file tree); regenerate `.template-parity.json`.

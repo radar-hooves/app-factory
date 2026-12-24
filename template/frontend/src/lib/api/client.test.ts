@@ -146,6 +146,30 @@ describe('the API client middleware stack', () => {
 		expect(text.data).toBe('plain');
 	});
 
+	it("aborts the fetch when the caller's own signal does", async () => {
+		const hangs = vi.fn(
+			(input: Request) =>
+				new Promise<Response>((_resolve, reject) =>
+					input.signal.addEventListener('abort', () =>
+						reject(new DOMException('aborted', 'AbortError'))
+					)
+				)
+		);
+		const caller = new AbortController();
+		const call = api.GET('/api/users/me', {
+			baseUrl: BASE_URL,
+			fetch: hangs,
+			signal: caller.signal
+		});
+		await vi.advanceTimersByTimeAsync(0);
+
+		caller.abort();
+
+		expect(hangs.mock.calls[0]?.[0].signal.aborted).toBe(true);
+		expect((await call).error).toEqual({ error: 'timeout', message: 'The request timed out.' });
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
 	it("gives a path in the app's SLOW_PATHS its own budget and every other path the default", async () => {
 		// A fetch that settles only when the request's signal aborts.
 		const hangs = (input: Request) =>

@@ -97,7 +97,9 @@ const timeoutMiddleware: Middleware = {
 			() => controller.abort(),
 			SLOW_PATHS[schemaPath] ?? DEFAULT_TIMEOUT_MS
 		);
-		const newRequest = new Request(request, { signal: controller.signal });
+		// The caller's own signal still aborts it.
+		const signal = AbortSignal.any([request.signal, controller.signal]);
+		const newRequest = new Request(request, { signal });
 		timeoutIds.set(newRequest, timeoutId);
 		return newRequest;
 	},

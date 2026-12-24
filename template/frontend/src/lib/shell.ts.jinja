@@ -19,6 +19,11 @@
  *   array or `(viewer) => [...]`. The palette already lists the nav (a child
  *   as "Section · page"), the account's commands, and an Ask row for each
  *   chat persona.
+ * - `paletteSearch`: the app's own search in the same palette,
+ *   `async (text, signal) => [{ heading, items: [{ label, href, detail? }] }]`,
+ *   the rows shown in the order given. Throw on an API error: the `api` client
+ *   resolves `{ data, error }` rather than rejecting, so `if (error) throw error`,
+ *   or a failure reads as no results.
  * - Name rows in the reader's words, never the library's architecture
  *   (canonical-app-shape.md §Chat is with a persona).
  *

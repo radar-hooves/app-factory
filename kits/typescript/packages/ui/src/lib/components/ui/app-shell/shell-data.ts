@@ -37,6 +37,8 @@ export interface PaletteItem {
 	label: string;
 	href: string;
 	icon?: IconComponent;
+	/** A second line: what tells two rows of one name apart. */
+	detail?: string;
 }
 
 /** A group of destinations the palette lists beside the nav (a lessons group). */
@@ -75,6 +77,13 @@ export interface ShellData<Viewer = never> {
 	 * with a chat persona also gets an "Ask" row there; no declaring it.
 	 */
 	paletteGroups?: readonly PaletteGroup[] | ((viewer: Viewer) => readonly PaletteGroup[]);
+	/**
+	 * The palette's search, called with the trimmed text once typing pauses;
+	 * `signal` aborts when the text changes or the palette closes. Rows are shown
+	 * in the order given, not filtered. A rejection is shown as a failed search,
+	 * so throw on an API error rather than returning [].
+	 */
+	paletteSearch?: (text: string, signal: AbortSignal) => Promise<readonly PaletteGroup[]>;
 }
 
 /** The nav as the frame renders it, whichever way the app declared it. */

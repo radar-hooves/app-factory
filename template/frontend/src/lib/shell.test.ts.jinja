@@ -28,12 +28,15 @@ vi.mock('#lib/api/client.js', () => ({
 	getActiveWorkspaceId: vi.fn(() => null)
 }));
 
-const chat = vi.hoisted(() => ({ handOff: vi.fn() }));
+const chat = vi.hoisted(() => ({
+	handOff: vi.fn(),
+	personas: [{ id: 'morgan', name: 'Morgan' }]
+}));
 // Lazy: the factory runs only when the frame imports the slice, which it does
 // only where `lib/agent/chat.ts` exists.
 vi.mock('#lib/agent/chat.js', async (importOriginal) => ({
 	...(await importOriginal<Record<string, unknown>>()),
-	personasOf: () => Promise.resolve([{ id: 'morgan', name: 'Morgan' }]),
+	personasOf: () => Promise.resolve(chat.personas),
 	handOff: chat.handOff
 }));
 
@@ -249,7 +252,45 @@ describe('the palette', () => {
 		);
 	});
 
-{% endif %}	it('lists a nav section’s children under the section’s name', async () => {
+{% endif %}	it('says No results. for an unmatched text when no Ask row is drawn', async () => {
+		const { paletteSearch } = shell;
+		const { personas } = chat;
+		shell.paletteSearch = undefined;
+		chat.personas = [];
+		try {
+			render(Layout, { props: { children } });
+			await fireEvent.click(screen.getByTestId('ds-shell-search'));
+
+			const palette = within(await screen.findByRole('dialog'));
+			await fireEvent.input(palette.getByRole('combobox'), { target: { value: 'zzqxv' } });
+			expect(await palette.findByText('No results.')).toBeInTheDocument();
+		} finally {
+			shell.paletteSearch = paletteSearch;
+			chat.personas = personas;
+		}
+	});
+
+	it("draws what the app's search answers for the typed text", async () => {
+		const { paletteSearch } = shell;
+		const search = vi.fn(async () => [
+			{ heading: 'Found', items: [{ label: 'A thing', detail: 'Its detail', href: '/thing' }] }
+		]);
+		shell.paletteSearch = search;
+		try {
+			render(Layout, { props: { children } });
+			await fireEvent.click(screen.getByTestId('ds-shell-search'));
+
+			const palette = within(await screen.findByRole('dialog'));
+			await fireEvent.input(palette.getByRole('combobox'), { target: { value: 'zzqxv' } });
+			expect(await palette.findByText('A thing', {}, { timeout: 10_000 })).toBeInTheDocument();
+			expect(palette.getByText('Its detail')).toBeInTheDocument();
+			expect(search).toHaveBeenCalledWith('zzqxv', expect.any(AbortSignal));
+		} finally {
+			shell.paletteSearch = paletteSearch;
+		}
+	});
+
+	it('lists a nav section’s children under the section’s name', async () => {
 		const nav = typeof shell.nav === 'function' ? shell.nav(viewer) : shell.nav;
 		const parents = nav
 			.flatMap((e) => ('items' in e ? e.items : [e]))
