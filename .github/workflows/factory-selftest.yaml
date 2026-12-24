@@ -342,6 +342,7 @@ jobs:
 
       - name: Layout gate — on the scratch app, on the backend it starts itself
         # POSTGRES_* names an address nothing answers, so a backend that inherited it fails.
+        # Its own free port: the stamp's default may be held by another scratch app on the runner's host.
         working-directory: ${{ env.SCRATCH }}/frontend
         env:
           LAYOUT_GATE_JUDGE: 'off'
@@ -349,7 +350,10 @@ jobs:
           POSTGRES_PORT: '1'
           POSTGRES_USER: unreachable
           POSTGRES_PASSWORD: not-a-server
-        run: pnpm layout-gate / /settings
+        run: |
+          FACTORY_SELFTEST_E2E_PORT=$(python3 -c 'import socket; s = socket.socket(); s.bind(("", 0)); print(s.getsockname()[1])')
+          export FACTORY_SELFTEST_E2E_PORT
+          pnpm layout-gate / /settings
 
       - name: Stamped pre-commit — the app's own lint hooks over the scratch app
         # What an app runs on its first commit, which `ruff format` and `prettier`
