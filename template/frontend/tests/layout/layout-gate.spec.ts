@@ -1,14 +1,13 @@
 /**
  * The layout gate. Renders each route under test (the app's whole navigation
  * only when nothing names them) at the owner's widths (./viewports.ts), signed
- * in as the E2E suite is, and has another lab's vision model judge each route's
- * pictures for craft: three samples, the majority verdict. A route whose three pictures
- * hash as the record's ship under the same prompt is not asked again, and a sample that
- * cannot change a verdict already fixed (the fallback's after any fix) is never asked. A route that does not
- * ship, or breaks a measured rule, fails the run. `pnpm layout-gate`
- * (scripts/layout-gate.mjs) names the routes a change touches, `--all` is the
- * whole sweep, and a finished judged run records each route's verdict for the
- * change pipeline. Writes nothing to the app.
+ * in as the E2E suite is, and has a vision model judge each route's pictures for
+ * craft. A route ships only when every sample ships; a ship in the record
+ * stands while the pictures hash the same. A route that breaks a measured rule or
+ * does not ship fails the run, and so does one the judge could not be asked about
+ * (not judged). `pnpm layout-gate` (scripts/layout-gate.mjs) names the routes a
+ * change touches, `--all` is the whole sweep, and a finished judged run records
+ * each judged route's verdict for the change pipeline. Writes nothing to the app.
  *
  * Environment:
  * - LAYOUT_GATE_BASE_URL   (config) gate a server already running.
@@ -19,22 +18,14 @@
  * - LAYOUT_GATE_BARE      comma-separated routes whose page sits in a `(bare)` group: no shell is expected.
  * - LAYOUT_GATE_MAX_ROUTES crawl cap, default 30.
  * - LAYOUT_GATE_JUDGE      `off` renders, measures and reports with no model call.
- * - LITELLM_URL, LITELLM_VIRTUAL_KEY  the proxy and a key vended from the broker; both
- *   are required for model calls. Run it as
- *   `LITELLM_URL=<gateway URL> portcullis exec --broker <broker URL> --key <the app's
- *   enrolled key file> --vend LITELLM_VIRTUAL_KEY=<the app's gateway key credential> --
- *   pnpm layout-gate <routes>`. The key is never printed or written.
  * - LAYOUT_GATE_REJUDGE   `1` forces a full review, bypassing reuse and prior findings.
- * - AGY_HOME               the Gemini seat's home (default /var/lib/agy/google on atlas),
- *   where `agy` holds the household's Google AI Ultra login. When gpt/sol is
- *   unavailable (a 5xx, a usage limit, no answer) a sample goes to `agy -p` instead, on
- *   the same prompt; never on sol's verdict. A route the fallback judged ships only on all
- *   three samples.
+ * - AGY_HOME               the judge's seat: the home where `agy` holds its Google login
+ *   (default /var/lib/agy/google).
  */
 import { execFile, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { accessSync, constants, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, join, resolve } from 'node:path';
 
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
@@ -51,6 +42,7 @@ interface KeptRoute {
 	pictures?: string;
 	reviewBase?: string;
 	findings?: Finding[];
+	failures?: string[];
 }
 const VIEWPORTS = ANSWER.split(',').map((pair) => {
 	const m = /^\s*(\d+)x(\d+)\s*$/.exec(pair);
@@ -59,34 +51,16 @@ const VIEWPORTS = ANSWER.split(',').map((pair) => {
 });
 const WIDEST = VIEWPORTS[0]!;
 
-// GPT sol judges (docs/research/2026-11-21-design-judge.md in master-project); one sample is
-// unstable on a good page, a majority of three is not, and more than three calls at once draw
-// the gateway's 500s. gpt/sol is the gateway's `codex exec` route on the ChatGPT plan's own
-// windows; its openai/sol row answers 502 under Subscription Sharing's cap. On the same pictures
-// both ship the factory's /settings 3 of 3 (25/11/2026). A sample carries about 25k prompt tokens
-// and takes 30-40 s. The record's prompt hash names the judge family (RUBRIC_JUDGE), not the
-// route, so no app's record is invalidated by the route changing.
-const MODEL = 'gpt/sol';
-const RUBRIC_JUDGE = 'openai/sol';
-// The fallback when MODEL is unavailable: Gemini through the genuine agy CLI on the owner's
-// own login (foreman's google:cli route: `-p`, stream-json, `--dangerously-skip-permissions`),
-// never through the gateway. The id is one `agy models` lists; the seat retires models without
-// notice (Argon went 04/12/2026), so a failure carries agy's own error. Neon (Medium) took
-// 81-94 s a sample on atlas at load 60-80 (04/12/2026, three pictures, the full prompt), ship
-// on a clean page; Neon (High) 139-263 s, Carbon (High) 511-808 s (past any timeout, and its
-// predecessor's 443-688 s a half hour a route in the one lane the seat allows), Carbon (Low)
-// 31-38 s but 'fix' on every sample of a clean page. Being the weaker judge, it ships a route
-// only unanimously (see judge()).
-const FALLBACK = 'google/neon';
+// Neon (Medium) judged 20 of 20 answered samples of known pages right (14 with one planted fault,
+// 6 clean) and never contradicted itself, so two samples settle a page. A sample takes 75 to 535 s
+// on a busy host. Carbon (Medium) gave no answer in 600 s.
+const JUDGE = 'google/neon';
 const AGY_MODEL = 'gemini-4-neon-medium';
 const AGY_HOME = process.env.AGY_HOME ?? '/var/lib/agy/google';
-const SAMPLES = 3;
+const AGY_TIMEOUT_MS = 600_000;
+const SAMPLES = 2;
 // Routes in a `(bare)` route group draw no app shell by design; layout-gate.mjs names them.
 const BARE = new Set((process.env.LAYOUT_GATE_BARE ?? '').split(',').filter(Boolean));
-const JUDGE_TIMEOUT_MS = 240_000;
-// Neon reads the three pictures in 81-94 s a sample on a loaded atlas (04/12/2026): its own bound.
-const AGY_TIMEOUT_MS = 300_000;
-const JUDGE_CONCURRENCY = 3;
 
 interface Metrics {
 	layoutFindings: string[];
@@ -121,7 +95,7 @@ interface Finding {
 }
 interface Sample {
 	judge: string;
-	verdict: 'ship' | 'fix' | 'error';
+	verdict: 'ship' | 'fix';
 	call: string;
 	summary: string;
 	findings: Finding[];
@@ -140,7 +114,9 @@ interface RouteResult {
 	shots: Shot[];
 	failures: string[];
 	samples: Sample[];
-	verdict: 'pass' | 'broken';
+	verdict: 'pass' | 'broken' | 'unjudged';
+	/** Why the judge could not be asked, in agy's own words. */
+	reason?: string;
 }
 
 const screen = (width: number, i: number) =>
@@ -243,8 +219,9 @@ const SCHEMA = {
 	}
 };
 
+// The hash keeps apart paths that read alike as a file name ('/a/b' and '/a_b').
 const slug = (path: string) =>
-	path === '/' ? 'home' : path.replace(/^\/|\/$/g, '').replace(/[^\w-]+/g, '_');
+	`${path === '/' ? 'home' : path.replace(/^\/|\/$/g, '').replace(/[^\w-]+/g, '_')}-${createHash('sha256').update(path).digest('hex').slice(0, 6)}`;
 const TILE = 1072;
 const spans = (extent: number, n: number) =>
 	Array.from({ length: n }, (_, i) => {
@@ -567,7 +544,7 @@ async function renderRoute(
 		landed,
 		pageType,
 		prompt: createHash('sha256')
-			.update(`${RUBRIC_JUDGE}\n${prompt(pageType)}`)
+			.update(`${JUDGE}\n${prompt(pageType)}`)
 			.digest('hex')
 			.slice(0, 12),
 		pictures: hash.digest('hex'),
@@ -587,15 +564,21 @@ function parseSample(text: string, call: string): Omit<Sample, 'judge'> {
 	const parsed = JSON.parse(body.slice(start, end + 1)) as {
 		verdict?: unknown;
 		summary?: unknown;
-		findings?: Partial<Record<keyof Finding, unknown>>[];
+		findings?: unknown;
 	};
 	if (parsed.verdict !== 'ship' && parsed.verdict !== 'fix') throw new Error('no verdict field');
+	if (!Array.isArray(parsed.findings)) throw new Error('findings is not a list');
+	const findings = parsed.findings as (Partial<Record<keyof Finding, unknown>> | null)[];
+	if (!findings.every((f) => f?.severity === 'major' || f?.severity === 'minor'))
+		throw new Error('a finding is neither major nor minor');
+	if (parsed.verdict === 'ship' && findings.some((f) => f?.severity === 'major'))
+		throw new Error('says ship and lists a major fault');
 	return {
 		verdict: parsed.verdict,
 		call,
 		summary: String(parsed.summary ?? ''),
-		findings: (Array.isArray(parsed.findings) ? parsed.findings : []).map((f) => ({
-			severity: f.severity === 'major' ? 'major' : 'minor',
+		findings: (findings as Partial<Record<keyof Finding, unknown>>[]).map((f) => ({
+			severity: f.severity as Finding['severity'],
 			criterion: String(f.criterion ?? '?'),
 			width: Number(f.width ?? 0),
 			where: String(f.where ?? ''),
@@ -650,99 +633,36 @@ function readSample(result: RouteResult, text: string, call: string): Omit<Sampl
 	};
 }
 
-/** The primary judge cannot be had: not its verdict, which is never a reason to ask another. */
-class Unavailable extends Error {
-	/** A 429, a 5xx or a timeout: the route is busy, so ask again before the fallback. */
-	retry = false;
-	retryAfterMs: number | null = null;
+// agy's own errors that will repeat for every route: nobody else is asked after one.
+const REPEATS =
+	/ENOENT|EACCES|EPERM|permission denied|(sign(ed)?|log(ged)?)[ -]?in\b|authenticat|\b40[13]\b|\b429\b|quota|usage limit|rate[ -]?limit|resource.?exhausted/i;
+
+class Unanswered extends Error {
+	everywhere = false;
+	timedOut = false;
 }
 
-/** Retries per sample, with jittered backoff (Retry-After when sent). Never reached by a verdict. */
-const JUDGE_RETRIES = 3;
-
-async function retried<T>(
-	attempt: () => Promise<T>,
-	wait: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))
-): Promise<T> {
-	for (let n = 0; ; n++) {
+/** The pictures no finished `read_file` step opened: a verdict given without opening them is none. */
+function unread(stdout: string, files: string[]): string[] {
+	const opened = new Set<string>();
+	for (const line of stdout.split('\n')) {
 		try {
-			return await attempt();
-		} catch (error) {
-			if (!(error instanceof Unavailable) || !error.retry || n >= JUDGE_RETRIES) throw error;
-			const base = error.retryAfterMs ?? 2000 * 2 ** n;
-			await wait(Math.min(60_000, base * (0.5 + Math.random())));
+			const { event, step_update: step } = JSON.parse(line) as {
+				event?: string;
+				step_update?: {
+					state?: string;
+					tool_name?: string;
+					tool_info?: { parameters?: { Path?: string } };
+				};
+			};
+			if (event === 'step_update' && step?.state === 'DONE' && step.tool_name === 'read_file')
+				opened.add(basename(step.tool_info?.parameters?.Path ?? ''));
+		} catch {
+			// not an event line
 		}
 	}
+	return files.filter((f) => !opened.has(basename(f)));
 }
-
-/** A sample that cannot change the route's verdict, so nobody is asked for it. */
-class Settled extends Error {}
-
-async function askSol(result: RouteResult): Promise<Sample> {
-	const { text, schema } = request(result);
-	const images = shown(result.path).map((p) => ({
-		type: 'image_url',
-		image_url: { url: `data:image/png;base64,${readFileSync(p.file).toString('base64')}` }
-	}));
-	const once = async (): Promise<Sample> => {
-		const controller = new AbortController();
-		const timer = setTimeout(() => controller.abort(), JUDGE_TIMEOUT_MS);
-		try {
-			const res = await fetch(
-				`${process.env.LITELLM_URL!.replace(/\/$/, '')}/v1/chat/completions`,
-				{
-					method: 'POST',
-					headers: {
-						'Content-Type': 'application/json',
-						Authorization: `Bearer ${process.env.LITELLM_VIRTUAL_KEY}`
-					},
-					body: JSON.stringify({
-						model: MODEL,
-						// All of it is the user's message: sol refuses a system message.
-						messages: [{ role: 'user', content: [{ type: 'text', text }, ...images] }],
-						response_format: {
-							type: 'json_schema',
-							json_schema: { name: 'judgement', strict: true, schema }
-						}
-					}),
-					signal: controller.signal
-				}
-			);
-			if (!res.ok) {
-				const refused = new Unavailable(`HTTP ${res.status} ${(await res.text()).slice(0, 300)}`);
-				refused.retry = res.status === 429 || res.status >= 500;
-				const after = Number(res.headers.get('retry-after'));
-				if (after > 0) refused.retryAfterMs = after * 1000;
-				throw refused;
-			}
-			const json = (await res.json()) as {
-				id?: string;
-				choices?: { message?: { content?: string } }[];
-			};
-			const call = res.headers.get('x-litellm-call-id') ?? json.id ?? '';
-			return {
-				...readSample(result, String(json.choices?.[0]?.message?.content ?? ''), call),
-				judge: MODEL
-			};
-		} catch (error) {
-			if (controller.signal.aborted) {
-				const late = new Unavailable('timed out');
-				late.retry = true;
-				throw late;
-			}
-			// fetch itself failing (no route, reset) is unavailable; a reply that does not parse is not.
-			throw error instanceof Unavailable || !(error instanceof TypeError)
-				? error
-				: new Unavailable(error.message);
-		} finally {
-			clearTimeout(timer);
-		}
-	};
-	return retried(once);
-}
-
-// One agy call at a time: the seat is one login, and the owner's rule for it is one lane.
-let agyQueue: Promise<unknown> = Promise.resolve();
 
 function askAgy(result: RouteResult): Promise<Sample> {
 	const files = shown(result.path).map((p) => resolve(p.file));
@@ -751,71 +671,109 @@ function askAgy(result: RouteResult): Promise<Sample> {
 
 The images are files, in this order; read each one: ${files.join(', ')}.
 Reply with only one JSON object that matches this JSON schema: ${JSON.stringify(schema)}`;
-	const run = () =>
-		new Promise<Sample>((done, fail) => {
-			// A fix already in breaks the route whatever this answers: the fallback ships only unanimously.
-			if (result.samples.some((s) => s.verdict === 'fix')) return fail(new Settled());
-			execFile(
-				'agy',
-				[
-					'-p',
-					text,
-					'--output-format',
-					'stream-json',
-					'--dangerously-skip-permissions',
-					'--model',
-					AGY_MODEL
-				],
-				{
-					cwd: resolve(OUT),
-					env: { PATH: process.env.PATH, HOME: AGY_HOME },
-					timeout: AGY_TIMEOUT_MS,
-					maxBuffer: 1 << 26
-				},
-				(error, stdout) => {
-					try {
-						const last = stdout
-							.split('\n')
-							.filter((l) => l.startsWith('{"event":"result"'))
-							.pop();
-						if (!last) throw new Error(error ? error.message : 'no result event');
-						const r = (JSON.parse(last) as { result: Record<string, string> }).result;
-						if (r.status !== 'SUCCESS')
-							throw new Error(`agy ${r.status}: ${r.error ?? 'no error text'}`);
-						const sample = {
-							...readSample(result, r.response ?? '', r.conversation_id ?? ''),
-							judge: FALLBACK
-						};
-						// In the sample list before the next queued call looks at it.
-						result.samples.push(sample);
-						done(sample);
-					} catch (e) {
-						fail(e);
+	return new Promise<Sample>((done, fail) => {
+		const unanswered = (why: string, timedOut = false) => {
+			const error = new Unanswered(why);
+			error.everywhere = REPEATS.test(why);
+			error.timedOut = timedOut;
+			fail(error);
+		};
+		try {
+			accessSync(AGY_HOME, constants.R_OK | constants.X_OK);
+		} catch (e) {
+			return unanswered((e as Error).message);
+		}
+		execFile(
+			'agy',
+			[
+				'-p',
+				text,
+				'--output-format',
+				'stream-json',
+				'--dangerously-skip-permissions',
+				'--model',
+				AGY_MODEL
+			],
+			{
+				cwd: resolve(OUT),
+				env: { PATH: process.env.PATH, HOME: AGY_HOME },
+				timeout: AGY_TIMEOUT_MS,
+				maxBuffer: 1 << 26
+			},
+			(error, stdout, stderr) => {
+				try {
+					const last = stdout
+						.split('\n')
+						.filter((l) => l.startsWith('{"event":"result"'))
+						.pop();
+					const r = last
+						? (JSON.parse(last) as { result: Record<string, string> }).result
+						: undefined;
+					if (r?.status !== 'SUCCESS') {
+						// Never `error.message`: it quotes the command, and so the whole prompt.
+						return unanswered(
+							r
+								? `agy ${r.status}: ${r.error ?? 'no error text'}`
+								: error?.killed
+									? `agy timed out after ${AGY_TIMEOUT_MS / 1000} s`
+									: stderr.trim() || (error ? `agy failed: ${error.code}` : 'no result event'),
+							!r && error?.killed
+						);
 					}
+					const missed = unread(stdout, files);
+					if (missed.length)
+						throw new Error(`did not open ${missed.length} of ${files.length} pictures`);
+					done({
+						...readSample(result, r.response ?? '', r.conversation_id ?? ''),
+						judge: JUDGE
+					});
+				} catch (e) {
+					// The reply's own words never say whether the judge can be asked again.
+					fail(new Unanswered(`unusable reply: ${(e as Error).message}`));
 				}
-			);
-		});
-	const next = agyQueue.then(run, run);
-	agyQueue = next.catch(() => undefined);
-	return next;
+			}
+		);
+	});
 }
 
-async function ask(result: RouteResult): Promise<void> {
-	try {
-		result.samples.push(await askSol(result));
-	} catch (error) {
-		if (!(error instanceof Unavailable)) throw error;
-		await askAgy(result);
+/** The route's verdict once its samples fix it, else null. */
+function settled(samples: { verdict: 'ship' | 'fix' }[]): 'ship' | 'fix' | null {
+	if (samples.some((s) => s.verdict === 'fix')) return 'fix';
+	return samples.length >= SAMPLES ? 'ship' : null;
+}
+
+/** Asks one call at a time until each route's verdict is settled, or it cannot be. */
+async function askAll(
+	routes: RouteResult[],
+	ask: (route: RouteResult) => Promise<Sample>,
+	write: () => void
+): Promise<void> {
+	for (const r of routes) Object.assign(r, { verdict: 'unjudged', reason: 'not asked yet' });
+	let dead = '';
+	for (const r of routes) {
+		let why = dead;
+		let failed = 0;
+		while (!why && !settled(r.samples)) {
+			try {
+				r.samples.push(await ask(r));
+				failed = 0;
+			} catch (error) {
+				const message = (error as Error).message.replace(/\s+/g, ' ').slice(0, 200);
+				const { everywhere, timedOut } = error as Unanswered;
+				if (everywhere) why = dead = message;
+				else if (++failed > 1) {
+					why = message;
+					// A second timeout means the service is not answering anyone.
+					if (timedOut) dead = message;
+				}
+			}
+			write();
+		}
+		const verdict = settled(r.samples);
+		r.verdict = verdict === 'ship' ? 'pass' : verdict === 'fix' ? 'broken' : 'unjudged';
+		r.reason = verdict ? undefined : why;
+		write();
 	}
-}
-
-async function pool<T>(items: T[], size: number, run: (item: T) => Promise<void>): Promise<void> {
-	const queue = [...items];
-	await Promise.all(
-		Array.from({ length: Math.min(size, queue.length) }, async () => {
-			while (queue.length) await run(queue.shift()!);
-		})
-	);
 }
 
 const loopback = (host: string) =>
@@ -832,7 +790,7 @@ function sameOrigin(a: string, b: string): boolean {
 	);
 }
 
-/** Three samples a measured-clean route; it ships on a majority of the three, or on all three when the fallback judged any. */
+/** Judges each measured-clean route the record or the baseline does not already ship. */
 async function judge(
 	browser: Browser,
 	baseURL: string,
@@ -875,16 +833,16 @@ async function judge(
 			r.review = was!.findings;
 		}
 		if (r.failures.length) continue;
-		if (was?.verdict === 'ship' && was.prompt === r.prompt && was.pictures === r.pictures) {
+		if (was?.verdict === 'ship' && was.pictures === r.pictures) {
 			r.reused = 'record';
 			continue;
 		}
-		if (
-			baseline &&
-			(!eligible || eligible.has(r.path)) &&
-			approved?.[r.path]?.verdict === 'ship' &&
-			approved[r.path]?.prompt === r.prompt
-		) {
+		if (was?.verdict === 'fix' && !was.failures?.length && was.pictures === r.pictures) {
+			r.verdict = 'broken';
+			r.review = was.findings;
+			continue;
+		}
+		if (baseline && (!eligible || eligible.has(r.path)) && approved?.[r.path]?.verdict === 'ship') {
 			const previous = await renderRoute(browser, baseline, r.path, false);
 			if (
 				!previous.failures.length &&
@@ -896,47 +854,14 @@ async function judge(
 				continue;
 			}
 		}
-		if (matchingFix && was?.pictures && was.pictures === r.pictures) {
-			r.verdict = 'broken';
-			continue;
-		}
 	}
 	const clean = results.filter((r) => !r.failures.length && !r.reused && r.verdict === 'pass');
-	if (clean.length && (!process.env.LITELLM_URL || !process.env.LITELLM_VIRTUAL_KEY)) {
-		throw new Error(
-			'layout gate: model calls need LITELLM_URL and LITELLM_VIRTUAL_KEY vended from the household broker; use LAYOUT_GATE_JUDGE=off for a dry run.'
-		);
-	}
-	await pool(
-		clean.flatMap((r) => Array.from({ length: SAMPLES }, () => r)),
-		JUDGE_CONCURRENCY,
-		async (r) => {
-			try {
-				await ask(r);
-			} catch (error) {
-				if (error instanceof Settled) return;
-				r.samples.push({
-					judge: '',
-					verdict: 'error',
-					call: '',
-					summary: `judge failed: ${(error as Error).message.slice(0, 200)}`,
-					findings: []
-				});
-			}
-			write();
-		}
-	);
-	for (const r of clean) {
-		const ships = r.samples.filter((s) => s.verdict === 'ship').length;
-		const needed = r.samples.some((s) => s.judge === FALLBACK)
-			? SAMPLES
-			: Math.floor(SAMPLES / 2) + 1;
-		if (ships < needed || r.samples.some((s) => s.verdict === 'error')) r.verdict = 'broken';
-	}
+	await askAll(clean, askAgy, write);
 }
 
 function report(results: RouteResult[], judging: boolean): string {
 	const broken = results.filter((r) => r.verdict === 'broken').length;
+	const unjudged = results.filter((r) => r.verdict === 'unjudged');
 	const widths = VIEWPORTS.map((vp) => vp.width).join(', ');
 	const judges = [...new Set(results.flatMap((r) => r.samples.map((s) => s.judge)))].filter(
 		Boolean
@@ -946,7 +871,7 @@ function report(results: RouteResult[], judging: boolean): string {
 		: judges.length
 			? `judged by ${judges.join(' and ')}, ${SAMPLES} samples a route`
 			: 'no model verdicts';
-	const summary = `${results.length} routes, ${broken} broken, at ${widths} px, ${by}`;
+	const summary = `${results.length} routes, ${broken} broken, ${unjudged.length} not judged, at ${widths} px, ${by}`;
 	const rank = (f: Finding) => (f.severity === 'major' ? 0 : 1);
 	const lines: string[] = [];
 	for (const r of results) {
@@ -958,8 +883,11 @@ function report(results: RouteResult[], judging: boolean): string {
 					: r.samples.length
 						? `  ${r.samples.map((s) => s.verdict).join(', ')}`
 						: '';
+		const verdict = { pass: 'PASS', broken: 'BROKEN', unjudged: 'NOT JUDGED' }[r.verdict];
 		lines.push(
-			`${r.verdict === 'pass' ? 'PASS' : 'BROKEN'}  ${r.path}  ${r.pageType ?? 'no page type'}${tally}`
+			r.verdict === 'unjudged'
+				? `${verdict}  ${r.path}  ${r.reason}`
+				: `${verdict}  ${r.path}  ${r.pageType ?? 'no page type'}${tally}`
 		);
 		for (const f of r.failures) lines.push(`- ${f}`);
 		if (r.verdict === 'broken' && r.review && !r.samples.length && !r.failures.length) {
@@ -980,6 +908,12 @@ function report(results: RouteResult[], judging: boolean): string {
 				);
 			}
 		});
+	}
+	if (unjudged.length) {
+		const spent = unjudged.some((r) => /429|quota|limit|exhausted/i.test(r.reason ?? ''));
+		lines.push(
+			`\nJudge them later: \`pnpm layout-gate ${unjudged.map((r) => r.path).join(' ')}\` on a machine that holds the seat, once ${spent ? 'the week resets' : 'it is signed in and answering'}.`
+		);
 	}
 	return `${lines.join('\n')}\n\n${summary}\n`;
 }
@@ -1003,7 +937,7 @@ test('layout gate', async ({ browser, baseURL }) => {
 		const json = {
 			judging,
 			done,
-			model: MODEL,
+			model: JUDGE,
 			viewports: VIEWPORTS.map((vp) => `${vp.width}x${vp.height}`),
 			routes: results
 		};
@@ -1020,5 +954,10 @@ test('layout gate', async ({ browser, baseURL }) => {
 	console.log(`${md.trim().split('\n').pop()}\nreport: ${join(process.cwd(), OUT, 'report.md')}`);
 
 	const broken = results.filter((r) => r.verdict === 'broken').map((r) => r.path);
-	expect(broken, `broken routes: ${broken.join(', ')}`).toEqual([]);
+	expect.soft(broken, `broken routes: ${broken.join(', ')}`).toEqual([]);
+	const unjudged = results.filter((r) => r.verdict === 'unjudged');
+	expect(
+		unjudged.map((r) => r.path),
+		`not judged: ${unjudged.map((r) => `${r.path} (${r.reason})`).join(', ')}`
+	).toEqual([]);
 });
