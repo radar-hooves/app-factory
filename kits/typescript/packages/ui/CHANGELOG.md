@@ -26,7 +26,7 @@ Nothing. A hand-written retry button becomes the prop: replace
 </ErrorState>
 ```
 
-with `<ErrorState message={failure} onretry={load} />`. A style that reached a trigger's child with a direct-child selector reaches it through `data-slot="select-label"`.
+with `<ErrorState message={failure} onretry={load} />`. A style that reached a trigger's child with a direct-child selector reaches it through `data-slot="select-label"`, and a test that focused the trigger by finding its text focuses the button instead.
 
 ## [2026.12.31] - 2026-12-25
 

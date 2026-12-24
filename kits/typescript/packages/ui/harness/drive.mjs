@@ -217,7 +217,8 @@ if (!fixture) {
 		const { context, page, errors } = await open('surface=overlays');
 		const trigger = page.getByText(overlay.trigger, { exact: true });
 		if (overlay.how === 'enter') {
-			await trigger.focus();
+			// The label inside a select's trigger takes no focus; the button does.
+				await trigger.locator('xpath=ancestor-or-self::button').focus();
 			await page.keyboard.press('Enter');
 		} else {
 			await trigger.click();
@@ -403,7 +404,8 @@ if (!fixture) {
 			const where = `${overlay.what} @ ${height}px`;
 			const trigger = page.getByText(overlay.trigger, { exact: true });
 			if (overlay.how === 'enter') {
-				await trigger.focus();
+				// The label inside a select's trigger takes no focus; the button does.
+				await trigger.locator('xpath=ancestor-or-self::button').focus();
 				await page.keyboard.press('Enter');
 			} else {
 				await trigger.click();
