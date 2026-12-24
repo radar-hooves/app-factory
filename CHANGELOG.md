@@ -6,6 +6,11 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: no test database a suite here starts writes to the host's disk (consumer: the operator of a shared build host). `app-slices`' suite and the stamp's boot smoke (`.github/image-smoke.sh`) keep Postgres's data directory on tmpfs, so neither leaves an anonymous volume, and the native fallback cluster (`backend/tests/support/local_postgres.py`, used without Docker) is made under `/dev/shm` where the host has it. Consumer must change:
+
+- Take the Copier update and regenerate `.template-parity.json`.
+- Add `--tmpfs /var/lib/postgresql/data` to the Postgres `docker run` in `.github/image-smoke.sh`: the file is the app's own, so no update delivers it.
+
 Need: two desktop apps behave like proper Mac apps in the same way (consumers: both desktop apps). `desktop-shell` 0.5.0 gives an app the Mac menu bar (`menus::bar`), the menu of its menu-bar icon in one order (`menus::tray`), one Settings window that Command-comma and both menus open (`settings::open`, at a named tab if asked) and a Dock icon that follows its open windows (`dock::show`). `@poodle64/ui` 2026.12.30 gives that window its look: `SettingsWindow`, a row of icon tabs, and `SettingsGroup`, a boxed panel of `SettingsRow`s. The app passes its own items as ordinary Tauri menu items and handles them in its own `on_menu_event`. `menus::bar` and `dock::show` do nothing on Windows and Linux. `kits/rust/mac-example` is a small app that uses all of it, and `drive.swift` beside it proves it on a Mac.
 
 A desktop app must change, to adopt it:

@@ -43,7 +43,7 @@ class User(_AppBase):
 def engine() -> Iterator[Engine]:
     with PostgresContainer(
         image="postgres:17-alpine", username="postgres", password=secrets.token_urlsafe(16), driver=None
-    ) as postgres:
+    ).with_tmpfs_mount("/var/lib/postgresql/data") as postgres:
         url = postgres.get_connection_url().replace("postgresql://", "postgresql+psycopg://", 1)
         engine = create_engine(url)
         metadata.create_all(engine)
