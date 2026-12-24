@@ -24,7 +24,7 @@ on:
   pull_request:
     paths:
       - 'kits/rust/**'
-      # The drive job's front end.
+      # The macOS job's front end.
       - 'kits/typescript/packages/ui/harness/**'
       - 'kits/typescript/packages/ui/src/lib/components/ui/settings-window/**'
       - '.github/workflows/kit-rust.yaml'
@@ -76,27 +76,12 @@ jobs:
           '
 
   macos:
-    name: Rust (macOS)
+    name: Rust and the Mac example (macOS)
     # by-exception (2026-12-24): AppKit code needs macOS and the household has no macOS runner
     runs-on: macos-latest
     timeout-minutes: 30
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.0
-
-      - name: Rust checks (clippy over the workspace, desktop-shell tests)
-        run: |
-          cd kits/rust
-          rustup toolchain install 1.96.0 --profile minimal --component clippy
-          cargo +1.96.0 clippy --workspace --all-targets -- -D warnings
-          cargo +1.96.0 test -p desktop-shell
-
-  drive:
-    name: Drive the Mac example (macOS)
-    # by-exception (2026-12-24): AppKit code needs macOS and the household has no macOS runner
-    runs-on: macos-latest
-    timeout-minutes: 30
+    env:
+      RUSTUP_TOOLCHAIN: 1.96.0
 
     steps:
       - name: Checkout
@@ -120,13 +105,16 @@ jobs:
           pnpm --filter @poodle64/ui run build
           pnpm --filter @poodle64/ui run harness:build
 
+      - name: Rust checks (clippy over the workspace, desktop-shell tests)
+        working-directory: kits/rust
+        run: |
+          rustup toolchain install 1.96.0 --profile minimal --component clippy
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo test -p desktop-shell
+
       - name: Bundle the example
         working-directory: kits/rust/mac-example
-        env:
-          RUSTUP_TOOLCHAIN: 1.96.0
-        run: |
-          rustup toolchain install 1.96.0 --profile minimal
-          pnpm dlx @tauri-apps/cli@2.13.1 build --debug --bundles app
+        run: pnpm dlx @tauri-apps/cli@2.13.1 build --debug --bundles app
 
       - name: Drive it
         working-directory: kits/rust
