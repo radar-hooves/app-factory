@@ -2,7 +2,7 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
-## [Unreleased]
+## [2026.12.31] - 2026-12-25
 
 Need: a page has one level-1 heading, and its actions sit with the bar's right-hand controls (consumers: two household apps, app-factory#293).
 
