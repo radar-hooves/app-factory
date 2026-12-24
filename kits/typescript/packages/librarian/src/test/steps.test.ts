@@ -34,7 +34,7 @@ const turn: Block[] = [
 	tool('Read', { file_path: '/chat/files/lease.pdf' }, 'text', 1),
 	tool('mcp__library__search', { query: 'rent ceilings' }, '{"hits":[1,2,3]}', 2),
 	tool('mcp__library__document_content', { id: 4 }, 'x', 3),
-	tool('mcp__supacrawl__supacrawl_search', { query: 'rent ceiling' }, '{"results":[{},{}]}', 4),
+	tool('mcp__supacrawl__supacrawl_search', { query: 'rent ceiling' }, '{"success":true,"data":[{"url":"https://example.org/1","title":"One"},{"url":"https://example.org/2","title":"Two"}],"error":null,"health":null}', 4),
 	tool('Write', { file_path: '/chat/rent-ceiling.md' }, 'ok', 5),
 	{ kind: 'text', index: 6, text: 'Done.' }
 ];
@@ -112,6 +112,11 @@ describe('a step’s kind and its count', () => {
 	it('counts what a search found where the result shows it, and nothing where it does not', () => {
 		expect(stepMeta(turn[2], DEFAULT_COPY)).toBe('3 passages');
 		expect(stepMeta(turn[4], DEFAULT_COPY)).toBe('2 pages read');
+		const web = (result: string) => stepMeta(tool('mcp__supacrawl__supacrawl_search', {}, result), DEFAULT_COPY);
+		for (const bad of ['not json', '{}', '{"success":true,"data":[null]}', '{"success":true,"data":[{}]}'])
+			expect(web(bad)).toBe('Expected an MCP data array in the search reply.');
+		expect(web('{"success":false,"data":[],"error":"unavailable"}')).toBe('Failed');
+		expect(web('{"success":true,"data":[]}')).toBe('0 pages read');
 		expect(stepMeta(tool('mcp__library__search', {}, 'not json'), DEFAULT_COPY)).toBe('');
 		expect(stepMeta(tool('mcp__library__search', {}, '{"hits":[]}'), DEFAULT_COPY)).toBe('0 passages');
 		// The library's own shape, measured on caspo 24/10/2026.

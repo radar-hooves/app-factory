@@ -179,6 +179,34 @@ describe('web sources', () => {
 		]);
 	});
 
+	it('shows the search result count and pages from the MCP data array', async () => {
+		render(AgentTranscript, { props: props(t) });
+		await unfold();
+		expect(rows()).toContain('Searched the web for ADF pay rise 2026 2 pages read');
+		await fireEvent.click(screen.getByRole('button', { name: /Searched the web for/ }));
+		expect(screen.getByRole('link', { name: /Pay rise announced/ })).toBeInTheDocument();
+		expect(screen.getByText('Pay news')).toBeInTheDocument();
+	});
+
+	it('makes malformed search replies visible and distinguishes tool errors from empty success', async () => {
+		const search = (content: string, is_error = false) => live([
+			WEB_TURN[0], WEB_TURN[1],
+			{ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'w1', content, is_error }] } }
+		]);
+		const { unmount } = render(AgentTranscript, { props: props(search('{"success":true,"data":{}}')) });
+		await unfold();
+		expect(screen.getByText(/Expected an MCP data array/)).toBeInTheDocument();
+		unmount();
+		const empty = render(AgentTranscript, { props: props(search('{"success":true,"data":[],"error":null,"health":null}')) });
+		await unfold();
+		expect(rows()).toContain('Searched the web for ADF pay rise 2026 0 pages read');
+		empty.unmount();
+		render(AgentTranscript, { props: props(search('unavailable', true)) });
+		await unfold();
+		expect(rows()).toContain('Searched the web for ADF pay rise 2026 Failed');
+		expect(screen.queryByText(/Expected an MCP data array/)).not.toBeInTheDocument();
+	});
+
 	it('read nothing from a failed call or a tool that is not the web', () => {
 		const failed = live([
 			WEB_TURN[0],
