@@ -17,9 +17,12 @@ var failures = 0
 var passes = 0
 var launched: [App] = []
 let started = Date()
+let hostedRunner = ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] != nil
 
 /// Events posted to a process do not count: only the hardware resets this.
 func yieldToAPerson() {
+    // A hosted runner has nobody at it, and its virtual input resets the clock.
+    if hostedRunner { return }
     let any = CGEventType(rawValue: ~0) ?? .null
     if CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: any) + 1 < -started.timeIntervalSinceNow {
         print("STOP someone touched the Mac")

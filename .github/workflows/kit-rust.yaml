@@ -63,6 +63,8 @@ jobs:
           # rustup shim; the runner keeps a warm crate cache here across jobs
           # (Bragi's own `rust-linux` CI job, same pattern).
           export CARGO_HOME="$HOME/.cargo"
+          # A runner may export its own libraries, which the flake's glibc cannot load.
+          unset LD_LIBRARY_PATH
           cd kits/rust
           nix develop --command bash -c '
             set -euo pipefail
