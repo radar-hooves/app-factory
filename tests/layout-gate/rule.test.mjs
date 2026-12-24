@@ -144,51 +144,154 @@ test('a page that draws nothing is blank; text, a visible control or a custom el
 	assert.equal(await missingPage(element({ text: 'Recent', inside: [element()] })), null);
 });
 
-// The judge's retry, lifted from the spec: a busy route is asked again before the fallback.
-async function retryHelpers() {
+// The judge's own pure parts, lifted out of the spec by name.
+async function lift(names, deps = {}) {
 	const { stripTypeScriptTypes } = await import('node:module');
 	const spec = readFileSync(path.join(ROOT, 'template/frontend/tests/layout/layout-gate.spec.ts'), 'utf8');
-	const body = spec.slice(spec.indexOf('class Unavailable'), spec.indexOf('/** A sample that cannot change'));
-	return new Function(`${stripTypeScriptTypes(body)}; return { Unavailable, retried };`)();
+	const source = names.map((name) => {
+		const constant = new RegExp(`^const ${name} =[\\s\\S]*?;$`, 'm').exec(spec);
+		if (constant) return constant[0];
+		const start = spec.lastIndexOf('\n', spec.indexOf(`function ${name}(`)) + 1;
+		return spec.slice(start, spec.indexOf('\n}\n', start) + 3);
+	});
+	return new Function(
+		...Object.keys(deps),
+		`${stripTypeScriptTypes(source.join('\n'))}; return { ${names.join(', ')} };`
+	)(...Object.values(deps));
 }
 
-test('a 429 from the judge is asked again and its sample is kept', async () => {
-	const { Unavailable, retried } = await retryHelpers();
-	const waits = [];
-	let calls = 0;
-	const got = await retried(
-		async () => {
-			if (++calls === 1) {
-				const busy = new Unavailable('HTTP 429');
-				busy.retry = true;
-				busy.retryAfterMs = 4000;
-				throw busy;
-			}
-			return 'sol sample';
-		},
-		async (ms) => void waits.push(ms)
-	);
-	assert.equal(got, 'sol sample');
-	assert.equal(calls, 2);
-	assert.ok(waits.length === 1 && waits[0] >= 2000 && waits[0] <= 6000, 'Retry-After, jittered');
+const VERDICT = ['SAMPLES', 'settled'];
+const ship = { verdict: 'ship', judge: 'google/neon' };
+const fix = { verdict: 'fix', judge: 'google/neon' };
+
+test('a route ships when every sample ships, and the first fix settles it', async () => {
+	const { SAMPLES, settled } = await lift(VERDICT);
+	assert.equal(settled(Array(SAMPLES - 1).fill(ship)), null);
+	assert.equal(settled(Array(SAMPLES).fill(ship)), 'ship');
+	assert.equal(settled([fix]), 'fix');
+	assert.equal(settled([ship, fix]), 'fix');
 });
 
-test('a judge that stays busy is unavailable after its retries; a 4xx or a verdict error is never asked again', async () => {
-	const { Unavailable, retried } = await retryHelpers();
-	let calls = 0;
-	await assert.rejects(
-		retried(async () => {
-			calls++;
-			const busy = new Unavailable('HTTP 503');
-			busy.retry = true;
-			throw busy;
-		}, async () => {}),
-		Unavailable
+// The ask loop over stub routes: `answers` is what each call in turn gives, a sample or an error.
+async function asked(paths, answers) {
+	const { askAll } = await lift([...VERDICT, 'askAll']);
+	const routes = paths.map((p) => ({ path: p, samples: [], verdict: 'pass' }));
+	const calls = [];
+	await askAll(
+		routes,
+		async (r) => {
+			calls.push(r.path);
+			const next = answers.shift();
+			if (next instanceof Error) throw next;
+			return next;
+		},
+		() => {}
 	);
-	assert.equal(calls, 4);
-	for (const error of [new Unavailable('HTTP 400'), new Error('unparseable verdict')]) {
-		calls = 0;
-		await assert.rejects(retried(async () => { calls++; throw error; }, async () => {}), error.constructor);
-		assert.equal(calls, 1);
+	return { routes, calls };
+}
+
+test('a route stops being asked once settled; an unusable reply is asked once more, then the next route', async () => {
+	const bad = () => new Error('unusable reply');
+	const { routes, calls } = await asked(['/a', '/b', '/c', '/d'], [fix, bad(), ship, ship, bad(), bad(), ship, ship]);
+	assert.deepEqual(calls, ['/a', '/b', '/b', '/b', '/c', '/c', '/d', '/d']);
+	assert.deepEqual(routes.map((r) => r.verdict), ['broken', 'pass', 'unjudged', 'pass']);
+	assert.equal(routes[2].reason, 'unusable reply');
+});
+
+test('a second timeout in a row asks nobody else', async () => {
+	const late = () => Object.assign(new Error('agy timed out'), { timedOut: true });
+	const { routes, calls } = await asked(['/a', '/b'], [late(), late()]);
+	assert.deepEqual(calls, ['/a', '/a']);
+	assert.deepEqual(routes.map((r) => r.reason), ['agy timed out', 'agy timed out']);
+});
+
+test('a failure that will repeat asks nobody else, and no route reads as passed or broken', async () => {
+	const { REPEATS } = await lift(['REPEATS']);
+	for (const why of ['spawn agy ENOENT', 'EACCES: permission denied', 'Please sign in', 'You are not logged in', 'agy ERROR: 429 quota', 'usage limit reached', 'agy ERROR: authentication failed or timed out'])
+		assert.match(why, REPEATS);
+	assert.doesNotMatch('agy timed out after 600 s', REPEATS);
+	const quota = Object.assign(new Error('agy ERROR: quota exceeded'), { everywhere: true });
+	const { routes, calls } = await asked(['/a', '/b'], [quota]);
+	assert.deepEqual(calls, ['/a']);
+	assert.deepEqual(routes.map((r) => [r.verdict, r.reason]), [
+		['unjudged', 'agy ERROR: quota exceeded'],
+		['unjudged', 'agy ERROR: quota exceeded']
+	]);
+});
+
+test('a picture is looked at only when a read of it finished', async () => {
+	const { unread } = await lift(['unread'], { basename: path.basename });
+	const files = ['/out/a-411.png', '/out/a-1920.png'];
+	const read = (file, state) =>
+		JSON.stringify({
+			event: 'step_update',
+			step_update: { state, tool_name: 'read_file', tool_info: { parameters: { Path: file } } }
+		});
+	assert.deepEqual(unread(files.map((f) => read(f, 'ACTIVE')).join('\n'), files), files);
+	const echo = ['user_input', 'agent_response'].map((event) => JSON.stringify({ event, text: files.join(', ') }));
+	assert.deepEqual(unread(echo.join('\n'), files), files);
+	assert.deepEqual(unread(['not json', ...files.map((f) => read(f, 'DONE'))].join('\n'), files), []);
+});
+
+test('a reply that says ship and lists a major fault is unusable', async () => {
+	const { parseSample } = await lift(['parseSample']);
+	const reply = (severity) => JSON.stringify({ verdict: 'ship', findings: [{ severity }] });
+	assert.throws(() => parseSample(reply('major'), 'c'), /says ship and lists a major fault/);
+	assert.equal(parseSample(reply('minor'), 'c').verdict, 'ship');
+});
+
+test("a recorded ship of the same pictures is reused whatever judge or prompt gave it", async () => {
+	const kept = { routes: { '/a': { verdict: 'ship', pictures: 'same', prompt: 'old', judge: 'old' } } };
+	let asked;
+	const { judge } = await lift(['judge'], {
+		existsSync: () => true,
+		readFileSync: () => JSON.stringify(kept),
+		RECORD: 'record',
+		askAgy: null,
+		askAll: async (routes) => (asked = routes.map((r) => r.path))
+	});
+	const route = (p, pictures) => ({ path: p, pictures, prompt: 'new', failures: [], reused: false, verdict: 'pass' });
+	const results = [route('/a', 'same'), route('/b', 'same')];
+	await judge(null, 'http://app', results, () => {});
+	assert.equal(results[0].reused, 'record');
+	assert.deepEqual(asked, ['/b']);
+});
+
+test('a recorded fix of the same pictures stands whatever judge or prompt gave it', async () => {
+	const findings = [{ severity: 'major' }];
+	const fixed = { verdict: 'fix', pictures: 'same', prompt: 'old', judge: 'old', findings };
+	const kept = { routes: { '/a': fixed, '/b': { ...fixed, failures: ['x'] } } };
+	let asked;
+	const { judge } = await lift(['judge'], {
+		existsSync: () => true,
+		readFileSync: () => JSON.stringify(kept),
+		RECORD: 'record',
+		askAgy: null,
+		askAll: async (routes) => (asked = routes.map((r) => r.path))
+	});
+	const route = (p) => ({ path: p, pictures: 'same', prompt: 'new', failures: [], reused: false, verdict: 'pass' });
+	const results = [route('/a'), route('/b')];
+	await judge(null, 'http://app', results, () => {});
+	assert.deepEqual([results[0].verdict, results[0].review], ['broken', findings]);
+	assert.deepEqual(asked, ['/b']);
+});
+
+test('no two routes share picture files', async () => {
+	const { createHash } = await import('node:crypto');
+	const { slug } = await lift(['slug'], { createHash });
+	assert.notEqual(slug('/'), slug('/home'));
+	assert.notEqual(slug('/a/b'), slug('/a_b'));
+});
+
+test('a reply with no findings list or an unknown severity is unusable', async () => {
+	const { parseSample } = await lift(['parseSample']);
+	for (const findings of [undefined, {}, [{ severity: 'Major' }], [null]])
+		assert.throws(() => parseSample(JSON.stringify({ verdict: 'ship', findings }), 'c'), /findings|neither/);
+});
+
+test('no path to another lab is left in the gate', () => {
+	for (const file of ['tests/layout/layout-gate.spec.ts', 'scripts/layout-gate.mjs', 'scripts/check-layout-gate.mjs']) {
+		const text = readFileSync(path.join(ROOT, 'template/frontend', file), 'utf8');
+		assert.doesNotMatch(text, /gpt|openai|litellm|asksol|\bsol\b/i, file);
 	}
 });

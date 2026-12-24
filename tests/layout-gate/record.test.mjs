@@ -1,14 +1,14 @@
 // The judgement record: what the change pipeline refuses, driven against a real git repo.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { findingLines, routeKey } from '../../template/frontend/scripts/layout-gate.mjs';
-import { ownChanges, refusal, unmeasured } from '../../template/frontend/scripts/check-layout-gate.mjs';
+import { owed, ownChanges, refusal, unmeasured } from '../../template/frontend/scripts/check-layout-gate.mjs';
 
 const SCRIPTS = path.resolve(
 	path.dirname(fileURLToPath(import.meta.url)),
@@ -17,10 +17,10 @@ const SCRIPTS = path.resolve(
 const RECORD = '.layout-gate-record.json';
 let repo, fe, base;
 
-// No runner's key or store is ever the real one: a test names its own, or none.
-const NO_KEY = { LAYOUT_GATE_KEY_FILE: '/nonexistent/layout-gate', LAYOUT_GATE_STORE: '/nonexistent/store' };
+// No runner's store is ever the real one: a test names its own, or none.
+const NO_STORE = { LAYOUT_GATE_STORE: '/nonexistent/store' };
 const sh = (cmd, args, env = {}) =>
-	spawnSync(cmd, args, { cwd: fe, encoding: 'utf8', env: { ...process.env, ...NO_KEY, ...env } });
+	spawnSync(cmd, args, { cwd: fe, encoding: 'utf8', env: { ...process.env, ...NO_STORE, ...env } });
 const git = (...args) => {
 	const r = sh('git', args);
 	assert.equal(r.status, 0, r.stderr);
@@ -304,8 +304,7 @@ test('a factory update lands on a fix judgement, and is refused when a ship rout
 	assert.equal(r.status, 1);
 	assert.match(r.stderr, /\/settings judges fix after this factory update and judged ship before it/);
 	// The same tree as an app's own change (the _commit unmoved): a standing fix (/, fix in the
-	// base's record by the same judge, on any prompt) holds nothing; a fall from ship, or a fix
-	// the base never judged on this judge, holds it.
+	// base's record, whatever judged either) holds nothing; a fall from ship holds it.
 	answers('v1');
 	assert.equal(judge({ '/settings': 'ship' }).status, 0);
 	assert.equal(check().status, 0);
@@ -314,9 +313,7 @@ test('a factory update lands on a fix judgement, and is refused when a ship rout
 	assert.equal(r.status, 1);
 	assert.match(r.stderr, /\/settings judges fix on this tree/);
 	assert.equal(judge({ '/settings': 'ship', '/': 'fix' }, 'p1', 'j2').status, 0);
-	r = check();
-	assert.equal(r.status, 1);
-	assert.match(r.stderr, /judges? fix on this tree/);
+	assert.equal(check().status, 0);
 	// A standing fix re-judged on a new rubric is still the backlog's.
 	assert.equal(judge({ '/settings': 'ship', '/': 'fix' }, 'p2').status, 0);
 	assert.equal(check().status, 0);
@@ -370,7 +367,7 @@ test("a CI leg's one-commit checkout fetches the base and its record", () => {
 		spawnSync(args[0], args.slice(1), {
 			cwd: path.join(clone, 'frontend'),
 			encoding: 'utf8',
-			env: { ...process.env, ...NO_KEY, CHANGE_BASE: was, CI: 'true' }
+			env: { ...process.env, ...NO_STORE, CHANGE_BASE: was, CI: 'true' }
 		});
 	assert.notEqual(inClone('git', 'cat-file', '-e', `${was}^{commit}`).status, 0);
 	assert.equal(inClone('node', 'scripts/check-layout-gate.mjs').status, 0);
@@ -448,12 +445,12 @@ const gate = (report, status) => {
 const run = (a, b, more = {}) => ({
 	judging: true,
 	done: true,
-	model: 'openai/sol',
+	model: 'google/neon',
 	viewports: ['1920x1080', '390x844'],
 	routes: [
 		{
 			path: '/a',
-			verdict: a.filter((v) => v === 'ship').length >= 2 ? 'pass' : 'broken',
+			verdict: a.includes('fix') ? 'broken' : 'pass',
 			prompt: 'p7',
 			failures: [],
 			samples: a.map((verdict, i) => ({ verdict, call: `c${i + 1}` }))
@@ -481,21 +478,21 @@ test('a finished judged run records every route, fix and measured faults include
 	assert.match(check().stderr, /\/a judges fix on this tree/);
 });
 
-test('a dry run, an unfinished run or an unanswered sample records nothing', () => {
+test('a dry run or an unfinished run records nothing; an unjudged route is left, its neighbour recorded', () => {
 	put('src/routes/a/+page.svelte', '<p>a, redrawn once more</p>\n');
-	const ship = run(['ship', 'ship', 'fix'], []);
+	const ship = run(['ship', 'ship', 'ship'], []);
 	ship.routes.pop();
 	assert.equal(gate({ ...ship, judging: false }, 0).status, 0);
 	assert.equal(check().status, 1);
 	assert.equal(gate({ ...ship, done: false }, 1).status, 1);
 	assert.equal(check().status, 1);
-	const error = run(['ship', 'ship', 'error'], []);
-	error.routes.pop();
-	const r = gate(error, 0);
-	assert.match(r.stderr, /did not answer every sample for \/a/);
-	assert.equal(check().status, 1);
-	assert.equal(gate(ship, 0).status, 0);
+	const kept = recorded()['/b'];
+	const partial = run(['ship', 'ship', 'ship'], []);
+	Object.assign(partial.routes[1], { verdict: 'unjudged', reason: 'quota', failures: [] });
+	const r = gate(partial, 1);
+	assert.match(r.stderr, /\/b is not judged, so not recorded: quota/);
 	assert.equal(recorded()['/a'].verdict, 'ship');
+	assert.deepEqual(recorded()['/b'], kept);
 	assert.equal(check().status, 0);
 });
 
@@ -508,182 +505,53 @@ test('a deleted drawn file is a redraw', () => {
 	assert.equal(refusal(new Map(was), was, null), null);
 });
 
-// A runner with the judge key: `pnpm layout-gate <routes>` stood in, recording each route it is asked
-// (at the verdict `VERDICTS` names for it, else ship) and noting the call.
+// A runner's store: a verdict kept there by repo and drawn tree, committed nowhere.
+const keep = (store, route, verdict, under = 'backed') => {
+	assert.equal(judge({ [route]: verdict }).status, 0);
+	const entry = JSON.parse(readFileSync(path.join(fe, RECORD), 'utf8')).routes[route];
+	const dir = path.join(store, 'org/app', under, entry.tree);
+	mkdirSync(dir, { recursive: true });
+	writeFileSync(path.join(dir, `${encodeURIComponent(route)}.json`), JSON.stringify(entry));
+	rmSync(path.join(fe, RECORD));
+};
 const runner = () => {
-	const dir = mkdtempSync(path.join(tmpdir(), 'layout-store-'));
-	const keyFile = path.join(dir, 'key');
-	const calls = path.join(dir, 'calls');
-	const verdicts = path.join(dir, 'verdicts');
-	const bin = path.join(dir, 'bin');
-	mkdirSync(bin);
-	writeFileSync(keyFile, 'k\n');
-	writeFileSync(verdicts, '{}');
-	writeFileSync(
-		path.join(bin, 'pnpm'),
-		`#!/bin/sh\necho "$LITELLM_URL $*" >> ${calls}\nshift\nnode --input-type=module -e "
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { RECORD, drawnFiles, routeKey } from './scripts/layout-gate.mjs';
-const files = drawnFiles();
-const verdicts = JSON.parse(readFileSync('${verdicts}', 'utf8'));
-const record = existsSync(RECORD) ? JSON.parse(readFileSync(RECORD, 'utf8')) : { routes: {} };
-for (const r of process.argv.slice(1)) record.routes[r] = { tree: routeKey(files, r), prompt: 'p1', verdict: verdicts[r] ?? 'ship', samples: [] };
-writeFileSync(RECORD, JSON.stringify(record));" "$@"\n`,
-		{ mode: 0o755 }
-	);
-	return {
-		dir,
-		keyFile,
-		env: {
-			CI: 'true',
-			GITHUB_REPOSITORY: 'org/app',
-			LAYOUT_GATE_KEY_FILE: keyFile,
-			LAYOUT_GATE_STORE: path.join(dir, 'store'),
-			PATH: `${bin}:${process.env.PATH}`
-		},
-		verdicts: (v) => writeFileSync(verdicts, JSON.stringify(v)),
-		// Each judge call, as the routes it was asked.
-		asked: () =>
-			existsSync(calls)
-				? readFileSync(calls, 'utf8')
-						.trim()
-						.split('\n')
-						.map((l) => l.replace('http://172.38.0.8:4000 layout-gate ', ''))
-				: []
-	};
+	const store = mkdtempSync(path.join(tmpdir(), 'layout-store-'));
+	return { store, env: { CI: 'true', GITHUB_REPOSITORY: 'org/app', LAYOUT_GATE_STORE: store } };
 };
 
-test('a runner with the judge key judges a factory update once, and keeps the verdicts by repo and tree', () => {
-	const run = runner();
-	const { env } = run;
+test('a verdict already kept on the runner stands; one outside `backed` is not counted', () => {
+	const { store, env } = runner();
+	answers('v1');
 	rmSync(path.join(fe, RECORD), { force: true });
-	git('commit', '-qam', 'drop the record', '--allow-empty');
-	const was = git('rev-parse', 'HEAD');
-	answers('v9');
-	put('src/lib/x.ts', 'export const x = 9;\n');
-	const at = { ...env, CHANGE_BASE: was };
+	const at = { ...env, CHANGE_BASE: commit('store: the base') };
+	put('src/routes/a/+page.svelte', '<p>a, kept on the runner</p>\n');
+	keep(store, '/a', 'ship', '.');
 	let r = check(at);
-	assert.equal(r.status, 0, r.stderr);
-	assert.deepEqual(run.asked(), ['/ /settings']);
-	// The push after the merge: no record committed, the same tree, no second judgement.
-	rmSync(path.join(fe, RECORD), { force: true });
+	assert.equal(r.status, 1);
+	assert.match(r.stderr, /\/a changed and .* not judged \(not failing\): run `pnpm layout-gate \/a` on a machine/);
+	keep(store, '/a', 'ship');
 	r = check(at);
 	assert.equal(r.status, 0, r.stderr);
-	assert.equal(run.asked().length, 1);
-	// Another tree is judged afresh.
-	put('src/lib/x.ts', 'export const x = 10;\n');
-	rmSync(path.join(fe, RECORD), { force: true });
-	assert.equal(check(at).status, 0);
-	assert.equal(run.asked().length, 2);
-	// No key file: the check behaves as before.
-	put('src/lib/x.ts', 'export const x = 11;\n');
-	rmSync(path.join(fe, RECORD), { force: true });
-	r = check({ ...at, LAYOUT_GATE_KEY_FILE: path.join(run.dir, 'absent') });
-	assert.equal(r.status, 1);
-	assert.equal(run.asked().length, 2);
-	rmSync(run.dir, { recursive: true, force: true });
-});
-
-test('a verdict stored outside `backed` is not counted', () => {
-	const run = runner();
-	answers('v1');
-	rmSync(path.join(fe, RECORD), { force: true });
-	const start = commit('old store: the base');
-	put('src/routes/a/+page.svelte', '<p>a, stored by an older gate</p>\n');
-	assert.equal(judge({ '/a': 'ship' }).status, 0);
-	const entry = JSON.parse(readFileSync(path.join(fe, RECORD), 'utf8')).routes['/a'];
-	rmSync(path.join(fe, RECORD));
-	const old = path.join(run.env.LAYOUT_GATE_STORE, 'org/app', entry.tree);
-	mkdirSync(old, { recursive: true });
-	writeFileSync(path.join(old, `${encodeURIComponent('/a')}.json`), JSON.stringify(entry));
-	const r = check({ ...run.env, CHANGE_BASE: start });
-	assert.equal(r.status, 0, r.stderr);
-	assert.deepEqual(run.asked(), ['/a']);
-	rmSync(run.dir, { recursive: true, force: true });
-});
-
-test("a runner with the judge key judges an app's own change on the routes it owes, once", () => {
-	const run = runner();
-	answers('v1');
-	rmSync(path.join(fe, RECORD), { force: true });
-	const start = commit('own change: the base');
-	const at = { ...run.env, CHANGE_BASE: start };
-	put('src/routes/a/+page.svelte', '<p>a, redrawn on the runner</p>\n');
-	let r = check(at);
-	assert.equal(r.status, 0, r.stderr);
-	assert.deepEqual(run.asked(), ['/a']);
 	assert.match(r.stdout, /layout gate: \/a judges ship/);
-	// The push after the merge: the same tree, kept in the store, is not judged again.
-	r = check(at);
-	assert.equal(r.status, 0, r.stderr);
-	assert.equal(run.asked().length, 1);
-	rmSync(run.dir, { recursive: true, force: true });
+	rmSync(store, { recursive: true, force: true });
 });
 
-test('a route that stands only through the store is kept when the runner judges another', () => {
-	const run = runner();
+test('a fix the base holds only in the store is backlog for a change that only touches the route', () => {
+	const { store, env } = runner();
+	answers('v1');
+	put('src/routes/a/+page.svelte', "<script>import { x } from '$lib/x';</script>\n");
 	rmSync(path.join(fe, RECORD), { force: true });
-	const start = commit('own change: the base, nothing committed');
-	const at = { ...run.env, CHANGE_BASE: start };
-	// A change redrawing two pages: both are owed and judged, and kept in the store.
-	put('src/routes/a/+page.svelte', '<p>a, first redraw</p>\n');
-	put('src/routes/(protected)/settings/+page.svelte', '<p>settings, redrawn</p>\n');
-	const first = check(at);
-	assert.equal(first.status, 0, first.stderr);
-	assert.deepEqual(run.asked(), ['/a /settings']);
-	// Nothing committed; /a is redrawn again, so only /a is unjudged, and /settings, owed and shipped, stands from the store.
-	rmSync(path.join(fe, RECORD), { force: true });
-	put('src/routes/a/+page.svelte', '<p>a, second redraw</p>\n');
+	const at = { ...env, CHANGE_BASE: commit('store: a imports x') };
+	keep(store, '/a', 'fix');
+	put('src/lib/x.ts', 'export const x = 9;\n');
+	// /a is touched, not redrawn: the record names it, and only the store holds the base's fix.
+	assert.equal(judge({ '/a': 'fix' }).status, 0);
 	const r = check(at);
 	assert.equal(r.status, 0, r.stderr);
-	assert.deepEqual(run.asked(), ['/a /settings', '/a']);
-	rmSync(run.dir, { recursive: true, force: true });
-});
-
-test("an app's own change a runner judges fix for a page it redrew is refused", () => {
-	const run = runner();
-	run.verdicts({ '/b': 'fix' });
-	const start = commit('own change: the base, a redraw landed');
-	const at = { ...run.env, CHANGE_BASE: start };
-	put('src/routes/b/+page.svelte', '<p>b, redrawn into a fix</p>\n');
-	const r = check(at);
-	assert.equal(r.status, 1);
-	assert.deepEqual(run.asked(), ['/b']);
-	assert.match(r.stdout, /layout gate: \/b judges fix/);
-	assert.match(r.stderr, /\/b judges fix on this tree/);
-	rmSync(run.dir, { recursive: true, force: true });
-});
-
-test('a route that shipped on the runner at the base and falls to fix when the change touches it is refused', () => {
-	const run = runner();
-	const start = commit('own change: the base, no record committed');
-	const at = { ...run.env, CHANGE_BASE: start };
-	put('src/routes/a/+page.svelte', '<p>a, shipped on the runner</p>\n');
-	assert.equal(check(at).status, 0);
-	// The change that landed it, with no record committed: the next change is measured from it.
-	rmSync(path.join(fe, RECORD), { force: true });
-	const shipped = commit('a, shipped on the runner and never committed');
-	run.verdicts({ '/a': 'fix' });
-	put('src/routes/a/+page.svelte', '<p>a, touched and now fix</p>\n');
-	const r = check({ ...run.env, CHANGE_BASE: shipped });
-	assert.equal(r.status, 1);
-	assert.match(r.stderr, /\/a judges fix on this tree/);
-	rmSync(run.dir, { recursive: true, force: true });
-});
-
-test("with no key file an app's own change is refused and nothing is judged", () => {
-	const run = runner();
-	const start = commit('own change: the base, no key');
-	put('src/routes/b/+page.svelte', '<p>b, redrawn with no key</p>\n');
-	const r = check({
-		...run.env,
-		CHANGE_BASE: start,
-		LAYOUT_GATE_KEY_FILE: path.join(run.dir, 'absent')
-	});
-	assert.equal(r.status, 1);
-	assert.match(r.stderr, /pnpm layout-gate \/b/);
-	assert.equal(run.asked().length, 0);
-	rmSync(run.dir, { recursive: true, force: true });
+	const without = check({ ...at, LAYOUT_GATE_STORE: '/nonexistent/store' });
+	assert.equal(without.status, 1);
+	assert.match(without.stderr, /\/a judges fix on this tree/);
+	rmSync(store, { recursive: true, force: true });
 });
 
 test("a branch's own changes leave out what it took from main's tip", () => {
@@ -772,7 +640,7 @@ test('a baseline-carried verdict passes in a depth-1 clone, which fetches the ba
 		const r = spawnSync('node', ['scripts/check-layout-gate.mjs'], {
 			cwd: path.join(shallow, 'frontend'),
 			encoding: 'utf8',
-			env: { ...process.env, ...NO_KEY, CHANGE_BASE: later, CI: 'true' }
+			env: { ...process.env, ...NO_STORE, CHANGE_BASE: later, CI: 'true' }
 		});
 		assert.equal(r.status, 0, r.stderr);
 		assert.equal(c('cat-file', '-e', `${baseline}^{commit}`).status, 0);
@@ -845,7 +713,15 @@ test('re-review retains the original blocking findings across unsuccessful attem
 	assert.equal(recorded()['/a'].verdict, 'fix');
 	assert.deepEqual(recorded()['/a'].findings, [first, second]);
 
-	// Once the rendered pictures change and a majority of samples ship, the route ships.
+	// A run that asked nobody about the same pictures keeps the entry whole, on the new tree.
+	const whole = recorded()['/a'];
+	Object.assign(route, { verdict: 'broken', samples: [], prompt: 'p8' });
+	assert.equal(gate(report, 1).status, 1);
+	assert.deepEqual(recorded()['/a'], whole);
+	Object.assign(route, { verdict: 'pass', samples: [{ verdict: 'ship' }, { verdict: 'ship' }] });
+	delete route.review;
+
+	// Once the rendered pictures change and the samples ship, the route ships.
 	route.pictures = 'fixed-pictures';
 	assert.equal(gate(report, 0).status, 0);
 	assert.equal(recorded()['/a'].verdict, 'ship');
@@ -935,4 +811,43 @@ test('a ruling covers the named finding class on the named routes only, and the 
 	const bad = check();
 	assert.equal(bad.status, 1);
 	assert.match(bad.stderr, /ruling 1: ruledOn is a YYYY-MM-DD date/);
+});
+
+test('a factory update owes the shell and the pages it changed, never every stale recorded route', () => {
+	const was = new Map([['src/routes/a/+page.svelte', '1'], ['src/routes/b/+page.svelte', '1']]);
+	const now = new Map([['src/routes/a/+page.svelte', '1'], ['src/routes/b/+page.svelte', '2']]);
+	const record = { routes: { '/a': { tree: 'stale', verdict: 'ship' } } };
+	assert.deepEqual(owed(now, was, record, true).need, ['/', '/b', '/settings']);
+});
+
+test("a ship by an earlier judge is carried on a reused run with its judge and prompt", () => {
+	answers('v1');
+	put('src/routes/a/+page.svelte', '<p>a, reused</p>\n');
+	assert.equal(judge({ '/a': 'ship' }, 'old', 'earlier').status, 0);
+	const file = path.join(fe, RECORD);
+	const record = JSON.parse(readFileSync(file, 'utf8'));
+	record.routes['/a'].pictures = 'same';
+	writeFileSync(file, JSON.stringify(record));
+	const report = run([], []);
+	report.routes.splice(1);
+	Object.assign(report.routes[0], { reused: 'record', pictures: 'same', prompt: 'new' });
+	assert.equal(gate(report, 0).status, 0);
+	assert.equal(recorded()['/a'].judge, 'earlier');
+	assert.equal(recorded()['/a'].prompt, 'old');
+});
+
+test('a factory update owes a recorded route of a changed [param] page', () => {
+	const page = 'src/routes/chat/[persona]/+page.svelte';
+	const now = new Map([[page, '2']]);
+	now.read = () => '';
+	const record = { routes: { '/chat/x': { tree: 'stale', verdict: 'ship' } } };
+	assert.ok(owed(now, new Map([[page, '1']]), record, true).need.includes('/chat/x'));
+});
+
+test('a standing fix the change did not redraw needs no judgement on this tree', () => {
+	const now = new Map([['src/routes/a/+page.svelte', '1'], ['src/lib/x.ts', '2']]);
+	const was = new Map([['src/routes/a/+page.svelte', '1'], ['src/lib/x.ts', '1']]);
+	now.read = was.read = (p) => (p.endsWith('.svelte') ? "import '$lib/x';" : '');
+	const record = { routes: { '/a': { tree: 'stale', verdict: 'fix' } } };
+	assert.equal(refusal(now, was, record, { before: record }), null);
 });

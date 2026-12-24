@@ -2,7 +2,7 @@
 // the whole app: a run is minutes per route, and a change touches few.
 //   pnpm layout-gate /library /settings   gate exactly these routes
 //   pnpm layout-gate                      gate the routes whose +page files differ from origin/main
-//   pnpm layout-gate --all                the whole-app sweep, for CI or a release
+//   pnpm layout-gate --all                the whole-app sweep, for a release
 //   --list                                print the routes that would be gated and stop
 // A shared file (src/lib, a +layout, app.css) reaches routes no diff can name, so
 // with only those changed the run stops and asks for the routes by name.
@@ -299,10 +299,11 @@ export function renders(files, route) {
 export const routeKey = (files, route) =>
 	treeKey(new Map([...renders(files, route)].map((p) => [p, files.get(p)])));
 
-/** The log lines for every route not judged ship: its findings, as the judge raised them. The report lives only on the runner. */
+/** The log lines for every route not judged ship: its findings, as the judge raised them. */
 export function findingLines(report) {
 	const lines = [];
 	for (const r of report.routes) {
+		if (r.verdict === 'unjudged') continue;
 		const found = r.review?.length ? r.review : r.samples.flatMap((s) => s.findings ?? []);
 		if (r.verdict === 'pass' && !found.length) continue;
 		const seen = new Set();
@@ -322,13 +323,11 @@ function writeRecord(files, base) {
 	if (!existsSync(REPORT)) return;
 	const report = JSON.parse(readFileSync(REPORT, 'utf8'));
 	if (!report.judging || !report.done) return;
-	const unanswered = report.routes.filter((r) => r.samples.some((s) => s.verdict === 'error'));
-	if (unanswered.length) {
-		console.error(
-			`layout-gate: the judge did not answer every sample for ${unanswered.map((r) => r.path).join(', ')}, so nothing is recorded; run it again.`
-		);
-		return;
-	}
+	const judgedRoutes = report.routes.filter((r) => r.verdict !== 'unjudged');
+	for (const r of report.routes)
+		if (r.verdict === 'unjudged')
+			console.error(`layout-gate: ${r.path} is not judged, so not recorded: ${r.reason}`);
+	if (!judgedRoutes.length) return;
 	const record = existsSync(RECORD) ? JSON.parse(readFileSync(RECORD, 'utf8')) : { routes: {} };
 	const prior =
 		base && report.routes.some((r) => r.reused === 'baseline')
@@ -337,7 +336,7 @@ function writeRecord(files, base) {
 	const before = prior ? JSON.parse(prior.join('\n')) : null;
 	const baseFiles = before ? drawnFiles(base) : null;
 	const judged = new Date().toISOString();
-	for (const r of report.routes) {
+	for (const r of judgedRoutes) {
 		const tree = routeKey(files, r.path);
 		if (r.reused === 'baseline') {
 			const approval = before?.routes?.[r.path];
@@ -345,8 +344,6 @@ function writeRecord(files, base) {
 			if (
 				!base ||
 				approval?.verdict !== 'ship' ||
-				!approval.prompt ||
-				approval.prompt !== r.prompt ||
 				!r.pictures ||
 				(approval.tree !== baseTree && tree === baseTree)
 			) {
@@ -366,12 +363,7 @@ function writeRecord(files, base) {
 		}
 		if (r.reused) {
 			const approval = record.routes?.[r.path];
-			if (
-				approval?.verdict !== 'ship' ||
-				!approval.prompt ||
-				approval.prompt !== r.prompt ||
-				(r.pictures && approval.pictures !== r.pictures)
-			) {
+			if (approval?.verdict !== 'ship' || (r.pictures && approval.pictures !== r.pictures)) {
 				console.error(`layout-gate: cannot reuse record approval for ${r.path}; run it again.`);
 				return;
 			}
@@ -395,21 +387,19 @@ function writeRecord(files, base) {
 		}
 		const review = Array.isArray(r.review) && r.review.length ? r.review : null;
 		const prev = record.routes?.[r.path];
-		const unchangedFix =
-			Boolean(review) &&
-			Boolean(r.pictures) &&
+		// The same pictures keep their fix: nobody was asked, or only about the faults already recorded.
+		if (
 			prev?.verdict === 'fix' &&
-			prev?.pictures === r.pictures;
-		const ships = r.samples.filter((s) => s.verdict === 'ship').length;
-		const needed = r.samples.some((s) => s.judge === 'google/neon')
-			? 3
-			: Math.floor(r.samples.length / 2) + 1;
-		const passed =
-			r.verdict === 'pass' &&
+			!prev.failures?.length &&
 			!r.failures.length &&
-			r.samples.length > 0 &&
-			ships >= needed &&
-			!unchangedFix;
+			r.pictures &&
+			prev.pictures === r.pictures &&
+			(review || !r.samples.length)
+		) {
+			record.routes[r.path] = { ...prev, tree };
+			continue;
+		}
+		const passed = r.verdict === 'pass' && !r.failures.length;
 		const findings =
 			review ??
 			r.samples.flatMap((s) =>
@@ -426,9 +416,7 @@ function writeRecord(files, base) {
 			pictures: r.pictures,
 			judged,
 			prompt: r.prompt,
-			judge:
-				[...new Set(r.samples.map((s) => s.judge).filter(Boolean))].join(' and ') ||
-				(unchangedFix ? prev?.judge : undefined),
+			judge: [...new Set(r.samples.map((s) => s.judge).filter(Boolean))].join(' and ') || undefined,
 			verdict: passed ? 'ship' : 'fix',
 			...(!passed && findings.length && hasFindings && base
 				? {
@@ -498,7 +486,7 @@ function main(argv) {
 				console.error(
 					`layout-gate: only shared files changed (${found.shared.slice(0, 3).join(', ')}${found.shared.length > 3 ? ', …' : ''}); they reach routes the diff cannot name.\n` +
 						'Name the routes that show the change, once, at the end: pnpm layout-gate /a /b\n' +
-						'(--all is the whole-app sweep, for CI or a release).'
+						'(--all is the whole-app sweep, for a release).'
 				);
 				return 2;
 			}

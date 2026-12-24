@@ -3,27 +3,19 @@
 // .layout-gate-record.json, which keeps each route's latest verdict and the tree it judged.
 // A route is judged against its own key (routeKey): the files it renders. A change to a
 // file no route renders leaves another route's judgement valid; one it renders voids it.
+// Nothing is judged here: the judge's seat is not on a runner. Verdicts kept on the runner
+// host, in STORE by repo and drawn tree, stand beside the committed record.
 //   An app's own change: every route it redraws, and every judged route whose files it
 //     changed, is judged on this tree and ships; a route it did not redraw itself may
-//     instead stay at a fix the base's record judged by the same judge, on any prompt
-//     (a standing fix); a changed file no judged route renders asks for the
-//     routes that show it.
+//     instead stay at a fix in the base's record (a standing fix). A changed file no judged
+//     route renders asks for the routes that show it.
 //   A factory update (.copier-answers.yml's _commit moved): SHELL_ROUTES and any factory
 //     page it changed are judged on this tree, and no route the base's record judged ship
 //     on the same prompt by the same judge now judges fix. A route already at fix, never
-//     judged, or judged on another prompt or by another judge (a before with no judge recorded
-//     counts as another; a stricter judge is not a regression the update caused) does not hold it.
+//     judged, or judged on another prompt or judge does not hold it.
 //   A branch (not main) is measured on what it changed itself: a file whose content is main's
 //     own is main's change, and a record main left stale is judged by main's own run.
 //   No base (CI with no CHANGE_BASE): the tree as it stands carries a judgement.
-// On a runner that holds the judge's key (KEY_FILE; absent, nothing is judged and the rules above
-// stand) any change is judged here. A factory update: the shell, the pages it changed, and every
-// recorded route whose judgement is stale, whether or not this update redrew them, so an update
-// whose judge failed once is asked again at the next. An app's own change: only the routes it owes
-// (redrew or touched) that the record does not judge on this tree.
-// The verdicts are kept on the runner host, in STORE by repo and drawn tree, never in
-// GitHub's storage or the repo: the push after the merge reads the same judgement of the same
-// tree instead of asking again, and no job holds a credential that can push.
 // A change that redraws nothing is never asked.
 // A ruling (RULINGS, a committed file the app's owner reviews like code) records who ruled, when, on
 // which finding class (a judge criterion) and on which routes by name. A route judged fix whose every
@@ -34,13 +26,13 @@
 //   CHANGE_BASE  the commit the change is measured from (the pipeline's plan); by hand, the
 //                merge-base with origin/main.
 import { spawnSync } from 'node:child_process';
-import { accessSync, constants, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 import { RECORD, drawnFiles, renders, routeKey, routesFromChanges } from './layout-gate.mjs';
 
 // What a factory update is judged on, whatever it changed: the home and the factory's own
-// settings page, both drawn in the shell. Six judge calls an app.
+// settings page, both drawn in the shell.
 export const SHELL_ROUTES = ['/', '/settings'];
 export const RULINGS = '.layout-gate-rulings.json';
 const CRITERIA = [
@@ -56,8 +48,6 @@ const CRITERIA = [
 ];
 const ANSWERS = '../.copier-answers.yml';
 const STORE = process.env.LAYOUT_GATE_STORE ?? '/var/lib/github-runner-home/shared/layout-gate';
-const KEY_FILE = process.env.LAYOUT_GATE_KEY_FILE ?? '/etc/litellm/layout-gate';
-const GATEWAY = process.env.LAYOUT_GATE_URL ?? 'http://172.38.0.8:4000';
 
 // A route that lands on another page stands as recorded; only a judged fix is a failure.
 const standing = (r) => r.verdict === 'ship' || r.verdict === 'redirect';
@@ -97,7 +87,7 @@ export function ruledBy(route, entry, rulings) {
 }
 
 const ask = (routes) =>
-	`run \`pnpm layout-gate ${routes.join(' ') || '<the routes that show it>'}\` and commit ${RECORD}`;
+	`run \`pnpm layout-gate ${routes.join(' ') || '<the routes that show it>'}\` on a machine that holds the judge's seat and commit ${RECORD}`;
 const list = (routes) => `${routes.join(', ')} ${routes.length > 1 ? 'judge' : 'judges'}`;
 
 /** What a factory update is judged on: the shell, and every factory page it changed. */
@@ -112,13 +102,17 @@ const keys = (record, files) =>
 	Object.fromEntries(Object.keys(record?.routes ?? {}).map((p) => [p, routeKey(files, p)]));
 
 /** What the change owes: `want`, the shell and the pages it redrew; `need`, what must be judged on
- * this tree: `want` for a factory update, and for an app's own change every judged route whose files it touched too. */
+ * this tree: `want` and the recorded routes of a changed [param] page for a factory update, and for an
+ * app's own change `want` and every judged route whose files it touched. */
 export function owed(now, was, record, update) {
 	const want = routesToJudge(now, was, update);
-	const touched = Object.keys(record?.routes ?? {}).filter(
-		(p) => routeKey(was, p) !== routeKey(now, p)
-	);
-	return { want, need: [...new Set(update ? want : [...want, ...touched])].sort() };
+	const recorded = Object.keys(record?.routes ?? {});
+	const changed = [...now].filter(([p, blob]) => was.get(p) !== blob).map(([p]) => p);
+	const { unresolved } = routesFromChanges(changed);
+	const more = update
+		? recorded.filter((p) => unresolved.length && unresolved.some((f) => renders(now, p).has(f)))
+		: recorded.filter((p) => routeKey(was, p) !== routeKey(now, p));
+	return { want, need: [...new Set([...want, ...more])].sort() };
 }
 
 /** Why the change at `now` (path → blob) cannot land over `was`, or null when it can.
@@ -127,7 +121,8 @@ export function refusal(now, was, record, { update = false, before = null, rulin
 	const changed = [...now].filter(([p, blob]) => was.get(p) !== blob).map(([p]) => p);
 	if (!changed.length && now.size === was.size) return null;
 	const { want, need } = owed(now, was, record, update);
-	if (!record) return `src/ is redrawn and no judgement of it is committed: ${ask(want)}.`;
+	if (!record)
+		return `src/ is redrawn, not judged (not failing), as no judgement of it is committed: ${ask(want)}.`;
 	const at = keys(record, now);
 	const key = (p) => at[p] ?? routeKey(now, p);
 	const baselines = new Map();
@@ -151,7 +146,6 @@ export function refusal(now, was, record, { update = false, before = null, rulin
 		const wasKey = routeKey(was, p);
 		return (
 			prev?.verdict === 'ship' &&
-			Boolean(prev.prompt) &&
 			prev.prompt === r.prompt &&
 			prev.judge === r.judge &&
 			(prev.tree === wasKey || key(p) !== wasKey) &&
@@ -169,22 +163,23 @@ export function refusal(now, was, record, { update = false, before = null, rulin
 	}
 	if (!need.length && !judged.length)
 		return `${RECORD} judged another tree than this one (src/ changed after it was judged): ${ask(want)}.`;
-	const unjudged = need.filter((r) => !valid(r));
+	// A standing fix the change did not redraw itself holds nothing, so it needs no new judgement.
+	const unjudged = need.filter(
+		(r) => !valid(r) && (update || want.includes(r) || before?.routes?.[r]?.verdict !== 'fix')
+	);
 	if (unjudged.length)
-		return `${unjudged.join(', ')} ${update ? `show${unjudged.length > 1 ? '' : 's'} this factory update` : 'changed'} and ${RECORD} does not judge ${unjudged.length > 1 ? 'them' : 'it'} on this tree: ${ask(unjudged)}.`;
+		return `${unjudged.join(', ')} ${update ? `show${unjudged.length > 1 ? '' : 's'} this factory update` : 'changed'} and ${RECORD} does not judge ${unjudged.length > 1 ? 'them' : 'it'} on this tree, so ${unjudged.length > 1 ? 'they are' : 'it is'} not judged (not failing): ${ask(unjudged)}.`;
 	if (!update) {
 		const fix = need.filter((p) => {
 			const now = record.routes[p];
-			const was = before?.routes?.[p];
 			if (standing(now) || ruledBy(p, now, rulings)) return false;
 			// A page this change redrew itself ships, whatever it judged before.
 			if (want.includes(p)) return true;
-			// A route already at fix by the same judge is the backlog's, not this change's, whatever
-			// prompt judged it: a new rubric never turns the backlog into this change's blockers.
-			return !(was?.verdict === 'fix' && (!was.judge || was.judge === now.judge));
+			// A route already at fix is the backlog's, not this change's, whatever judged it.
+			return before?.routes?.[p]?.verdict !== 'fix';
 		});
 		if (fix.length)
-			return `${list(fix)} fix on this tree, and an app's own redraw lands only when every route it shows on ships or already judged fix before it, by the same judge; the record names each sample's call.`;
+			return `${list(fix)} fix on this tree, and an app's own redraw lands only when every route it shows on ships or already judged fix before it; the record names each sample's call.`;
 		return null;
 	}
 	const fix = judged.filter(
@@ -232,14 +227,6 @@ const recordAt = (base) => {
 	return r.status === 0 ? JSON.parse(r.stdout) : null;
 };
 
-const keyReadable = () => {
-	try {
-		accessSync(KEY_FILE, constants.R_OK);
-		return true;
-	} catch {
-		return false;
-	}
-};
 // `backed`: a verdict stored outside it may be of an error page drawn with no backend.
 const storeFile = (repo, route, key) =>
 	join(STORE, repo, 'backed', key, `${encodeURIComponent(route)}.json`);
@@ -258,30 +245,6 @@ function withStored(record, repo, now, routes) {
 		}
 	}
 	return { ...record, routes: merged };
-}
-
-/** Judge `routes` on this runner with the layout gate's own key; keep the verdicts in STORE. */
-function judgeHere(routes, repo, now) {
-	console.log(`layout gate: judging ${routes.join(', ')} on this runner.`);
-	const key = readFileSync(KEY_FILE, 'utf8').trim();
-	spawnSync('pnpm', ['layout-gate', ...routes], {
-		stdio: 'inherit',
-		env: { ...process.env, LITELLM_URL: GATEWAY, LITELLM_VIRTUAL_KEY: key }
-	});
-	const record = existsSync(RECORD) ? JSON.parse(readFileSync(RECORD, 'utf8')) : null;
-	for (const p of routes) {
-		const r = record?.routes?.[p];
-		if (r?.tree !== routeKey(now, p)) continue;
-		try {
-			mkdirSync(dirname(storeFile(repo, p, r.tree)), { recursive: true });
-			writeFileSync(storeFile(repo, p, r.tree), `${JSON.stringify(r)}\n`);
-		} catch (e) {
-			console.error(
-				`layout gate: the verdicts are not kept (${e.message}); the push will judge again.`
-			);
-		}
-	}
-	return record;
 }
 
 /** `was` with the files the branch took from main's tip left as they are in `now`. */
@@ -307,8 +270,10 @@ function main() {
 	const repo = process.env.CI ? process.env.GITHUB_REPOSITORY : '';
 	const now = drawnFiles();
 	const recorded = existsSync(RECORD) ? JSON.parse(readFileSync(RECORD, 'utf8')) : null;
-	const stored = [...SHELL_ROUTES, ...Object.keys(recorded?.routes ?? {})];
-	let record = withStored(recorded, repo, now, stored);
+	let record = withStored(recorded, repo, now, [
+		...SHELL_ROUTES,
+		...Object.keys(recorded?.routes ?? {})
+	]);
 	const base =
 		process.env.CHANGE_BASE ||
 		(process.env.CI ? '' : git('merge-base', 'origin/main', 'HEAD').stdout.trim() || 'HEAD');
@@ -350,18 +315,12 @@ function main() {
 				...SHELL_ROUTES
 			])
 		]);
-		const unjudged = (r) => record?.routes?.[r]?.tree !== routeKey(now, r);
-		// An update judges every stale recorded route too; an app's own change only what it owes.
-		const owedHere = update
-			? [...new Set([...routesToJudge(now, was_, update), ...Object.keys(record?.routes ?? {})])]
-			: owed(now, was_, record, update).need;
-		const missing = owedHere.filter(unjudged);
-		if (repo && missing.length && keyReadable()) {
-			record = withStored(judgeHere(missing, repo, now), repo, now, [...stored, ...missing]);
-		}
+		// A page the change owes may be judged only in the store.
+		const { need } = owed(now, was_, record, update);
+		record = withStored(record, repo, now, need);
 		// The verdicts live on the runner host, so the log is where a person reads them.
 		if (repo)
-			for (const p of update ? Object.keys(record?.routes ?? {}) : owedHere) {
+			for (const p of update ? Object.keys(record?.routes ?? {}) : need) {
 				const r = record?.routes?.[p];
 				if (r?.tree === routeKey(now, p)) {
 					const ruled = ruledBy(p, r, rulings);
