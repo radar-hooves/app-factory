@@ -1,7 +1,8 @@
 name: kits/rust
 
 # The fast gate for kits/rust (radar-hooves/full-stack-app-template#55): format,
-# clippy, check, test over the whole workspace. Runs from THIS repo's own
+# clippy, check, test over the workspace's default members, and on macOS the
+# whole workspace's clippy and desktop-shell's tests. Runs from THIS repo's own
 # workflows, never template/.github — that tree is what copier stamps into a
 # scaffolded app, and nothing under kit/ reaches an app that way (a kit is a
 # versioned Cargo dependency, pinned to this repo's own release tag instead).
@@ -23,6 +24,9 @@ on:
   pull_request:
     paths:
       - 'kits/rust/**'
+      # The macOS job's front end.
+      - 'kits/typescript/packages/ui/harness/**'
+      - 'kits/typescript/packages/ui/src/lib/components/ui/settings-window/**'
       - '.github/workflows/kit-rust.yaml'
   workflow_dispatch:
 
@@ -59,6 +63,8 @@ jobs:
           # rustup shim; the runner keeps a warm crate cache here across jobs
           # (Bragi's own `rust-linux` CI job, same pattern).
           export CARGO_HOME="$HOME/.cargo"
+          # A runner may export its own libraries, which the flake's glibc cannot load.
+          unset LD_LIBRARY_PATH
           cd kits/rust
           nix develop --command bash -c '
             set -euo pipefail
@@ -68,3 +74,50 @@ jobs:
             cargo clippy --release -p desktop-shell --all-targets -- -D warnings
             cargo test
           '
+
+  macos:
+    name: Rust and the Mac example (macOS)
+    # by-exception (2026-12-24): AppKit code needs macOS and the household has no macOS runner
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      RUSTUP_TOOLCHAIN: 1.96.0
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.0
+        with:
+          package_json_file: kits/typescript/package.json
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26'
+
+      - name: Build the front end
+        working-directory: kits/typescript
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @poodle64/design-tokens run build
+          pnpm --filter @poodle64/ui run build
+          pnpm --filter @poodle64/ui run harness:build
+
+      - name: Rust checks (clippy over the workspace, desktop-shell tests)
+        working-directory: kits/rust
+        run: |
+          rustup toolchain install 1.96.0 --profile minimal --component clippy
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo test -p desktop-shell
+
+      - name: Bundle the example
+        working-directory: kits/rust/mac-example
+        run: pnpm dlx @tauri-apps/cli@2.13.1 build --debug --bundles app
+
+      - name: Drive it
+        working-directory: kits/rust
+        run: |
+          swiftc -o "$RUNNER_TEMP/drive" mac-example/drive.swift
+          "$RUNNER_TEMP/drive" "target/debug/bundle/macos/Mac Example.app" -

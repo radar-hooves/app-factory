@@ -6,7 +6,8 @@ Shared Rust app code, versioned and consumed as a Cargo git dependency — never
 
 - [`telemetry`](telemetry) — the household's one Rust telemetry call (moved here from the standalone `telemetry-rs` repo, with its history).
 - [`tauri-plugin-telemetry`](tauri-plugin-telemetry) — the Tauri 2 plugin wiring it in with one `.plugin(...)` call.
-- [`desktop-shell`](desktop-shell): the shell around a desktop app's own code: `traffic_lights::setup` gives the window an empty unified toolbar so AppKit centres the macOS window buttons in a 52-point header, and `guard_tray` keeps a failed or panicking tray from taking the app down. Each app calls them from its own setup; the desktop skeleton (`skeletons/desktop/`) stamps the dependency.
+- [`desktop-shell`](desktop-shell): the shell around a desktop app's own code: `traffic_lights::setup` gives the window an empty unified toolbar so AppKit centres the macOS window buttons in a 52-point header, `menus::bar` and `menus::tray` build the Mac menu bar and the tray menu around the app's own items, `settings::open` shows the one settings window (the front end's `/settings`), `dock::show` drops the Dock icon while no window is open if the app asks, `window` manages the main window, and `guard_tray` keeps a failed or panicking tray from taking the app down. Each app calls them from its own setup; the desktop skeleton (`skeletons/desktop/`) stamps the dependency.
+- [`mac-example`](mac-example): a small Mac app consuming `desktop-shell`. With the `kits/typescript/packages/ui` harness served on port 4180, `cargo run -p mac-example` here (`MAC_EXAMPLE_DOCK=0` starts it out of the Dock). `drive.swift` checks its bundle through the accessibility API; usage is in its header, and CI runs it on macOS.
 
 ## Depending on a kit
 
@@ -29,7 +30,7 @@ $ nix develop
 $ cargo test
 ```
 
-CI (`.github/workflows/kit-rust.yaml`, `.github/workflows/security.yaml`) enters the same devShell.
+CI's Linux job (`.github/workflows/kit-rust.yaml`) and `.github/workflows/security.yaml` enter the same devShell; the macOS job uses the runner's rustup.
 
 ## What `copier copy` never touches
 

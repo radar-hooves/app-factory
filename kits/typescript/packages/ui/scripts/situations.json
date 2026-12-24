@@ -392,7 +392,7 @@
     {
       "key": "settings-destination",
       "title": "The settings destination",
-      "description": "The one settings surface: a grouped section list that is the app rail's own list while the page is open, under one row back to the app, and the section you are reading as the page. The page's own pane and aside stay free. Sections are grouped by whose setting it is — the person's, then the workspace's. The sections themselves are Panels.",
+      "description": "An app's settings page (a Tauri app's own Settings window is SettingsWindow instead): a grouped section list that is the app rail's own list while the page is open, under one row back to the app, and the section you are reading as the page. The page's own pane and aside stay free. Sections are grouped by whose setting it is — the person's, then the workspace's. The sections themselves are Panels.",
       "components": [
         {
           "name": "SettingsShell",
@@ -413,6 +413,23 @@
           "name": "About",
           "props": "name, version, description?, brand?, links?, diagnostics?, writeClipboard?",
           "insteadOf": "a per-app About page or dialogue with duplicated version, links and diagnostic copying"
+        }
+      ]
+    },
+    {
+      "key": "desktop-settings-window",
+      "title": "A desktop app's Settings window",
+      "description": "A Tauri window of its own: a draggable header of icon tabs over grouped boxes of SettingsRows, the tab picked by the URL hash and Escape closing the window. A web app, or a single-route desktop app, uses SettingsShell instead.",
+      "components": [
+        {
+          "name": "SettingsWindow",
+          "props": "tabs, actions?",
+          "insteadOf": "a hand-built title bar, tab strip and Escape handler in each desktop app"
+        },
+        {
+          "name": "SettingsGroup",
+          "props": "title?, children, class?",
+          "insteadOf": "a Card or a hand-styled box round each set of settings"
         }
       ]
     },

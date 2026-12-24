@@ -17,23 +17,27 @@
 //! module registers it, never a second owner. It excludes `VISIBLE`, so a
 //! window hidden on close is not restored hidden over `start_minimised`.
 
+use tauri::plugin::TauriPlugin;
 use tauri::{
     AppHandle, Builder, Manager, PhysicalPosition, PhysicalSize, RunEvent, Runtime, WebviewWindow,
     WindowEvent,
 };
 use tauri_plugin_window_state::StateFlags;
 
+use crate::{dock, menus, settings};
+
 /// Registers single-instance (a second launch shows and focuses `label`'s
-/// window, then exits) and window-state (everything but visibility, for every
-/// window). Register it first: single-instance must run before anything else
-/// starts.
+/// window, then exits), window-state (everything but visibility, for every
+/// window) and the kit's own menu items and Dock icon. Register it first:
+/// single-instance must run before anything else starts.
 pub fn plugins<R: Runtime>(builder: Builder<R>, label: &'static str) -> Builder<R> {
     plugins_with(builder, move |app| show(app, label), |_| true)
 }
 
 /// [`plugins`], with the window a second launch raises chosen by `raise`, and
 /// window-state saving and restoring only the windows `tracked` accepts by
-/// label (an app with auxiliary windows tracks its managed one alone).
+/// label (an app with auxiliary windows tracks its managed one alone). The
+/// settings window is always tracked.
 pub fn plugins_with<R: Runtime>(
     builder: Builder<R>,
     raise: impl Fn(&AppHandle<R>) + Send + Sync + 'static,
@@ -46,9 +50,32 @@ pub fn plugins_with<R: Runtime>(
         .plugin(
             tauri_plugin_window_state::Builder::default()
                 .with_state_flags(StateFlags::all().difference(StateFlags::VISIBLE))
-                .with_filter(tracked)
+                .with_filter(and_settings(tracked))
                 .build(),
         )
+        .plugin(shell())
+}
+
+fn and_settings(
+    tracked: impl Fn(&str) -> bool + Send + Sync + 'static,
+) -> impl Fn(&str) -> bool + Send + Sync + 'static {
+    move |label| label == settings::LABEL || tracked(label)
+}
+
+/// The one handler of the kit's menu items (tauri hands every listener every
+/// menu's events, the tray's included), and the Dock icon's window events.
+fn shell<R: Runtime>() -> TauriPlugin<R> {
+    tauri::plugin::Builder::new("desktop-shell")
+        .setup(|app, _| {
+            app.on_menu_event(|app, event| match event.id().as_ref() {
+                menus::SETTINGS_ID => settings::open(app, None),
+                menus::QUIT_ID => app.exit(0),
+                _ => {}
+            });
+            Ok(())
+        })
+        .on_event(dock::on_event)
+        .build()
 }
 
 /// From the app's `setup`, once the window-state plugin has restored the
@@ -84,10 +111,12 @@ pub fn setup_with<R: Runtime>(
         {
             api.prevent_close();
             let _ = closing.hide();
+            dock::refresh(closing.app_handle(), None);
         }
     });
     if start_minimised {
         let _ = window.hide();
+        dock::refresh(app, None);
     }
 }
 
@@ -345,6 +374,14 @@ mod tests {
             .unwrap();
         setup_with(app.handle(), "main", false, MIN, |_| false);
         assert!(app.get_webview_window("main").is_some());
+    }
+
+    #[test]
+    fn the_settings_window_is_tracked_whatever_the_app_tracks() {
+        let tracked = and_settings(|label| label == "main");
+        assert!(tracked("main"));
+        assert!(tracked("settings"));
+        assert!(!tracked("overlay"));
     }
 
     // On Linux, single-instance claims a D-Bus name built from the app

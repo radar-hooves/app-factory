@@ -20,7 +20,8 @@ App: brand, destinations, search queries/results, typed domain settings
   │    Toaster + About + optional integration/update presentation
   │    sidebar preferences + SvelteKit snapshot scroll restoration
   └─ factory Rust kits pinned to one public factory tag
-       desktop-shell: traffic lights + guard_tray
+       desktop-shell: traffic lights + guard_tray + menu bar, tray order,
+                      Settings window, Dock icon
        telemetry + Tauri telemetry plugin: optional native exporter
        official Tauri plugins: window state, updater/process where applicable
 
@@ -31,6 +32,8 @@ Skeleton: mount these APIs, declare defaults, pin compatible packages
 The existing factory kits, `@poodle64/ui`, official Tauri plugins and SvelteKit snapshots are the machinery. Foreman, n8n and the MCP fleet are not native UI runtimes. No app adapters, copied shared components, second history stack, custom updater or new settings engine.
 
 Both apps use `desktop-shell` for traffic lights, tray setup and window-state registration. The kit's window-state plugin excludes visibility restoration.
+
+The Mac frame is the kit's too: the menu bar, the order of the tray's menu, the one Settings window (hidden on close, never destroyed; minimise and zoom dimmed, as Apple's guidelines ask) and its `SettingsWindow` look. AppKit fills the Window menu's list of open windows and the Services menu. macOS gives an app outside the Dock no menu bar, so an app that hides its Dock icon has one while a titled window is open.
 
 ## Ownership
 
@@ -51,7 +54,7 @@ Bragi's build script, developer/settings commands, download handling and network
 
 | Owner | Shared behaviour | App-owned input |
 | --- | --- | --- |
-| `desktop-shell` | Existing centred traffic lights and guarded tray setup | Window/header dimensions and domain tray actions |
+| `desktop-shell` | Centred traffic lights, guarded tray setup, the menu bar, the tray menu's order, the Settings window and the Dock icon | Window/header dimensions, its own menu items and their actions, whether it stays in the Dock |
 | Official Tauri plugins | Window state; native update/install/relaunch where supported | Supported windows, endpoint/public key and installation mode |
 | Factory signing runner | Actual Cargo artefacts, verify before execution; Tauri signs the final bundle with the same host declaration; explicit certificate-free local mode | Host-declared `APPLE_SIGNING_IDENTITY` fingerprint and app bundle identifier |
 | Native telemetry kits | Exporter, probe and configured-versus-healthy status; no webview exporter | Service identity, emission allow-list and existing persistence |

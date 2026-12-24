@@ -16,7 +16,7 @@ net="$name"
 pgname="$name-db"
 pgpass="smoke$$"
 docker network create --internal "$net" >/dev/null
-docker run -d --name "$pgname" --network "$net" -e POSTGRES_PASSWORD="$pgpass" postgres:17-alpine >/dev/null
+docker run -d --name "$pgname" --network "$net" --tmpfs /var/lib/postgresql/data -e POSTGRES_PASSWORD="$pgpass" postgres:17-alpine >/dev/null
 # {{ package_name | upper }}_VEND=off: this container has no software identity
 # key and nothing else here names a Vended field, so the broker is never asked
 # (config/vend.py) — any Vended field an app's own domain settings later add

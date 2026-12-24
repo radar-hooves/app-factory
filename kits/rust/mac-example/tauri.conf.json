@@ -1,0 +1,36 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Mac Example",
+  "identifier": "com.poodle64.mac-example",
+  "version": "0.0.0",
+  "build": {
+    "devUrl": "http://localhost:4180",
+    "frontendDist": "../../typescript/packages/ui/harness/dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Mac Example",
+        "url": "index.html?surface=mac-main",
+        "width": 900,
+        "height": 600,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true
+      },
+      {
+        "label": "notes",
+        "title": "Notes",
+        "url": "index.html?surface=mac-main",
+        "width": 600,
+        "height": 400,
+        "visible": false
+      }
+    ]
+  },
+  "bundle": {
+    "active": true,
+    "targets": "app",
+    "icon": ["icons/icon.png", "icons/icon.icns"]
+  }
+}

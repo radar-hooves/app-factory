@@ -8,6 +8,21 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 Need: the factory's self-test answers in minutes, not the better part of an hour (consumer: the factory's own landing gate). `tests/selftest.sh` runs it as lanes side by side in the one job; the household floors are type-checked and imported rather than run through the suite a second time. The v2026.12.33 `_migrations` entry goes, every stamped app being past it. Consumer must change: nothing.
 
+Need: no test database a suite here starts writes to the host's disk (consumer: the operator of a shared build host). `app-slices`' suite and the stamp's boot smoke (`.github/image-smoke.sh`) keep Postgres's data directory on tmpfs, so neither leaves an anonymous volume, and the native fallback cluster (`backend/tests/support/local_postgres.py`, used without Docker) is made under `/dev/shm` where the host has it. Consumer must change:
+
+- Take the Copier update and regenerate `.template-parity.json`.
+- Add `--tmpfs /var/lib/postgresql/data` to the Postgres `docker run` in `.github/image-smoke.sh`: the file is the app's own, so no update delivers it.
+
+Need: two desktop apps behave like proper Mac apps in the same way (consumers: both desktop apps). `desktop-shell` 0.5.0 gives an app the Mac menu bar (`menus::bar`), the menu of its menu-bar icon in one order (`menus::tray`), one Settings window that Command-comma and both menus open (`settings::open`, at a named tab if asked) and a Dock icon that follows its open windows (`dock::show`). `@poodle64/ui` 2026.12.30 gives that window its look: `SettingsWindow`, a row of icon tabs, and `SettingsGroup`, a boxed panel of `SettingsRow`s. The app passes its own items as ordinary Tauri menu items and handles them in its own `on_menu_event`. `menus::bar` and `dock::show` do nothing on Windows and Linux. `kits/rust/mac-example` is a small app that uses all of it, and `drive.swift` beside it proves it on a Mac.
+
+A desktop app must change, to adopt it:
+
+- Call `menus::bar` in `setup`, build the tray's menu with `menus::tray`, and drop its own Settings and Quit items and their handlers: the kit handles both once `window::plugins` or `plugins_with` is registered.
+- Serve `/settings` with a `SettingsWindow`, and add `"settings"` to the `windows` of the capability that grants `core:window:allow-close` and `core:window:allow-start-dragging`.
+- An app that can leave the Dock calls `dock::show` with its own setting, never `set_activation_policy`. macOS gives an app outside the Dock no menu bar, so the kit keeps it in the Dock while one of its titled windows is open.
+- An app that forces light or dark sets it on the app, not the page alone: `setTheme` from `@tauri-apps/api/app`, or `AppHandle::set_theme`. A dark page in a light window has black window buttons.
+- `CFBundleAllowMixedLocalizations` in `src-tauri/Info.plist` puts the items macOS adds itself in the Mac's own English ("Minimise All", "Centre").
+
 Need: main's run does not repeat a library `sweep` that a branch's green landing-gate run passed on the identical tree (consumer: two household monorepos). A sweep that runs whole and green names a step `swept <library> with <pipeline digest>`; a later plan skips that sweep only on a successful step of that name in a successful job of a green non-pull-request run, on the very same tree and under the same pipeline scripts, workflow and `uv`, and never for a pull request or a roll. A check leg marks nothing, and every reused test, pre-commit job and sweep is now listed in the plan's reasons. A sweep no longer type-checks a dependent that has its own leg in the run, though its contract suite is still told of all of them. Tested in `plan_test.py`. Consumer must change: nothing; the pipeline reaches every caller at `@main`.
 
 Need: the factory's self-test and kit checks run on whichever Linux runner is free (consumer: the factory's own CI, queued on one loaded host). The self-test and the TypeScript kit's build ask for `linux`, publishing the Python kit asks for `release`, and no file names the package index by address: the workspace carries a placeholder that `tools/house-index.sh` swaps for `UV_INDEX_GODSWOOD_URL`. Consumer must change: nothing in an app; a developer of the Python kits sets `UV_INDEX_GODSWOOD_URL`.

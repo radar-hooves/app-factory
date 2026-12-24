@@ -41,7 +41,9 @@ def local_postgres(major: str) -> Iterator[dict[str, str]]:
     host = "127.0.0.1"
     user = "postgres"
     password = secrets.token_urlsafe(24)
-    with TemporaryDirectory(prefix="pytest-postgres-") as directory:
+    # In memory where the host offers it (Linux), so the cluster never writes to disk.
+    memory = "/dev/shm" if Path("/dev/shm").is_dir() else None
+    with TemporaryDirectory(prefix="pytest-postgres-", dir=memory) as directory:
         data = Path(directory) / "data"
         log = Path(directory) / "postgres.log"
         subprocess.run(
