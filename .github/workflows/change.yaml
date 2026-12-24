@@ -45,6 +45,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # uv gives up on a silent connection after 30 s, which a 200 MB wheel on a busy line can exceed.
+  UV_HTTP_TIMEOUT: '180'
+
 jobs:
   plan:
     # Plan, build, deploy, publish and the summary hold a slot for minutes on little memory: the light pool.
