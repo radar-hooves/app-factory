@@ -7,6 +7,9 @@ Two session advisory locks, on independent connections for the whole run, keep
 two runs of one chore from overlapping even when one connection drops. Taking
 both permits recovery of an unfinished run (`app-factory docs/design/chores.md`).
 
+Every process watches every chore for silence (owed a finished run for longer
+than its margin), so the alarm never depends on the run it watches.
+
 Depends on the engine and session factory alone, no FastAPI: an app's own worker
 process joins the same claim with `await chores.supervise(stopping)`.
 """
@@ -22,7 +25,7 @@ from dataclasses import dataclass
 from typing import cast
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import Connection, delete, func, select, text, update
+from sqlalchemy import Connection, delete, func, {% if 'alerts' not in omitted_slices %}literal_column, {% endif %}select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -84,6 +87,17 @@ _CLAIM = text(
     "RETURNING name"
 )
 _STORED = text("SELECT next_due, now() FROM chores WHERE name = :name")
+# What may be owed a finished run: `next_due` (still to come, it silences nothing), and among the runs since
+# the last finished one the oldest running and the oldest interrupted scheduled. `clock_timestamp`, so a read
+# after a lock wait is not the transaction's start.
+_OWED = text(
+    "SELECT c.next_due, u.running, u.interrupted, clock_timestamp() AS now FROM chores c, LATERAL ("
+    "SELECT min(r.started_at) FILTER (WHERE r.outcome = 'running') AS running, "
+    "min(r.started_at) FILTER (WHERE r.outcome = 'interrupted' AND r.trigger = 'schedule') AS interrupted "
+    "FROM chore_runs r WHERE r.chore = c.name AND r.started_at > coalesce((SELECT max(f.started_at) "
+    "FROM chore_runs f WHERE f.chore = c.name AND f.outcome IN ('succeeded', 'failed')), '-infinity')"
+    ") u WHERE c.name = :name"
+)
 
 
 @dataclass
@@ -195,8 +209,12 @@ def _unlock(name: str) -> None:
         _release_connection(held.connection, name)
 
 
+def _zone() -> ZoneInfo:
+    return ZoneInfo(get_settings().display_timezone)
+
+
 def _next_slot(at: At, moment: datetime.datetime) -> datetime.datetime:
-    return at.after(moment, ZoneInfo(get_settings().display_timezone))
+    return at.after(moment, _zone())
 
 
 def _is_due(chore: Chore) -> bool:
@@ -209,12 +227,71 @@ def _is_due(chore: Chore) -> bool:
     return due is None or bool(due)
 
 
-def _settle(session: Session, chore: Chore, run_id: uuid.UUID, outcome: str, note: str | None) -> None:
-    """Record how a run ended, once, and raise or clear its alert.
+def _stage(standing: datetime.timedelta) -> int:
+    """0 in a fault's first day, then a new stage at 1, 2, 4, 8, 16 days: each alerts once."""
+    return standing.days.bit_length()
 
-    The alert is raised when the failure cause changes, so one cause failing every
-    period nags once; a later good run clears it. A run already settled (shut down
-    meanwhile) is left as it is.
+
+{%- if 'alerts' not in omitted_slices %}
+
+
+def _silent_key(chore: Chore) -> str:
+    return f"chore:{chore.name}:silent"
+
+
+def _raise_failure(session: Session, chore: Chore, started_at: datetime.datetime, note: str | None) -> None:
+    """Raise `chore:<name>` for the failed run when its note is new or its streak of failures reaches a new stage.
+
+    The streak is the failed runs since the last good one; interrupted runs neither break nor extend it.
+    """
+    earlier = (ChoreRun.chore == chore.name, ChoreRun.started_at < started_at)
+    previous = session.execute(
+        select(ChoreRun.outcome, ChoreRun.note, ChoreRun.started_at)
+        .where(*earlier, ChoreRun.outcome.in_((SUCCEEDED, FAILED)))
+        .order_by(ChoreRun.started_at.desc())
+        .limit(1)
+    ).first()
+    last_good = select(func.max(ChoreRun.started_at)).where(*earlier, ChoreRun.outcome == SUCCEEDED).scalar_subquery()
+    streak = (
+        ChoreRun.chore == chore.name,
+        ChoreRun.outcome == FAILED,
+        ChoreRun.started_at <= started_at,
+        ChoreRun.started_at > func.coalesce(last_good, literal_column("'-infinity'")),
+    )
+    since = session.execute(select(func.min(ChoreRun.started_at)).where(*streak)).scalar_one()
+    stage = _stage(started_at - since)
+    if (
+        previous is not None
+        and previous.outcome == FAILED
+        and previous.note == note
+        and stage == _stage(previous.started_at - since)
+    ):
+        return
+    title = f"{chore.name} failed"
+    detail = f"{note}"
+    if stage:
+        days = (started_at - since).days
+        count = session.execute(select(func.count()).where(*streak)).scalar_one()
+        title = f"{chore.name} has been failing for {days} {'day' if days == 1 else 'days'}"
+        detail += f"\n{count} runs in a row have failed since {since.astimezone(_zone()):%d/%m/%Y}."
+    alerts_service.raise_alert(
+        session,
+        AlertRaise(
+            key=f"chore:{chore.name}",
+            title=title,
+            body=f"{detail}\n\n{chore.purpose}",
+            link="/settings/chores",
+        ),
+    )
+{%- endif %}
+
+
+def _settle(session: Session, chore: Chore, run_id: uuid.UUID, outcome: str, note: str | None) -> None:
+    """Record how a run ended, once, end any silence, and raise or clear the failure alert.
+
+    The alert is raised when the failure cause changes, and again at each stage of
+    a standing one, so one cause failing every period does not nag; a later good
+    run clears it. A run already settled (shut down meanwhile) is left as it is.
     """
     settled = session.execute(
         update(ChoreRun)
@@ -224,31 +301,14 @@ def _settle(session: Session, chore: Chore, run_id: uuid.UUID, outcome: str, not
     ).first()
     if settled is None:
         return
+    # Unconditional: the row lock it takes orders this finish against `_watch` raising a silence.
+    session.execute(update(ChoreState).where(ChoreState.name == chore.name).values(silence_raised_at=None))
 {%- if 'alerts' not in omitted_slices %}
-    key = f"chore:{chore.name}"
+    alerts_service.clear_alert(session, _silent_key(chore))
     if outcome == SUCCEEDED:
-        alerts_service.clear_alert(session, key)
-        return
-    previous = session.execute(
-        select(ChoreRun.outcome, ChoreRun.note)
-        .where(
-            ChoreRun.chore == chore.name,
-            ChoreRun.outcome.in_((SUCCEEDED, FAILED)),
-            ChoreRun.started_at < settled.started_at,
-        )
-        .order_by(ChoreRun.started_at.desc())
-        .limit(1)
-    ).first()
-    if previous is None or previous.outcome != FAILED or previous.note != _clip(note):
-        alerts_service.raise_alert(
-            session,
-            AlertRaise(
-                key=key,
-                title=f"{chore.name} failed",
-                body=f"{_clip(note)}\n\n{chore.purpose}",
-                link="/settings/chores",
-            ),
-        )
+        alerts_service.clear_alert(session, f"chore:{chore.name}")
+    else:
+        _raise_failure(session, chore, settled.started_at, _clip(note))
 {%- endif %}
 
 
@@ -289,6 +349,14 @@ def _claim_period(session: Session, chore: Chore) -> bool:
     return True
 
 
+def _enrol(session: Session, chore: Chore) -> None:
+    """Give a chore with no row one: due now, or for an `At` chore at its next slot."""
+    first: object = func.now()
+    if isinstance(chore.period, At):
+        first = _next_slot(chore.period, session.execute(select(func.now())).scalar_one())
+    session.execute(insert(ChoreState).values(name=chore.name, next_due=first).on_conflict_do_nothing())
+
+
 def _claim(chore: Chore, trigger: str, actor: str | None) -> ChoreRun | None:
     """With the lock held: settle orphans, then for a scheduled run claim the period; write the run `running`.
 
@@ -296,10 +364,7 @@ def _claim(chore: Chore, trigger: str, actor: str | None) -> ChoreRun | None:
     """
     with get_session_factory()() as session:
         if trigger == SCHEDULE:
-            first: object = func.now()
-            if isinstance(chore.period, At):
-                first = _next_slot(chore.period, session.execute(select(func.now())).scalar_one())
-            session.execute(insert(ChoreState).values(name=chore.name, next_due=first).on_conflict_do_nothing())
+            _enrol(session, chore)
         _settle_orphans(session, chore)
         session.commit()
         if trigger == SCHEDULE:
@@ -414,12 +479,66 @@ async def _consider(chore: Chore) -> None:
     await _start_shielded(chore, SCHEDULE, None)
 
 
+def _silent_since(session: Session, chore: Chore) -> tuple[datetime.datetime, datetime.datetime] | None:
+    """(owed since, now) on the database's clock when `chore` has been owed a finished run for over its margin."""
+    next_due, running, interrupted, now = session.execute(_OWED, {"name": chore.name}).one()
+    # An interrupted run is not late until the occurrence after it has had its margin.
+    if interrupted is not None:
+        period = chore.period
+        interrupted = _next_slot(period, interrupted) if isinstance(period, At) else interrupted + period
+    owed = min(when for when in (next_due, running, interrupted) if when is not None)
+    return (owed, now) if now > owed + chore.margin else None
+
+
+def _watch_one(session: Session, chore: Chore) -> None:
+    if session.get(ChoreState, chore.name) is None:
+        _enrol(session, chore)
+        session.commit()
+        return
+    if _silent_since(session, chore) is None:
+        return
+    state = session.get_one(ChoreState, chore.name, with_for_update=True, populate_existing=True)
+    # Read again under the lock: a run may have just finished (READ COMMITTED sees it).
+    silent = _silent_since(session, chore)
+    if silent is None:
+        return
+    since, now = silent
+    raised = state.silence_raised_at
+    # One raised before `since` belongs to an earlier silence.
+    if raised is not None and raised >= since and _stage(raised - since) == _stage(now - since):
+        return
+    state.silence_raised_at = now
+    when = f"{since.astimezone(_zone()):%d/%m/%Y %H:%M}"
+    detail = f"A run due or started at {when} has not finished."
+    logger.error("Chore %s has gone silent. %s", chore.name, detail)
+{%- if 'alerts' not in omitted_slices %}
+    alerts_service.raise_alert(
+        session,
+        AlertRaise(
+            key=_silent_key(chore),
+            title=f"{chore.name} has gone silent",
+            body=f"{detail}\n\n{chore.purpose}",
+            link="/settings/chores",
+        ),
+    )
+{%- endif %}
+    session.commit()
+
+
+def _watch(chores: tuple[Chore, ...]) -> None:
+    """Alert each chore that has gone silent, once per stage across every process."""
+    for chore in chores:
+        with get_session_factory()() as session:
+            _watch_one(session, chore)
+
+
 async def supervise(stopping: asyncio.Event) -> None:
     """Run each due chore as a task of its own, checking every `min(15 s, the shortest period)`, until `stopping` is set.
 
     The lifespan runs it on every web worker; an app's own worker process calls
     it the same way and takes part in the same claim, so a chore still runs once
-    per period across all of them. Returns at once when none is declared. A tick
+    per period across all of them. Every process also watches every chore for
+    silence after each tick's wait. Returns at once when none is declared. A tick
     that fails (the database is down) is logged and retried at the next. Stopped
     by the event rather than cancelled, so a run in flight is waited for.
 
@@ -447,6 +566,13 @@ async def supervise(stopping: asyncio.Event) -> None:
                 logger.exception("Checking the chores failed; retrying in %.0fs", tick)
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(stopping.wait(), timeout=tick)
+            # After the wait: straight after an outage every worker claims at once, and the first tick
+            # would call silent a chore another worker is just claiming.
+            if not stopping.is_set():
+                try:
+                    await asyncio.to_thread(_watch, chores)
+                except Exception:
+                    logger.exception("Watching for silent chores failed; retrying in %.0fs", tick)
         loop = asyncio.get_running_loop()
         running = {task for task in _tasks if task.get_loop() is loop}
         if running:
