@@ -18,6 +18,7 @@
  * (`reading`, `panel`, `tool` or `bare`, page.ts), `title` (the last crumb) and,
  * for a detail deeper than the rail's row, `breadcrumbs`.
  */
+import type { Component } from 'svelte';
 import type { IconComponent, NavSource } from './types.js';
 
 /** One extra row in the account menu, beside the Settings item every app has. */
@@ -75,6 +76,12 @@ export interface ShellData<Viewer = never> {
 	 * with a chat persona also gets an "Ask" row there; no declaring it.
 	 */
 	paletteGroups?: readonly PaletteGroup[] | ((viewer: Viewer) => readonly PaletteGroup[]);
+	/**
+	 * The app's own item in the bar, between the report button and the alerts (a
+	 * person's notification bell). Drawn once someone is signed in; the component
+	 * decides for itself whether to draw.
+	 */
+	barItem?: Component;
 }
 
 /** The nav as the frame renders it, whichever way the app declared it. */

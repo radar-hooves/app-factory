@@ -104,11 +104,13 @@ def health_check(session: SessionDep) -> HealthResponse:
     )
 
 
+# Exempt: the dev server asks before every write it forwards (frontend/database-guard.ts).
 @router.get(
     "/database-environment",
     response_model=DatabaseEnvironmentResponse,
     operation_id="databaseEnvironment",
 )
+@limiter.exempt  # type: ignore[untyped-decorator]
 def database_environment() -> DatabaseEnvironmentResponse:
     """Report what the database this backend is bound to declares itself to be.
 

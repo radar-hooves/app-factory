@@ -8,8 +8,11 @@
  *   its rows share a subject the reader would name. `children` for a section
  *   whose own pages are destinations, one level deep. Who may see a row is a
  *   function of the viewer: `nav: (viewer) => [...]`, with
- *   `viewer.can('entitlement')`. No Settings row: Settings is the account
- *   menu's.
+ *   `viewer.can('entitlement')`. A row takes a `badge`: with `nav` as a
+ *   function, a count read from the app's own `.svelte.ts` state updates as it
+ *   changes (an array is read once); `undefined`, not 0, for none. `nav` never
+ *   fetches, so something mounted loads the count, such as `barItem`. No
+ *   Settings row: Settings is the account menu's.
  * - `brand.wordmark`: a wordmark image (a URL) drawn in place of the title's
  *   text, which stays the home link's accessible name.
  * - `accountLinks`: extra rows in the account menu (an Admin route), after
@@ -19,6 +22,9 @@
  *   array or `(viewer) => [...]`. The palette already lists the nav (a child
  *   as "Section · page"), the account's commands, and an Ask row for each
  *   chat persona.
+ * - `barItem`: one component of the app's own in the bar, between the report
+ *   button and the alerts (a notification bell), drawn once someone is signed
+ *   in.
  * - Name rows in the reader's words, never the library's architecture
  *   (canonical-app-shape.md §Chat is with a persona).
  *

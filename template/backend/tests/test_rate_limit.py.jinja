@@ -367,6 +367,11 @@ class TestSharedPostgresLimit:
         workers, _ = limiter_workers
         assert [row[0] for worker in workers for row in worker.request(["/rate-limit-test/exempt"] * 5)] == [200] * 10
 
+    def test_the_database_environment_probe_is_never_throttled(self, limiter_workers) -> None:
+        workers, _ = limiter_workers
+        path = f"{API}/system/database-environment"
+        assert [row[0] for worker in workers for row in worker.request([path] * 5)] == [200] * 10
+
     def test_disabled_limiter_never_throttles(self, session: Session) -> None:
         worker = _Worker(f"rate-limit-disabled-{uuid4().hex}", enabled=False)
         try:
