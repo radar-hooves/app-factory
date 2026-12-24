@@ -1,0 +1,11 @@
+# The app's whole browser suite, nightly on main; the pipeline lives in radar-hooves/app-factory.
+# Every repo carries this file byte for byte. A red run is the alarm.
+name: e2e
+on:
+  schedule: [{ cron: '30 17 * * *' }] # 03:30 AEST, after the factory's own 02:00 release
+  workflow_dispatch:
+concurrency: { group: e2e, cancel-in-progress: false }
+permissions: { contents: read, actions: read }
+jobs:
+  e2e:
+    uses: radar-hooves/app-factory/.github/workflows/e2e.yaml@main
