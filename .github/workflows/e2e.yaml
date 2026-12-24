@@ -1,0 +1,27 @@
+# A stamped app's whole browser suite, once a day on main. The change pipeline runs no Playwright
+# spec (a run of the whole set is 7-8 minutes warm, 19 cold, and the household's one heavy runner
+# takes every repo's legs in turn), so the nightly is where a spec that drifted turns red. Called by
+# the app's own .github/workflows/e2e.yaml, on schedule and dispatch only: the config's
+# `GITHUB_EVENT_NAME` filter then runs every spec, not the @smoke set. A red run on main is the alarm.
+name: e2e
+on:
+  workflow_call:
+    inputs:
+      member:
+        description: 'The pnpm member holding playwright.config.ts'
+        type: string
+        default: frontend
+jobs:
+  e2e:
+    name: e2e ${{ inputs.member }}
+    runs-on: [self-hosted, household, linux]
+    timeout-minutes: 75
+    permissions: { contents: read, actions: read }
+    env: { UV_FROZEN: '1' }
+    steps:
+      - if: vars.CHANGE_LEAN_CHECKOUT != 'true'
+        shell: sh
+        run: git -C "$GITHUB_WORKSPACE" config --get-regexp '^(remote\.origin\.(promisor|partialclonefilter)|extensions\.partialclone|core\.sparsecheckout)$' >/dev/null 2>&1 && rm -rf "$GITHUB_WORKSPACE/.git" || true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: radar-hooves/app-factory/.github/actions/change@main
+        with: { step: pnpm, path: '${{ inputs.member }}', args: test:e2e }

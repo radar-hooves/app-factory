@@ -210,8 +210,8 @@ def test_discovery(mono, app):
             "members": ["sample-app", "frontend"],
             "build": False,
             "source": False,
-            "build_on": ["self-hosted", "household", "light"],
-            "deploy_on": ["self-hosted", "household", "light"],
+            "build_on": ["self-hosted", "household", "light", "release"],
+            "deploy_on": ["self-hosted", "household", "light", "release"],
         }
     ]
 
@@ -235,7 +235,7 @@ def test_root_image_declares_its_name_and_runners(app):
     art = plan(repo, head, head)["artefacts"][0]
     assert art["image"] == "sample-app-backend"
     assert art["build_on"] == ["self-hosted", "builder"]
-    assert art["deploy_on"] == ["self-hosted", "household", "light"]
+    assert art["deploy_on"] == ["self-hosted", "household", "light", "release"]
 
 
 def test_runner_labels_must_be_a_list(app):
@@ -695,8 +695,8 @@ def test_a_source_run_image_builds_for_no_code_and_waits_on_no_test(served):
         "members": None,
         "build": False,
         "source": True,
-        "build_on": ["self-hosted", "household", "light"],
-        "deploy_on": ["self-hosted", "household", "light"],
+        "build_on": ["self-hosted", "household", "light", "release"],
+        "deploy_on": ["self-hosted", "household", "light", "release"],
     }
     assert p["reasons"]["image:sample-app"] == ["runs from source; no image input moved"]
     # The same push, its image not source-run, builds.
