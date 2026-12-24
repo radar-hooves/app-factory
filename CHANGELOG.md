@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: `/settings/chores` shows every column and the whole "Run now" at 1728 and 2550 px (consumer: a household app, app-factory#289). The page was a `panel`, whose column beside an aside stops at its measure when the table sits in a container-query wrapper, which asks for no width: 832 px at any window. The route now declares `pageType: 'tool'`. Consumer must change: take the Copier update and regenerate `.template-parity.json`.
+
 Need: a stamped app's image builds, and uid 1000 can enter `/app/backend` and read `system-packages.txt`, whatever file modes the build context carries (consumer: a household app, app-factory#288; a runner's checkout leaves files 0600). `COPY --chmod=0644` also set 0644 on the `/app/backend` directory it created, so the build failed at `chmod +x ./backend/entrypoint.sh`. The line is now `--chown=1000:1000` like every other runtime `COPY`, and the template test refuses `--chmod` there. Consumer must change: take the Copier update, regenerate `.template-parity.json`, and drop any `parity:Dockerfile` exception carried for this line.
 
 Need: an app's Postgres log carries no warning for a chore another worker holds (consumer: every stamped app). A connection whose lock was refused is returned without an unlock. Consumer must change: take the Copier update and regenerate `.template-parity.json`.

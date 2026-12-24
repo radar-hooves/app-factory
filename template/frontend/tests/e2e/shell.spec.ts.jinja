@@ -189,3 +189,63 @@ test("the account menu's Settings item lands on a page", async ({ page }) => {
 	await expect(heading).toBeVisible();
 	await expect(heading).not.toHaveText('Page not found');
 });
+{%- if 'chores' not in omitted_slices %}
+
+// The chores table shows its every column and the whole "Run now", at the widths
+// the layout gate judges. The chores are the spec's own: one with a long period
+// is what an app declares, and no app's declarations decide the case.
+for (const width of [1728, 2550]) {
+	test(`the chores table fits its panel at ${width}`, async ({ page }) => {
+		await page.route('**/api/users/me', async (route) => {
+			const response = await route.fetch();
+			const me = await response.json();
+			const entitlements = [...me.entitlements, 'admin', 'admin:write'];
+			await route.fulfill({ response, json: { ...me, entitlements } });
+		});
+		const chores = [
+			['sync-bank-statements', 'Fetches new statement lines from every linked account and files them for review.', 86400],
+			['send-weekly-digest', 'Emails each member a summary of what changed in their workspace over the last week.', 86400],
+			['prune-old-uploads', 'Deletes uploaded files that nothing has referred to for more than thirty days.', 86400],
+			['refresh-exchange-rates', 'Fetches the latest rates so that amounts in other currencies stay current.', 900]
+		].map(([name, purpose, period_seconds]) => ({
+			name,
+			purpose,
+			kind: 'application',
+			acts: true,
+			autonomy: 'R1',
+			period_seconds,
+			schedule: null,
+			mechanism: 'runner',
+			escalation: 'alert',
+			next_due: '2026-12-24T21:00:00Z',
+			last_run: {
+				id: '00000000-0000-0000-0000-000000000001',
+				name,
+				trigger: 'hand',
+				actor: 'Alex Citizen',
+				outcome: 'succeeded',
+				note: null,
+				started_at: '2026-12-23T21:00:00Z',
+				finished_at: '2026-12-23T21:00:04Z'
+			}
+		}));
+		await page.route('**/api/chores/', (route) => route.fulfill({ json: chores }));
+		await page.route('**/api/chores/*/runs*', (route) => route.fulfill({ json: [] }));
+		await page.setViewportSize({ width, height: 900 });
+		await page.goto('/settings/chores');
+
+		const table = page.getByTestId('chores').locator('[data-slot="table-container"]');
+		await expect(table.getByTestId('chore-run')).toHaveCount(chores.length);
+		const { overflow, clipped } = await table.evaluate((box) => {
+			const edge = box.getBoundingClientRect().right;
+			const buttons = [...box.querySelectorAll('[data-testid="chore-run"]')];
+			return {
+				overflow: box.scrollWidth - box.clientWidth,
+				clipped: buttons.filter((b) => b.getBoundingClientRect().right > edge).length
+			};
+		});
+		expect(overflow).toBeLessThanOrEqual(0);
+		expect(clipped).toBe(0);
+	});
+}
+{%- endif %}
