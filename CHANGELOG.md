@@ -21,9 +21,9 @@ paletteSearch: async (text, signal) => {
 }
 ```
 
-The template's API client now passes a caller's `signal` on to the request beside its own timeout; it replaced it, so an abandoned call ran on.
+The template's API client now honours a caller's `signal` beside its own timeout, so an abandoned call stops. It resolves as the client's timeout envelope (`error.error === 'timeout'`).
 
-In every app, a text that matches nothing now says "No results." where no Ask row answers it; the box was empty. Consumer must change: take the Copier update and regenerate `.template-parity.json`; nothing else for an app that declares no search.
+In every app, a text that matches nothing now says "No results." where no Ask row answers it; the box was empty. Consumer must change: take the Copier update and regenerate `.template-parity.json`. An app whose own code passes a `signal` to `api` checks `signal.aborted` before it shows the error; nothing else for an app that declares no search.
 
 Need: an app's own browser specs run somewhere in the change pipeline, so they cannot drift silently (consumer: a household app; 11 of 18 specs in two files failed on its main for weeks while every change run was green). The pipeline runs no Playwright spec and stays that way: the whole set takes 7-8 minutes warm and 19 cold, and the household's one heavy runner takes every repo's legs in turn, so a leg on every change would cost every app. A stamped `.github/workflows/e2e.yaml` calls the factory's reusable `e2e.yaml` nightly (03:30 AEST) and on dispatch, which runs `pnpm test:e2e` through the pipeline's own pnpm leg; the config's trigger filter then runs every spec, not `@smoke`. A red run on main is the alarm. Consumer must change: take the Copier update and regenerate `.template-parity.json` (the new workflow is a gated file).
 
