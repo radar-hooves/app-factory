@@ -203,10 +203,26 @@ for (const width of [1728, 2550]) {
 			await route.fulfill({ response, json: { ...me, entitlements } });
 		});
 		const chores = [
-			['sync-bank-statements', 'Fetches new statement lines from every linked account and files them for review.', 86400],
-			['send-weekly-digest', 'Emails each member a summary of what changed in their workspace over the last week.', 86400],
-			['prune-old-uploads', 'Deletes uploaded files that nothing has referred to for more than thirty days.', 86400],
-			['refresh-exchange-rates', 'Fetches the latest rates so that amounts in other currencies stay current.', 900]
+			[
+				'sync-bank-statements',
+				'Fetches new statement lines from every linked account and files them for review.',
+				86400
+			],
+			[
+				'send-weekly-digest',
+				'Emails each member a summary of what changed in their workspace over the last week.',
+				86400
+			],
+			[
+				'prune-old-uploads',
+				'Deletes uploaded files that nothing has referred to for more than thirty days.',
+				86400
+			],
+			[
+				'refresh-exchange-rates',
+				'Fetches the latest rates so that amounts in other currencies stay current.',
+				900
+			]
 		].map(([name, purpose, period_seconds]) => ({
 			name,
 			purpose,
@@ -233,6 +249,8 @@ for (const width of [1728, 2550]) {
 		await page.route('**/api/chores/*/runs*', (route) => route.fulfill({ json: [] }));
 		await page.setViewportSize({ width, height: 900 });
 		await page.goto('/settings/chores');
+		// The widest face a gate host draws, so a host with a narrower one cannot pass it.
+		await page.addStyleTag({ content: "* { font-family: 'DejaVu Sans' !important; }" });
 
 		const table = page.getByTestId('chores').locator('[data-slot="table-container"]');
 		await expect(table.getByTestId('chore-run')).toHaveCount(chores.length);
