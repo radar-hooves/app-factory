@@ -7,6 +7,7 @@
 // Exit 0 passed, 1 a check failed, 2 usage, 3 a person touched the Mac.
 // Needs Accessibility (and Screen Recording for shots) and an unlocked screen.
 // Keys go only to the launched process, and only while its own window has focus.
+// The tray opens by `tray` on the app's stdin: its menu answers only a real mouse-down.
 
 import AppKit
 import ApplicationServices
@@ -174,6 +175,7 @@ final class App {
     let process = Process()
     private let lock = NSLock()
     private var output = ""
+    private let input = Pipe()
     let ax: El
 
     init(_ binary: URL, dock: Bool) {
@@ -182,6 +184,7 @@ final class App {
         environment["MAC_EXAMPLE_DOCK"] = dock ? "1" : "0"
         process.environment = environment
         let pipe = Pipe()
+        process.standardInput = input
         process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice
         do { try process.run() } catch {
@@ -189,7 +192,7 @@ final class App {
             exit(1)
         }
         ax = El(ax: AXUIElementCreateApplication(process.processIdentifier))
-        AXUIElementSetMessagingTimeout(ax.ax, 1)
+        AXUIElementSetMessagingTimeout(ax.ax, 2)
         pipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
             let data = handle.availableData
             guard let self, !data.isEmpty else {
@@ -284,21 +287,35 @@ final class App {
 
     var extra: El? { ax.el("AXExtrasMenuBar")?.children.first }
     var popups: [Shown] { onScreen.filter { $0.layer >= 100 && $0.bounds.height > 40 } }
-    // A status item's menu has no items to read until it is open.
+    var trayMenu: El? { ((extra?.children ?? []) + ax.children).first { $0.role == kAXMenuRole } }
+    // The app's main thread then sits in the menu's tracking loop until it closes.
     func openTray() -> [El] {
         activate()
         var items: [El] = []
-        extra?.perform()
-        until {
-            items = extra?.children.first?.children ?? []
+        try? input.fileHandleForWriting.write(contentsOf: Data("tray\n".utf8))
+        if !until(8, {
+            items = trayMenu?.children ?? []
             return !items.isEmpty
+        }) {
+            func tree(_ e: El, _ depth: Int) -> String {
+                let below = depth < 3 ? e.children.map { tree($0, depth + 1) } : []
+                return "\(e.role) \(e.label.debugDescription) \(below.joined(separator: ", "))"
+            }
+            print("     extras: \(ax.el("AXExtrasMenuBar").map { tree($0, 0) } ?? "none")")
+            print("     app children: \(ax.children.map(\.role))")
+            print("     windows on screen: \(onScreen.map { "layer \($0.layer) \($0.bounds)" })")
         }
         return items
     }
+    // Should this fail, ending the app (every exit path does) takes the menu with it.
     func closeTray() {
-        extra?.children.first?.perform(kAXCancelAction)
-        until { popups.isEmpty }
+        trayMenu?.perform(kAXCancelAction)
+        if !until(5, { popups.isEmpty }) {
+            check("tray menu closes", false)
+            stop()
+        }
     }
+    /// Presses once: a press that times out may still have landed.
     func tray(_ title: String) {
         guard let i = openTray().first(where: { $0.title == title }) else {
             closeTray()
@@ -306,6 +323,10 @@ final class App {
             return
         }
         i.perform()
+        if !until(5, { popups.isEmpty }) {
+            check("tray menu closes after \(title)", false)
+            closeTray()
+        }
     }
 
     // The window server's view of this process
@@ -353,15 +374,18 @@ final class App {
     func shootMenu(_ opener: El?, _ name: String) {
         activate()
         opener?.perform()
+        picture(menu: name)
+        opener?.children.first?.perform(kAXCancelAction)
+        if !until(1, { popups.isEmpty }) { opener?.perform(kAXCancelAction) }
+        if !until(5, { popups.isEmpty }) { check("menu closed after \(name)", false) }
+    }
+    func picture(menu name: String) {
         if until(5, { !popups.isEmpty }), let menu = popups.first {
             pause(0.3)
             capture(["-o", "-l", String(menu.id)], name)
         } else {
             check("picture \(name)", false, "the menu did not open")
         }
-        opener?.children.first?.perform(kAXCancelAction)
-        if !until(1, { popups.isEmpty }) { opener?.perform(kAXCancelAction) }
-        if !until(5, { popups.isEmpty }) { check("menu closed after \(name)", false) }
     }
 
     // Web content
@@ -627,6 +651,7 @@ func settings(_ app: App) {
         check("Settings \(name) button disabled", button?.enabled == false, button == nil ? "no button" : "")
     }
 
+    app.focus(settingsTitle)
     app.select(tab: "General")
     app.tab("General")?.focus()
     until { app.tab("General")?.focused == true }
@@ -696,7 +721,9 @@ func pictures(_ app: App) {
     for (file, title) in [("app", appName), ("file", "File"), ("edit", "Edit"), ("window", "Window")] {
         app.shootMenu(app.barItems.first { $0.title == title }, "menu-\(file)")
     }
-    app.shootMenu(app.extra, "menu-tray")
+    _ = app.openTray()
+    app.picture(menu: "menu-tray")
+    app.closeTray()
 }
 
 /// The frame is kept across a close and a quit; a tab can be asked for first.
@@ -794,6 +821,8 @@ func finish(_ status: Int32) -> Never {
     print("\(passes) ok, \(failures) failed")
     exit(status)
 }
+// A write to an app that has gone must not end the run.
+signal(SIGPIPE, SIG_IGN)
 let signals = [SIGINT, SIGTERM].map { number -> DispatchSourceSignal in
     signal(number, SIG_IGN)
     let source = DispatchSource.makeSignalSource(signal: number, queue: .main)

@@ -1,5 +1,6 @@
 //! A small Mac app around `desktop-shell`. Each of its own menu items prints
-//! `menu: <id>`, and quitting prints `exit`, for a driver to assert.
+//! `menu: <id>`, and quitting prints `exit`, for a driver to assert; on macOS
+//! the line `tray` on stdin opens the tray's menu.
 
 use desktop_shell::{dock, guard_tray, menus, settings, traffic_lights, window};
 use tauri::menu::{CheckMenuItem, IsMenuItem, MenuEvent, MenuItem, Submenu};
@@ -7,6 +8,7 @@ use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, RunEvent, Wry};
 
 const MIN: (u32, u32) = (520, 400);
+const TRAY: &str = "tray";
 
 fn item(app: &AppHandle, id: &str, text: &str, key: Option<&str>) -> tauri::Result<MenuItem<Wry>> {
     MenuItem::with_id(app, id, text, true, key)
@@ -45,13 +47,30 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
     let notes = item(app, "show-notes", "Notes", None)?;
     let own: [&dyn IsMenuItem<Wry>; 3] = [&status, &start, &words];
     let menu = menus::tray(app, &own, &[&main, &notes])?;
-    let builder = TrayIconBuilder::new().menu(&menu);
+    let builder = TrayIconBuilder::with_id(TRAY).menu(&menu);
     match app.default_window_icon() {
         Some(icon) => builder.icon(icon.clone()),
         None => builder,
     }
     .build(app)?;
     Ok(())
+}
+
+/// The driver's way in: the menu otherwise opens only on a real mouse-down.
+#[cfg(target_os = "macos")]
+fn tray_on_stdin(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        for line in std::io::stdin().lines().map_while(Result::ok) {
+            if line == "tray"
+                && let Some(tray) = app.tray_by_id(TRAY)
+                // Returns once the menu closes.
+                && let Err(e) = tray.with_inner_tray_icon(|t| t.show_menu())
+            {
+                eprintln!("tray menu not shown: {e}");
+            }
+        }
+    });
 }
 
 fn on_menu(app: &AppHandle, event: MenuEvent) {
@@ -79,6 +98,8 @@ fn main() -> tauri::Result<()> {
             window::setup(app, "notes", false, MIN);
             menu_bar(app)?;
             guard_tray(|| tray(app));
+            #[cfg(target_os = "macos")]
+            tray_on_stdin(app);
             dock::show(
                 app,
                 std::env::var_os("MAC_EXAMPLE_DOCK").is_none_or(|v| v != "0"),
