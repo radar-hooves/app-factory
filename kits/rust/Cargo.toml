@@ -1,3 +1,5 @@
 [workspace]
 resolver = "2"
-members = ["desktop-shell", "telemetry", "tauri-plugin-telemetry"]
+members = ["desktop-shell", "telemetry", "tauri-plugin-telemetry", "mac-example"]
+# The example is macOS only; CI's macOS job builds it.
+default-members = ["desktop-shell", "telemetry", "tauri-plugin-telemetry"]

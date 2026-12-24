@@ -2,6 +2,18 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.30] - 2026-12-24
+
+Need: the Settings window of two desktop apps looks and behaves the same (consumer: the household's Tauri apps).
+
+### Added
+
+- **`@poodle64/ui/settings-window`**: `SettingsWindow` (`tabs: readonly SettingsTab[]`, `actions?`) and `SettingsGroup` (`title?`). A 52px draggable header of icon tabs over a scrolling body; `location.hash` picks the tab, the last one is remembered, and Escape closes the window unless something open in it took the key. A `SettingsRow` inside a group takes the window's row rhythm. It needs `@tauri-apps/api` and the `core:window:allow-close` and `core:window:allow-start-dragging` capabilities.
+
+### Consumer must change
+
+Nothing.
+
 ## [2026.12.29] - 2026-12-24
 
 Need: the command palette answers with an app's own content, not only its pages and account commands (consumer: a household app whose API already searches its records).

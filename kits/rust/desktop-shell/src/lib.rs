@@ -1,8 +1,15 @@
 //! The shell every household Tauri app has around its own domain code: the
-//! macOS traffic lights centred in the app's header, and a tray that can never
-//! take the app down. An app calls each where its own setup wants it.
+//! macOS traffic lights centred in the app's header, the menu bar, tray menu,
+//! settings window and Dock icon of a Mac app, and a tray that can never take
+//! the app down. An app calls each where its own setup wants it.
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub mod dock;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub mod menus;
 pub mod secrets;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub mod settings;
 pub mod traffic_lights;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub mod window;

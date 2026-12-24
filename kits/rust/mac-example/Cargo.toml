@@ -1,0 +1,16 @@
+[package]
+name = "mac-example"
+version = "0.0.0"
+description = "A small Mac app consuming desktop-shell as a household app does"
+authors = ["poodle64"]
+license = "MIT"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+
+[dependencies]
+desktop-shell = { path = "../desktop-shell" }
+tauri = { version = "2", features = ["tray-icon"] }
+
+[build-dependencies]
+tauri-build = "2"

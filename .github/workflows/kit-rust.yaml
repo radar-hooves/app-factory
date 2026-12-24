@@ -1,7 +1,8 @@
 name: kits/rust
 
 # The fast gate for kits/rust (radar-hooves/full-stack-app-template#55): format,
-# clippy, check, test over the whole workspace. Runs from THIS repo's own
+# clippy, check, test over the workspace's default members, and on macOS the
+# whole workspace's clippy and desktop-shell's tests. Runs from THIS repo's own
 # workflows, never template/.github — that tree is what copier stamps into a
 # scaffolded app, and nothing under kit/ reaches an app that way (a kit is a
 # versioned Cargo dependency, pinned to this repo's own release tag instead).
@@ -68,3 +69,20 @@ jobs:
             cargo clippy --release -p desktop-shell --all-targets -- -D warnings
             cargo test
           '
+
+  macos:
+    name: Rust (macOS)
+    # by-exception (2026-12-24): AppKit code needs macOS and the household has no macOS runner
+    runs-on: macos-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.0
+
+      - name: Rust checks (clippy over the workspace, desktop-shell tests)
+        run: |
+          cd kits/rust
+          rustup toolchain install 1.96.0 --profile minimal --component clippy
+          cargo +1.96.0 clippy --workspace --all-targets -- -D warnings
+          cargo +1.96.0 test -p desktop-shell

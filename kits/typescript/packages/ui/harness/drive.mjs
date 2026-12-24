@@ -35,6 +35,7 @@
 import { chromium, webkit, devices } from 'playwright';
 import { checkPhone } from './phone.mjs';
 import { checkTables } from './tables.mjs';
+import { checkSettingsWindow } from './settings-window.mjs';
 import { createServer } from 'node:http';
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { join, extname, dirname } from 'node:path';
@@ -45,7 +46,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, 'dist');
 const PORT = 4181;
 const fixture = process.argv[2];
-if (fixture && !['phone', 'tables'].includes(fixture)) throw new Error(`Unknown fixture: ${fixture}`);
+if (fixture && !['phone', 'tables', 'settings-window'].includes(fixture)) throw new Error(`Unknown fixture: ${fixture}`);
 
 const MIME = {
 	'.html': 'text/html; charset=utf-8',
@@ -73,7 +74,8 @@ const server = createServer((request, response) => {
 	let file = join(root, path);
 	// A 404 must not silently fall back to index.html: the avatar surface's whole
 	// broken-image case depends on a request genuinely failing.
-	if (path === '/') file = join(root, 'index.html');
+	// `/settings` is the path a Tauri Settings window opens.
+	if (path === '/' || path === '/settings') file = join(root, 'index.html');
 	if (!existsSync(file) || statSync(file).isDirectory()) {
 		response.statusCode = 404;
 		response.end('not found');
@@ -101,7 +103,7 @@ async function open(query, viewport = { width: 1440, height: 900 }, colorScheme 
 // A second engine, launched only for the WebKit-specific gate below: WebKit's
 // own table-layout/sticky quirks (and Mobile Safari's touch dispatch) are not
 // something Chromium can stand in for.
-const webkitBrowser = fixture ? undefined : await webkit.launch();
+const webkitBrowser = !fixture || fixture === 'settings-window' ? await webkit.launch() : undefined;
 
 /** Same contract as `open`, but on WebKit with a real phone's viewport, DPR
  *  and touch input — `device` defaults to `playwright.devices['iPhone 13']`. */
@@ -6007,6 +6009,10 @@ for (const surface of ['page-kit', 'document-reader']) {
 
 if (!fixture || fixture === 'phone') await checkPhone({ browser, check, baseURL: `http://127.0.0.1:${PORT}` });
 if (!fixture || fixture === 'tables') await checkTables({ browser, check, baseURL: `http://127.0.0.1:${PORT}` });
+
+if (!fixture || fixture === 'settings-window') {
+	await checkSettingsWindow({ engines: { chromium: browser, webkit: webkitBrowser }, check, baseURL: `http://127.0.0.1:${PORT}`, PROBE, SETTLE });
+}
 
 await browser.close();
 await webkitBrowser?.close();
