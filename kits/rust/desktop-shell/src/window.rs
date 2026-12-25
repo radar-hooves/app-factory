@@ -17,12 +17,15 @@
 //! module registers it, never a second owner. It excludes `VISIBLE`, so a
 //! window hidden on close is not restored hidden over `start_minimised`.
 
+use std::sync::Mutex;
+
+use serde_json::Value;
 use tauri::plugin::TauriPlugin;
 use tauri::{
     AppHandle, Builder, Manager, PhysicalPosition, PhysicalSize, RunEvent, Runtime, WebviewWindow,
     WindowEvent,
 };
-use tauri_plugin_window_state::StateFlags;
+use tauri_plugin_window_state::{DEFAULT_FILENAME, StateFlags};
 
 use crate::{dock, menus, settings};
 
@@ -81,7 +84,9 @@ fn shell<R: Runtime>() -> TauriPlugin<R> {
 /// From the app's `setup`, once the window-state plugin has restored the
 /// window: puts it back on a display that exists (shrunk to fit, never below
 /// `min`), makes closing it hide it, and hides it for a minimised start. A
-/// missing window is a no-op.
+/// missing window is a no-op. With no display listed (all asleep), where the
+/// plugin skips the position, the saved frame is applied at once and again at
+/// the first window event that lists one.
 pub fn setup<R: Runtime>(
     app: &AppHandle<R>,
     label: &'static str,
@@ -103,9 +108,14 @@ pub fn setup_with<R: Runtime>(
     let Some(window) = app.get_webview_window(label) else {
         return;
     };
-    fit_to_displays(&window, min);
+    let saved = displays(&window)
+        .filter(Vec::is_empty)
+        .and_then(|_| saved_frame(app, label));
+    fit_to_displays(&window, saved, min);
+    let pending = Mutex::new(saved);
     let closing = window.clone();
     window.on_window_event(move |event| {
+        place_pending(&closing, &pending, min);
         if let WindowEvent::CloseRequested { api, .. } = event
             && hide_on_close(&closing)
         {
@@ -154,36 +164,98 @@ pub fn on_run_event_with<R: Runtime>(
     let _ = (app, event, raise);
 }
 
-fn fit_to_displays<R: Runtime>(window: &WebviewWindow<R>, min: (u32, u32)) {
-    let (Ok(monitors), Ok(position), Ok(size)) = (
-        window.available_monitors(),
+fn displays<R: Runtime>(window: &WebviewWindow<R>) -> Option<Vec<Rect>> {
+    let monitors = window.available_monitors().ok()?;
+    Some(
+        monitors
+            .iter()
+            .map(|m| {
+                Rect::new(
+                    m.position().x,
+                    m.position().y,
+                    m.size().width,
+                    m.size().height,
+                )
+            })
+            .collect(),
+    )
+}
+
+/// This window's frame as the window-state plugin last saved it.
+fn saved_frame<R: Runtime>(app: &AppHandle<R>, label: &str) -> Option<Rect> {
+    let path = app.path().app_config_dir().ok()?.join(DEFAULT_FILENAME);
+    parse_saved_frame(&std::fs::read(path).ok()?, label)
+}
+
+/// A maximised window's own position is in `prev_x`/`prev_y`, as the plugin
+/// reads it.
+fn parse_saved_frame(file: &[u8], label: &str) -> Option<Rect> {
+    let states: Value = serde_json::from_slice(file).ok()?;
+    let state = states.get(label)?;
+    let (x, y) = if state.get("maximized").and_then(Value::as_bool) == Some(true) {
+        ("prev_x", "prev_y")
+    } else {
+        ("x", "y")
+    };
+    let origin = |key: &str| i32::try_from(state.get(key)?.as_i64()?).ok();
+    let extent = |key: &str| {
+        u32::try_from(state.get(key)?.as_u64()?)
+            .ok()
+            .filter(|&n| n > 0)
+    };
+    Some(Rect::new(
+        origin(x)?,
+        origin(y)?,
+        extent("width")?,
+        extent("height")?,
+    ))
+}
+
+/// Places the `pending` frame, once, when a display is first listed.
+fn place_pending<R: Runtime>(
+    window: &WebviewWindow<R>,
+    pending: &Mutex<Option<Rect>>,
+    min: (u32, u32),
+) {
+    let waiting = pending.lock().is_ok_and(|p| p.is_some());
+    if !waiting || displays(window).is_none_or(|d| d.is_empty()) {
+        return;
+    }
+    // Taken before placing: the events placing raises find nothing pending.
+    let saved = pending.lock().ok().and_then(|mut p| p.take());
+    if saved.is_some() {
+        fit_to_displays(window, saved, min);
+    }
+}
+
+/// Puts the window where [`placement`] says. A maximised or fullscreen window
+/// with a `saved` frame is left as it is.
+fn fit_to_displays<R: Runtime>(window: &WebviewWindow<R>, saved: Option<Rect>, min: (u32, u32)) {
+    if saved.is_some()
+        && (window.is_maximized().unwrap_or(false) || window.is_fullscreen().unwrap_or(false))
+    {
+        return;
+    }
+    let (Some(monitors), Ok(position), Ok(size)) = (
+        displays(window),
         window.outer_position(),
         window.inner_size(),
     ) else {
         return;
     };
-    let monitors: Vec<Rect> = monitors
-        .iter()
-        .map(|m| {
-            Rect::new(
-                m.position().x,
-                m.position().y,
-                m.size().width,
-                m.size().height,
-            )
-        })
-        .collect();
     let current = Rect::new(position.x, position.y, size.width, size.height);
-    let fitted = fit(current, &monitors, min);
-    if fitted != current {
-        tracing::info!(
-            "window {:?} did not fit the displays, moved to {:?}",
-            current,
-            fitted
-        );
-        let _ = window.set_size(PhysicalSize::new(fitted.width(), fitted.height()));
-        let _ = window.set_position(PhysicalPosition::new(fitted.left as i32, fitted.top as i32));
+    let target = placement(saved, current, &monitors, min);
+    if target != current {
+        tracing::info!("window {:?} moved to {:?}", current, target);
+        let _ = window.set_size(PhysicalSize::new(target.width(), target.height()));
+        let _ = window.set_position(PhysicalPosition::new(target.left as i32, target.top as i32));
     }
+}
+
+/// Where the window belongs: the `saved` frame, else the `current` one, fitted
+/// to `monitors`.
+fn placement(saved: Option<Rect>, current: Rect, monitors: &[Rect], min: (u32, u32)) -> Rect {
+    fit(saved.unwrap_or(current), monitors, min)
 }
 
 /// A rectangle in physical pixels, `i64` so an `i32` origin plus a `u32` extent
@@ -347,6 +419,71 @@ mod tests {
     fn no_displays_leaves_the_frame_alone() {
         let saved = r(10, 10, 800, 600);
         assert_eq!(fit(saved, &[], MIN), saved);
+    }
+
+    /// A laptop panel and an external display to its right.
+    fn both() -> [Rect; 2] {
+        [r(0, 0, 1920, 1080), r(1920, 0, 2560, 1440)]
+    }
+
+    #[test]
+    fn with_no_display_listed_the_saved_frame_is_kept() {
+        let saved = r(2200, 200, 1200, 800);
+        assert_eq!(placement(Some(saved), r(0, 0, 1200, 800), &[], MIN), saved);
+    }
+
+    #[test]
+    fn a_display_that_wakes_gets_its_window_back() {
+        let saved = r(2200, 200, 1200, 800);
+        assert_eq!(
+            placement(Some(saved), r(0, 0, 1200, 800), &both(), MIN),
+            saved
+        );
+    }
+
+    #[test]
+    fn a_saved_display_gone_on_waking_gives_way_to_the_one_listed() {
+        let saved = r(2200, 200, 1200, 800);
+        assert_eq!(
+            placement(Some(saved), r(100, 100, 1200, 800), &both()[..1], MIN),
+            r(720, 200, 1200, 800)
+        );
+    }
+
+    #[test]
+    fn an_awake_start_keeps_the_restored_frame() {
+        let current = r(100, 100, 1200, 800);
+        assert_eq!(placement(None, current, &both(), MIN), current);
+    }
+
+    const SAVED: &[u8] = br#"{
+        "main": {"x": -1200, "y": 40, "width": 900, "height": 700,
+                 "prev_x": 5, "prev_y": 6, "maximized": false},
+        "big": {"x": 0, "y": 0, "width": 900, "height": 700,
+                "prev_x": 30, "prev_y": 40, "maximized": true},
+        "new": {"x": 0, "y": 0, "width": 0, "height": 0,
+                "prev_x": 0, "prev_y": 0, "maximized": false}
+    }"#;
+
+    #[test]
+    fn a_saved_frame_is_read_by_label() {
+        assert_eq!(
+            parse_saved_frame(SAVED, "main"),
+            Some(r(-1200, 40, 900, 700))
+        );
+    }
+
+    #[test]
+    fn a_maximised_window_is_saved_at_its_previous_position() {
+        assert_eq!(parse_saved_frame(SAVED, "big"), Some(r(30, 40, 900, 700)));
+    }
+
+    #[test]
+    fn a_missing_empty_or_unreadable_entry_saves_nothing() {
+        assert_eq!(parse_saved_frame(SAVED, "other"), None);
+        assert_eq!(parse_saved_frame(SAVED, "new"), None);
+        assert_eq!(parse_saved_frame(b"not json", "main"), None);
+        assert_eq!(parse_saved_frame(br#"{"main": {"x": "1"}}"#, "main"), None);
     }
 
     #[test]

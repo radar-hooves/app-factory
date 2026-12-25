@@ -1,6 +1,6 @@
 [package]
 name = "desktop-shell"
-version = "0.5.0"
+version = "0.5.1"
 description = "The shell every household Tauri app has around its own domain code: centred macOS traffic lights, the Mac menu bar, tray menu, settings window and Dock icon, the main window managed once, secret storage, and a tray that cannot take the app down"
 authors = ["poodle64"]
 license = "MIT"
