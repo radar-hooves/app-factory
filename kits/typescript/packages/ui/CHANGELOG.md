@@ -2,6 +2,27 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.36] - 2026-12-25
+
+Need: one Find for a list's heavy pages as well as its simple ones (consumer: a household app).
+
+### Added
+
+- **`Find`:** `views` / `onview` (one of the list's own views, always on, with counts), `fields` / `onfield` (a many-valued field picked from a searchable list), `applied` / `onunapply` (filters no other control shows, in words), `children` (conditions the page draws), `FindSaved.active`, `onrename`, and a second `onsave` argument naming the saved search being replaced. See the README, "Find".
+- **`Segmented`:** an option may carry a `count`.
+
+### Changed
+
+- **`Find` asks before calling `onremove`.**
+- **`Find` says a name already saved replaces that search**, and calls `onsave` with the saved name's own spelling and its id.
+- At a coarse pointer Find's search box, chips and saved rows are 44px.
+
+### Consumer must change
+
+- `pnpm update @poodle64/ui`.
+- A page with `onsave` overwrites the saved search in `replaces` rather than adding a second.
+- A page that asks before deleting a saved search removes its own question.
+
 ## [2026.12.35] - 2026-12-25
 
 Need: a figure looks the same wherever the kit draws it (consumer: a household app).

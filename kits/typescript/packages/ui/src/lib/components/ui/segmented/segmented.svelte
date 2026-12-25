@@ -2,6 +2,8 @@
 	export interface SegmentedOption<T extends string = string> {
 		value: T;
 		label: string;
+		/** How many rows it holds, shown beside the label. */
+		count?: number;
 	}
 </script>
 
@@ -57,6 +59,7 @@
 			)}
 		>
 			{option.label}
+			{#if option.count !== undefined}<span class="ml-1 font-normal tabular-nums opacity-70">{option.count}</span>{/if}
 		</ToggleGroup.Item>
 	{/each}
 </ToggleGroup.Root>

@@ -131,6 +131,7 @@ rather than rebuilding it:
 | `scorecard`                                     | A compact 0/1/2 dot-row health strip for several independent checks read at a glance.                                                                                                                                                                                                                                                                                   |
 | `sparkline`                                     | An inline multi-series area+line trend for a row or card with room for a trend but not a full chart.                                                                                                                                                                                                                                                                    |
 | `status` / `status-badge`                       | The fixed five-state vocabulary (`success \| warning \| error \| info \| neutral`) and the one state chip, with `pulse` for a state still in motion and `class` for placement. `StatusIcon` is a state's glyph alone: check, triangle, cross, `i`, minus, in its status ink. `status-badge` alone also accepts `'primary'`, a brand-emphasis extension outside the shared vocabulary — `stat-card`, `stat-list` and `data-table-toolbar` never see it.                |
+| `find` | A list page's one Find: search, views, filter chips, many-valued fields and saved searches. See [Find](#find). |
 | `empty-state` / `error-state` / `loading-state` | The shared blank, error and loading surfaces. Never hand-roll one.                                                                                                                                                                                                                                                                                                      |
 | `info-tip`                                      | One tooltip pattern: a small info trigger, or wrap an existing affordance as children.                                                                                                                                                                                                                                                                                  |
 | `data-table-toolbar`                            | Search field plus filter-chip groups for a TanStack table. Owns no state; fires callbacks.                                                                                                                                                                                                                                                                              |
@@ -1098,6 +1099,41 @@ their true size. Measured in Chromium at 1440x900: 5,000 rows paint their first
 row in about 300ms with some 20 mounted, where mounting them all took 7.6 to 8.6
 seconds and 65,000 nodes. Its look is measured in a real engine at 390, 1000,
 1440 and 3360px, and at 5,000 rows (`harness/drive.md` §"The ledger").
+
+## Find
+
+`Find` is drawn from its props: give it nothing and it is a search box. The page
+holds all state. `ContextColumn` takes the same props as `find={{ ... }}`.
+
+```svelte
+{#snippet conditions()}<AmountRange bind:from bind:to />{/snippet}
+
+<Find
+	bind:query
+	views={[{ key: 'owned', label: 'Owned', count: 3, active: view === 'owned' }, ...]}
+	onview={(key) => (view = key)}
+	filters={[{ key: 'review', label: 'Needs review', count: 2, active: review }]}
+	onfilter={() => (review = !review)}
+	fields={[{ key: 'category', label: 'Category', options: categories }]}
+	onfield={(field, option) => toggle(field, option)}
+	applied={[{ key: 'amount', label: 'Amount over $100' }]}
+	onunapply={(key) => drop(key)}
+	saved={[{ id: '1', label: 'This quarter', active: true }]}
+	onsave={(name, replaces) => (replaces ? overwrite(replaces) : add(name))}
+	onapply={apply}
+	onrename={rename}
+	onremove={remove}
+	onclear={reset}
+	children={conditions}
+/>
+```
+
+- `categories` is `{ key, label, active, count? }[]`, the shape of a chip.
+- One view is always `active`. It is not a filter: Clear leaves it alone.
+- `applied` is every filter on that the box, views, chips and fields do not show,
+  including what `children` set. Clear and "Save this search" count it.
+- `onsave` gets `replaces` when the name is a saved search's: overwrite that one.
+- Find asks before `onremove`. `onrename` turns each row's × into a menu.
 
 ## Lists that are not money
 
