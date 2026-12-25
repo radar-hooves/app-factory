@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: a release host can keep test units for the grouped legs that ship from it (consumer: the household's runner fleet). Those legs ask for `test` and `release` in place of `linux` and `release`, so a unit without `linux` takes them and no leg that asks for `linux`. Consumer must change: **before this reaches `main`**, every test unit carrying `release` also carries `test`, or its shipping legs wait for a runner that never comes.
+
 Need: a stamped app's Renovate leaves no pull request open that the app may not merge (consumer: a household app). The stamped `renovate.json` turns `pinDigests` off for `docker/dockerfile` in its own `packageRules`, so Renovate stops proposing a pin on the Dockerfile's `# syntax=` line that template parity refuses. `FROM` images are pinned as before. Consumer must change: take the Copier update and regenerate `.template-parity.json`; Renovate then closes an open syntax-pin pull request on its next run.
 
 Need: a change to a runner's `buildkitd.default.toml` reaches the `household` builder on the next image build (consumer: a runner host's configuration). With `CONTAINER_CGROUP_PARENT` set, the builder's label holds the file's checksum, and a difference replaces it as a moved slice does: cache kept, never under a running build. A host with that file replaces its builder once. Without the variable nothing changes. Consumer must change: nothing.

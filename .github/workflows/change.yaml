@@ -182,7 +182,8 @@ jobs:
     needs: plan
     if: needs.plan.outputs.groups != '[]'
     name: ${{ matrix.group.fast && 'check' || 'test' }} ${{ matrix.group.name }}
-    runs-on: &group-runs-on ${{ matrix.group.gradle && fromJSON('["self-hosted","household","gradle","nixos"]') || matrix.group.release && fromJSON('["self-hosted","household","linux","release"]') || fromJSON('["self-hosted","household","linux"]') }}
+    # A shipping leg asks `test`, never `linux`: a release host's test unit that drops `linux` then takes these and no ordinary leg.
+    runs-on: &group-runs-on ${{ matrix.group.gradle && fromJSON('["self-hosted","household","gradle","nixos"]') || matrix.group.release && fromJSON('["self-hosted","household","test","release"]') || fromJSON('["self-hosted","household","linux"]') }}
     timeout-minutes: 300
     permissions:
       contents: read
