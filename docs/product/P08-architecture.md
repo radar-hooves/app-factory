@@ -69,7 +69,7 @@ flowchart TD
 
 ### Layout gate (`template/frontend/tests/layout/`)
 
-- **Does**: renders every page of a web app at the household's widths, measures it and has a judge read it; a regression fails the change.
+- **Does**: renders a web app's changed pages at the household's widths, measures them and leaves their pictures; it fails on a measured fault and is not part of the change pipeline.
 
 ### CI (`.github/workflows/`)
 

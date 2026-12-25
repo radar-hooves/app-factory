@@ -28,8 +28,8 @@ export default defineConfig({
 	grep: undefined,
 	retries: 0,
 	workers: 1,
-	// The judge answers one sample at a time, a minute or two each.
-	timeout: 4 * 60 * 60_000,
+	// One test sweeps up to 30 routes at every width.
+	timeout: 30 * 60_000,
 	reporter: [['list']],
 	use: { ...base.use, baseURL },
 	webServer: external ? undefined : servers

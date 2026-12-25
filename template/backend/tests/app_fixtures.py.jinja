@@ -39,12 +39,12 @@ def app_session_start() -> None:
 
 
 def seed_pages(session: Session) -> None:
-    """The rows this app's pages need to be worth judging, for the E2E suite and the layout gate.
+    """The rows this app's pages need to be worth looking at, for the E2E suite and the layout gate.
 
     Called by `tests/support/e2e_server.py` on its own migrated throwaway database, after
     `app_session_start`; the unit suite never calls it. `session` belongs to the user the suite
     signs in as and is bound to their personal workspace, so a scoped row added here is one they
-    see; the caller commits. Give a row a fixed id where a judged route names one.
+    see; the caller commits. Give a row a fixed id where a gated route names one.
 
     No-op by default.
     """

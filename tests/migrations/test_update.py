@@ -43,6 +43,9 @@ def test_an_app_on_the_latest_release_updates_to_head(tmp_path: Path) -> None:
     latest = _git(ROOT, "tag", "--list", "v*", "--sort=-v:refname").split()[0]
     # A release up to v2026.12.45 requires this answer; the update drops it.
     app = copy(tmp_path / "app", ref=latest, frontend_e2e_port="5228")
+    # Files the app wrote itself, which only a migration can delete.
+    for name in ("record", "rulings"):
+        (app / f"frontend/.layout-gate-{name}.json").write_text("{}\n")
     _git(app, "init", "-q")
     _git(app, "add", ".")
     _git(app, "commit", "-qm", "chore: stamp")
