@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: a red library sweep holds nothing (consumer: every app that calls the change pipeline). The `sweep` job still runs and shows red, and fails neither the run nor the `change` status. Consumer must change: nothing.
+
 Need: a clean merge of a checked branch lands from a checkout without the frontend installed (consumer: a household app, app-factory#290). At a merge without conflicts, each hook that needs `node_modules` says it did not run and passes where the frontend is not installed; where it is installed, it runs. A commit and a merge resolved by hand still need the install. The desktop skeleton's `pnpm` hooks follow the same rule. No stamped app's CI runs these hooks unless it sets `CHANGE_PRECOMMIT`, and that job installs no frontend. Consumer must change: take the Copier update and regenerate `.template-parity.json`.
 
 Need: a desktop app's Settings says what the app knows about updates (consumer: a household desktop app, whose Settings read "Not checked" with an update on offer). Settings is a second window with its own copy of the updater's state. From `@poodle64/ui` 2026.12.33 every window shares the state, a failed check does not withdraw an offer already made, and `downloadAndInstall` works from any window. Consumer must change: `pnpm update @poodle64/ui`. A window that shows or installs an update needs `core:default`, `telemetry:default`, `updater:default` and `process:allow-restart` in its capability.

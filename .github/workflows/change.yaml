@@ -10,7 +10,7 @@
 # `deploy_on`; they differ, the build runs in its own job on the first. Each library's sweep (its dependents without a leg of their own type-checked,
 # and the repo's contract suite; not run again when a green run passed it on this very tree under this pipeline) and the repo legs are early warnings: a consumer takes a
 # new library only at its own next change, where its own leg checks it, so nothing ships
-# or waits on them. The aggregate `change` is the one status a branch protection requires.
+# or waits on them, and a red sweep reports without failing the run. The aggregate `change` is the one status a branch protection requires.
 # A repo with no recognised manifest declares `test = "..."` in .github/change.toml, optionally `test_on = [labels]`: one member, run in its flake shell, shipping nothing, on `test_on` labels when it names them.
 # A member directory in a toolchain the plan does not know declares the same `.github/change.toml` of its own, beside the recognised members: one member named by its path, tested when a change reaches that directory or its declaration.
 # Past its pool's size (six; Gradle's two) of one runner class, the members share that many `group` legs (group.sh), each member still its own test, wait and deploy, a failure naming it; libraries, image members and members whose pass marker another job reads keep a leg of their own.
@@ -318,8 +318,10 @@ jobs:
     env: *group-env
     steps: *group-steps
 
-  # The early warning: never ships, and a red sweep is never rolled into the next run.
+  # The early warning: never ships, a red one fails neither the run nor `change`, and it is never
+  # rolled into the next run.
   sweep:
+    continue-on-error: true
     needs: [plan, library]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.sweeps != '[]' }}
     name: sweep ${{ matrix.member.name }}
@@ -638,7 +640,7 @@ jobs:
 
   change:
     if: always()
-    needs: [plan, member, group, carrier, carrier-group, library, sweep, repo, precommit, build, deploy, publish-library, publish]
+    needs: [plan, member, group, carrier, carrier-group, library, repo, precommit, build, deploy, publish-library, publish]
     runs-on: [self-hosted, household, light]
     timeout-minutes: 5
     steps:
@@ -658,7 +660,6 @@ jobs:
           R_carrier: ${{ needs.carrier.result }}
           R_carrier_group: ${{ needs.carrier-group.result }}
           R_library: ${{ needs.library.result }}
-          R_sweep: ${{ needs.sweep.result }}
           R_repo: ${{ needs.repo.result }}
           R_precommit: ${{ needs.precommit.result }}
           R_build: ${{ needs.build.result }}
