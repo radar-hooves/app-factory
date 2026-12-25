@@ -9,9 +9,8 @@
 # A tag plans nothing either: it releases through the repo's own release workflow.
 # A member a green non-pull-request run of this workflow already tested on a tree where nothing it reads
 # differs from this push's (its branch, before it landed and however it was rebased) skips its
-# test leg and ships on that run's test; the repo's pre-commit job skips on a run that passed it on
-# this very tree (lib.sh tested), and a library's sweep on one that marked it swept there under this
-# same pipeline. Each reuse is in the plan's reasons. A green group leg names its members in its
+# test leg and ships on that run's test, and a library's sweep on one that marked it swept there under
+# this same pipeline. Each reuse is in the plan's reasons. A green group leg names its members in its
 # `passed: ...` step, so grouped members skip too.
 # A pull request, or any other run that ships nothing, checks (plan.py --fast): its legs are
 # named `check <member>` and pass no tree on, so main's own run tests the member whole. A uv
@@ -31,7 +30,7 @@
 repo=$(cd "${1:-.}" && pwd) head=${2:-} base=${3:-}
 ev=${GITHUB_EVENT_NAME:-} event=${GITHUB_EVENT_PATH:-/dev/null} roll=${ROLL:-}
 bases=() whole=() fast=() history=''
-ship=false precommit_reused=false
+ship=false
 [ "${GITHUB_REF:-}" = refs/heads/main ] && [[ $ev =~ ^(push|workflow_dispatch)$ ]] && ship=true
 landing=false
 [ "$ship" = true ] || [ "$ev" != workflow_dispatch ] || landing=true
@@ -123,9 +122,7 @@ else
   plan=$(python3 "$here/plan.py" --repo "$repo" --head "$head" ${base:+--base "$base"} "${bases[@]}" "${fast[@]}" "${whole[@]}" --roll "$roll")
   [ "$landing" = false ] || plan=$(jq -c 'if .repo_suites then .repo_suites = false | .reasons.repo_suites += ["main'"'"'s run runs them"] else . end' <<<"$plan")
   if [ "$ev" != pull_request ] && [ -z "$roll" ]; then
-    # A dispatch on main checks every file, which an earlier run's range did not: its precommit runs.
-    mapfile -t labels < <({ [ "$ev" = push ] || [ "$landing" = true ]; } && echo precommit
-      jq -r '.libraries as $l | .members[] | select(.test and (.name | IN($l[]) | not)) | "test " + .name' <<<"$plan")
+    mapfile -t labels < <(jq -r '.libraries as $l | .members[] | select(.test and (.name | IN($l[]) | not)) | "test " + .name' <<<"$plan")
     swept=$(jq -r '.libraries as $l | .members[] | select(.test and (.name | IN($l[]))) | .name' <<<"$plan")
     if [ -n "$swept" ]; then
       # A plain assignment, so a digest that cannot be taken fails the plan.
@@ -133,11 +130,9 @@ else
       while read -r name; do labels+=("swept $name with $digest"); done <<<"$swept"
     fi
     mapfile -t passed < <(tested change.yaml "${labels[@]}")
-    ! grep -q $'^precommit\t' < <(printf '%s\n' "${passed[@]-}") || precommit_reused=true
     # A library keeps its leg: its pass marker in this run is what its dependents ship on.
     [ "${#passed[@]}" -eq 0 ] || plan=$(jq -c 'reduce ($ARGS.positional[] | split("\t")) as [$label, $why] (.;
-      if $label == "precommit" then .reasons.precommit = [$why]
-      elif $label | startswith("test ") then ($label | ltrimstr("test ")) as $n
+      if $label | startswith("test ") then ($label | ltrimstr("test ")) as $n
         | (.members[] | select(.name == $n)).test = false | .reasons[$n] += [$why]
       else ($label | split(" ")[1]) as $n
         | (.members[] | select(.name == $n)).swept = true | .reasons["sweep " + $n] = [$why] end)' --args "${passed[@]}" <<<"$plan")
@@ -214,7 +209,6 @@ lib_ships=$(jq -c --argjson s "$ship" '. as $p | [.libraries[] as $n | $p.member
   echo "repo=$(jq -r '[(.repo_suites | select(.) | "suites"), (.typecheck_all | select(.) | "typecheck")] | join(" ")' <<<"$plan")"
   echo "changed=$(jq -r .changed_members <<<"$plan" | tr -cd 'A-Za-z0-9._,-')"
   echo "ship=$ship"
-  echo "precommit_reused=$precommit_reused"
 } >>"${GITHUB_OUTPUT:-/dev/stdout}"
 {
   echo "### change: \`${base:0:12}\` → \`${head:0:12}\`"

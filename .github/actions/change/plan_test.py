@@ -2762,54 +2762,6 @@ def test_a_carried_layout_check_adds_no_leg_or_job(app, tmp_path, path, frontend
     assert "layouts" not in out
 
 
-def precommit_reused(repo: Path, head: str, base: str, tmp: Path, sha: str, event: str = "workflow_dispatch", jobs: str = "precommit", **extra: str) -> str:
-    """plan.sh's `precommit_reused` for a run at head when one run of the repo's own code, at
-    sha, ran `event` and its jobs that passed were `jobs`."""
-    repo_json = {"full_name": "o/sample-app"}
-    runs = json.dumps({"workflow_runs": [{"id": 200, "head_sha": sha, "event": event, "head_repository": repo_json, "repository": repo_json}]})
-    gh = f"""case "$*" in
-  *branch=main*) echo '100 {base} push success';;
-  *status=success*) while [ "$1" != --jq ]; do shift; done; echo '{runs}' | jq -r "$2";;
-  *runs/200/jobs*) printf '{jobs}\\n';;
-esac"""
-    return run_plan_sh(repo, head, [], tmp, gh=gh, **extra)["precommit_reused"]
-
-
-def test_main_skips_its_precommit_job_a_green_run_passed_on_this_very_tree(app, tmp_path):
-    repo, base = app
-    head = change(repo, {"config/x.yaml": "a: 2\n"})
-    assert precommit_reused(repo, head, base, tmp_path, head) == "true"
-    # A rebased branch run holds the same tree under another commit.
-    run(repo, "git", "commit", "-q", "--allow-empty", "-m", "rebased")
-    rebased = run(repo, "git", "rev-parse", "HEAD").strip()
-    (tmp_path / "rebased").mkdir()
-    assert precommit_reused(repo, rebased, base, tmp_path / "rebased", head) == "true"
-
-
-@pytest.mark.parametrize(
-    "case, event, jobs, extra",
-    [
-        ("the tree moved", "workflow_dispatch", "precommit", {}),
-        ("the earlier run's hooks were red or never ran", "workflow_dispatch", "test sample-app", {}),
-        ("a pull request's run checked its merge ref", "pull_request", "precommit", {}),
-        ("a dispatch on main checks every file, the earlier run only its range", "workflow_dispatch", "precommit", {"GITHUB_EVENT_NAME": "workflow_dispatch"}),
-        ("a roll re-runs what it names", "workflow_dispatch", "precommit", {"ROLL": "all"}),
-    ],
-)
-def test_main_runs_its_precommit_job_when_the_earlier_one_does_not_cover_this_tree(app, tmp_path, case, event, jobs, extra):
-    repo, base = app
-    earlier = change(repo, {"config/x.yaml": "a: 2\n"})
-    head = earlier if case != "the tree moved" else change(repo, {"config/x.yaml": "a: 3\n"})
-    assert precommit_reused(repo, head, base, tmp_path, earlier, event=event, jobs=jobs, **extra) == "false"
-
-
-def test_a_branch_run_skips_its_precommit_job_on_a_tree_the_gate_passed(app, tmp_path):
-    repo, base = app
-    head = change(repo, {"config/x.yaml": "a: 2\n"})
-    extra = {"GITHUB_REF": "refs/heads/x", "GITHUB_EVENT_NAME": "workflow_dispatch"}
-    assert precommit_reused(repo, head, base, tmp_path, head, **extra) == "true"
-
-
 def reuse(repo: Path, tmp: Path, sha: str, jobs: str, event: str = "workflow_dispatch", label: str = "Render it") -> str:
     """reuse.sh in repo at HEAD: `true` when the run at sha, of `event`, passed `jobs`."""
     bin = tmp / "bin"
@@ -2888,12 +2840,11 @@ def test_main_does_not_repeat_a_sweep_a_green_run_passed_on_this_very_tree(mono,
     jobs = [
         ("sweep lib", "success", f"swept lib with {digest()}", "success"),
         ("test a", "success", "passed", "success"),
-        ("precommit", "success", "Run", "success"),
     ]
     out = swept_plan(repo, base, head, head, tmp_path, jobs)
     assert names(out, "sweeps") == [] and names(out, "libraries") == ["lib"]
     reasons = json.loads(out["plan"])["reasons"]
-    assert all("passed run 200" in reasons[k][-1] for k in ("sweep lib", "a", "precommit"))
+    assert all("passed run 200" in reasons[k][-1] for k in ("sweep lib", "a"))
     # The digest takes uv's version, not the host's build of it.
     shim = tmp_path / "shim" / "uv"
     shim.parent.mkdir()

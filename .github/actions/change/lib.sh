@@ -209,7 +209,7 @@ pipeline() {
   sha256sum <<<"$all $(cut -d' ' -f1,2 <<<"$uv")" | cut -c1-16
 }
 
-# <workflow> <label...>: the labels (a job's name: `test <member>`, `precommit`, ...; or a step's
+# <workflow> <label...>: the labels (a job's name: `test <member>`, ...; or a step's
 # `swept <library> with <pipeline>`) that a green run of <workflow> passed on a tree where nothing
 # they read differs from head's, printed one per line as `<label><TAB><why>`. A `test` label is
 # answered as below; any other reads the whole tree, so only a run on this very tree (its branch,

@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: the pipeline's pre-commit job runs only where no local commit gate ran (consumer: every app that sets `CHANGE_PRECOMMIT`). It gates the dependency update bot's pull requests (an author ending `renovate[bot]`) and no other run: no push, branch dispatch or main run. A commit made with `--no-verify`, from a worktree without hooks or in the web editor is therefore checked by no CI run. Consumer must change: nothing.
+
 Need: a red library sweep holds nothing (consumer: every app that calls the change pipeline). The `sweep` job still runs and shows red, and fails neither the run nor the `change` status. Consumer must change: nothing.
 
 Need: a clean merge of a checked branch lands from a checkout without the frontend installed (consumer: a household app, app-factory#290). At a merge without conflicts, each hook that needs `node_modules` says it did not run and passes where the frontend is not installed; where it is installed, it runs. A commit and a merge resolved by hand still need the install. The desktop skeleton's `pnpm` hooks follow the same rule. No stamped app's CI runs these hooks unless it sets `CHANGE_PRECOMMIT`, and that job installs no frontend. Consumer must change: take the Copier update and regenerate `.template-parity.json`.
