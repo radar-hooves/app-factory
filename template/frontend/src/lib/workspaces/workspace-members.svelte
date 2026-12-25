@@ -308,7 +308,11 @@
 	<PageAside label="This {noun}" icon={Users} body={membersAside} />
 	{#snippet membersAside(aside: PageColumnState)}
 		<div class="space-y-6">
-			<Panel title={workspace.name} subtitle="You are {aRole(auth.activeRole ?? 'member')}" icon={Users}>
+			<Panel
+				title={workspace.name}
+				subtitle="You are {aRole(auth.activeRole ?? 'member')}"
+				icon={Users}
+			>
 				{#snippet action()}
 					{#if isOwner}
 						<Button
