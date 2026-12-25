@@ -2,6 +2,20 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.33] - 2026-12-25
+
+Need: a desktop app's Settings says what the app knows about updates (consumer: a household desktop app, whose Settings read "Not checked" with an update on offer).
+
+### Fixed
+
+- **`@poodle64/ui/updater`** shares its state between the app's windows over Tauri events, so a Settings window opened after the check shows the offer without checking again. A failed check in one window does not withdraw an offer already made.
+- **`downloadAndInstall`** works from a window that did not make the check: it fetches the update itself, then installs.
+- The six-hourly re-check no longer waits on a check still marked in flight.
+
+### Consumer must change
+
+Nothing in code. A window that shows or installs an update needs `core:default`, `updater:default` and `process:allow-restart` in its capability.
+
 ## [2026.12.32] - 2026-12-25
 
 Need: a long value, a failed read, a wide list and a long record name all stay usable (consumer: a household app, after a review of every page at 390, 1440 and 3360px).

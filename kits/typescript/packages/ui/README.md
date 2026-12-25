@@ -1791,7 +1791,7 @@ is not worth making that a dependency of every consumer.
 
 ## Desktop self-update
 
-`@poodle64/ui/updater` is the Tauri-only self-update: `onMount(startUpdateChecks)` in the root layout checks the app's signed GitHub releases at launch and every six hours, and offers the update in a toast. `getUpdaterState()` and `checkForUpdate()` drive a Settings-pane control. It needs the optional peers `@tauri-apps/api`, `@tauri-apps/plugin-updater` and `@tauri-apps/plugin-process`, and the host's `tauri-plugin-telemetry`. Setup, keys and adoption: `docs/development/desktop-updater.md` in app-factory.
+`@poodle64/ui/updater` is the Tauri-only self-update: `onMount(startUpdateChecks)` in the root layout checks the app's signed GitHub releases at launch and every six hours, and offers the update in a toast. `getUpdaterState()`, `checkForUpdate()` and `downloadAndInstall()` drive a Settings-pane control, in any window: they all share one state. It needs the optional peers `@tauri-apps/api`, `@tauri-apps/plugin-updater` and `@tauri-apps/plugin-process`, and the host's `tauri-plugin-telemetry`. Setup, keys and adoption: `docs/development/desktop-updater.md` in app-factory.
 
 ## Browser telemetry and the feedback widget
 

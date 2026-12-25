@@ -10,7 +10,7 @@ A desktop app stamped from `skeletons/desktop/` installs new versions of itself 
 | Signed build, `latest.json`, draft | the skeleton's `release.yaml` (`tauri-action`) |
 | Publish: `latest.json` carries every signed artifact of the tag with its signature, notes from `CHANGELOG.md`, `latest` unless an older tag | `scripts/publish-release.sh` (stamped) |
 
-The skeleton's layout starts the checks. An app shows the check in its own Settings pane from `getUpdaterState()` and a button calling `checkForUpdate()`.
+The skeleton's layout starts the checks. An app shows the check in its own Settings pane from `getUpdaterState()` and a button calling `checkForUpdate()`. Every window shares that state, so a Settings window shows what the main window found; its capability needs `core:default`, `updater:default` and `process:allow-restart`.
 
 ## Each app mints its own keypair
 

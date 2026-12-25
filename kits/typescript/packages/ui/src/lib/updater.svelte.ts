@@ -2,12 +2,15 @@
  * A desktop app's self-update, over `tauri-plugin-updater`: check the app's own
  * signed GitHub releases, download, install, relaunch. Toasts (svelte-sonner)
  * tell the person what is on offer; `getUpdaterState()` is what an app's
- * Settings pane reads to show the check. Tauri-only: import it from a desktop
- * app's layout, never from a web app.
+ * Settings pane reads to show the check. Every window of the app shows the same
+ * state, shared over Tauri events. Tauri-only: import it from a desktop app's
+ * layout, never from a web app.
  */
 import { check, type Update } from '@tauri-apps/plugin-updater';
 import { relaunch } from '@tauri-apps/plugin-process';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke, isTauri } from '@tauri-apps/api/core';
+import { emit, listen } from '@tauri-apps/api/event';
+import { untrack } from 'svelte';
 import { toast } from 'svelte-sonner';
 
 export type UpdateState = 'idle' | 'checking' | 'available' | 'downloading' | 'up-to-date' | 'error';
@@ -29,8 +32,61 @@ const updaterState = $state<UpdaterState>({
 /** How often a running app checks again: it stays up for weeks between launches. */
 export const UPDATE_RECHECK_MS = 6 * 60 * 60 * 1000;
 
+const EVENT = 'updater:state';
+const self = Math.random().toString(36).slice(2);
+let connected = false;
+/** This window holds the download. */
+let installing = false;
+
+type Message = Omit<UpdaterState, 'update'> & { from: string };
+
+function publish(): void {
+	if (!isTauri()) return;
+	// Untracked: a caller's $effect must not subscribe to the state and re-check.
+	const { state, updateVersion, error } = untrack(() => ({
+		state: updaterState.state,
+		updateVersion: updaterState.updateVersion,
+		error: updaterState.error
+	}));
+	emit(EVENT, { from: self, state, updateVersion, error } satisfies Message).catch((err) =>
+		console.error('Updater state not shared:', err)
+	);
+}
+
+/** `idle` is a new window asking. An Update handle belongs to its webview and is never sent. */
+function receive({ from, state, updateVersion, error }: Message): void {
+	if (from === self) return;
+	if (state === 'idle') {
+		if (updaterState.state !== 'idle') publish();
+	} else if (installing) {
+		if (state !== updaterState.state) publish();
+	} else if (updaterState.state === 'available' && (state === 'checking' || state === 'error')) {
+		publish();
+	} else {
+		Object.assign(updaterState, { state, update: null, updateVersion, error });
+	}
+}
+
+function connect(): void {
+	if (connected || !isTauri()) return;
+	connected = true;
+	listen<Message>(EVENT, ({ payload }) => receive(payload))
+		.then(publish)
+		.catch((err) => console.error('Updater state not shared:', err));
+}
+
+/** Replace this window's state and tell the others. */
+function setState(
+	state: UpdateState,
+	{ update = null, updateVersion = null, error = null }: Partial<Omit<UpdaterState, 'state'>> = {}
+): void {
+	Object.assign(updaterState, { state, update, updateVersion, error });
+	publish();
+}
+
 /** The updater's state, reactive. */
 export function getUpdaterState(): UpdaterState {
+	connect();
 	return updaterState;
 }
 
@@ -52,13 +108,26 @@ function describeUpdateError(err: unknown): string {
 
 /** Download and install the update on offer, then relaunch. */
 export async function downloadAndInstall(): Promise<void> {
-	if (!updaterState.update) return;
+	if (installing || updaterState.state === 'downloading') return;
+	if (!updaterState.update && updaterState.state !== 'available') return;
+	installing = true;
+	let { update, updateVersion } = updaterState;
 	const toastId = toast.loading('Downloading update...');
 	try {
-		updaterState.state = 'downloading';
+		setState('downloading', { update, updateVersion });
+		if (!update) {
+			update = await check();
+			if (!update) {
+				setState('up-to-date');
+				toast.dismiss(toastId);
+				return;
+			}
+			updateVersion = update.version;
+			setState('downloading', { update, updateVersion });
+		}
 		let downloaded = 0;
 		let total = 0;
-		await updaterState.update.downloadAndInstall((event) => {
+		await update.downloadAndInstall((event) => {
 			if (event.event === 'Started') {
 				total = event.data.contentLength ?? 0;
 			} else if (event.event === 'Progress') {
@@ -74,13 +143,14 @@ export async function downloadAndInstall(): Promise<void> {
 		await relaunch();
 	} catch (err) {
 		const message = describeUpdateError(err);
-		updaterState.state = 'error';
-		updaterState.error = message;
+		setState('error', { update, updateVersion, error: message });
 		toast.error('Update failed', {
 			id: toastId,
 			description: message,
 			action: { label: 'Retry', onClick: () => void checkForUpdate() }
 		});
+	} finally {
+		installing = false;
 	}
 }
 
@@ -90,16 +160,12 @@ export async function downloadAndInstall(): Promise<void> {
  * process (`tauri-plugin-telemetry`), the one thing allowed to emit telemetry.
  */
 export async function checkForUpdate({ quiet = false }: { quiet?: boolean } = {}): Promise<void> {
-	updaterState.state = 'checking';
-	updaterState.error = null;
-	updaterState.update = null;
-	updaterState.updateVersion = null;
+	connect();
+	setState('checking');
 	try {
 		const update = await check();
 		if (update) {
-			updaterState.state = 'available';
-			updaterState.update = update;
-			updaterState.updateVersion = update.version;
+			setState('available', { update, updateVersion: update.version });
 			void invoke('plugin:telemetry|report_update_check', { available: true, failed: false });
 			toast.info(`Update available: v${update.version}`, {
 				description: `Version ${update.version} is ready to install`,
@@ -108,29 +174,29 @@ export async function checkForUpdate({ quiet = false }: { quiet?: boolean } = {}
 				cancel: { label: 'Later', onClick: () => {} }
 			});
 		} else {
-			updaterState.state = 'up-to-date';
+			setState('up-to-date');
 			void invoke('plugin:telemetry|report_update_check', { available: false, failed: false });
 		}
 	} catch (err) {
-		updaterState.state = 'error';
-		updaterState.error = err instanceof Error ? err.message : 'Failed to check for updates';
+		const message = err instanceof Error ? err.message : 'Failed to check for updates';
+		setState('error', { error: message });
 		console.error('Update check failed:', err);
 		void invoke('plugin:telemetry|report_update_check', { available: false, failed: true });
 		if (quiet) return;
-		toast.error('Failed to check for updates', { description: updaterState.error });
+		toast.error('Failed to check for updates', { description: message });
 	}
 }
 
 /**
  * Check now, then again every {@link UPDATE_RECHECK_MS} while the app runs, so a
  * release published after launch is still offered. A re-check is skipped while
- * an update is on offer or a check is in flight, and fails quietly: an offline
- * Mac raises no error toast. Returns the function that stops the schedule.
+ * an update is on offer or downloading, and fails quietly: an offline Mac raises
+ * no error toast. Returns the function that stops the schedule.
  */
 export function startUpdateChecks(): () => void {
 	void checkForUpdate({ quiet: true });
 	const timer = setInterval(() => {
-		if (!['checking', 'available', 'downloading'].includes(updaterState.state)) {
+		if (!['available', 'downloading'].includes(updaterState.state)) {
 			void checkForUpdate({ quiet: true });
 		}
 	}, UPDATE_RECHECK_MS);
