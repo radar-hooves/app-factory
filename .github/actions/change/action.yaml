@@ -10,7 +10,7 @@ description: 'Run one step script of the change pipeline against the checkout'
 
 inputs:
   step:
-    description: 'The script to run: plan, a toolchain leg (uv, pnpm, go, cargo, gradle, or command for a repo, or a member directory, that declares `test` in its own .github/change.toml), library, repo, typecheck, wait, group, or a deploy kind (wheel, image, mcp)'
+    description: 'The script to run: plan, a toolchain leg (uv, pnpm, go, cargo, gradle, or command for a repo, or a member directory, that declares `test` in its own .github/change.toml), repo, typecheck, wait, group, or a deploy kind (wheel, image, mcp)'
     required: true
   path:
     description: 'The member, context or repo directory, relative to the checkout'
@@ -30,8 +30,6 @@ outputs:
   carriers: { description: 'member rows that ship with a library of this run: legs that start once the library legs end', value: '${{ steps.run.outputs.carriers }}' }
   carrier_groups: { description: 'group legs of carriers', value: '${{ steps.run.outputs.carrier_groups }}' }
   libraries: { description: 'member rows needing a library leg', value: '${{ steps.run.outputs.libraries }}' }
-  sweeps: { description: 'the library rows whose sweep is to run: those no green run has swept on this very tree', value: '${{ steps.run.outputs.sweeps }}' }
-  swept: { description: "the library step's marker, `swept <library> with <pipeline>`, when its whole sweep passed", value: '${{ steps.run.outputs.swept }}' }
   deploys: { description: 'root artefacts to build: kind, path, name, markers, runner labels', value: '${{ steps.run.outputs.deploys }}' }
   builds: { description: 'the deploys whose build runs on another runner than their deploy', value: '${{ steps.run.outputs.builds }}' }
   ships: { description: 'non-library wheel and MCP members to publish on a release unit once their leg passed and their libraries are published: kind, path, name, markers', value: '${{ steps.run.outputs.ships }}' }

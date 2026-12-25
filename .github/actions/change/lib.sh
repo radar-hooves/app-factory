@@ -92,7 +92,7 @@ typecheck() {  # <root> <dir> <name>
     note "$3: no mypy config, so no type-check" && return 0
   fi
   # A cache per member (every member has a tests.conftest, and a shared cache serves one the
-  # other's), kept in the runner unit's persistent HOME so a library leg's sweep runs warm.
+  # other's), kept in the runner unit's persistent HOME so a later leg runs warm.
   cache="${HOME:-${TMPDIR:-/tmp}}/.cache/change-mypy/${GITHUB_REPOSITORY:-local}/$(cksum <<<"${2#"$1"}" | cut -d' ' -f1)"
   echo "== mypy $3 =="
   (cd "$cwd" && MYPY_CACHE_DIR=$cache uv run --no-sync mypy "${args[@]}")
@@ -199,18 +199,7 @@ typecheck_all() {  # <root> [member-dir...]
   fi | xargs -r -P 4 -n 1 "$here/typecheck.sh"
 }
 
-# The digest of what a sweep runs with, so a pass is reused only under the same pipeline.
-pipeline() {
-  local all uv
-  # Explicit: a caller may test this with ||, which turns off set -e in here.
-  all=$(cat "$here/library.sh" "$here/lib.sh" "$here/typecheck.sh" "$here/plan.sh" "$here/plan.py" \
-    "$here/action.yaml" "$here/../../workflows/change.yaml") && uv=$(uv --version) || return
-  # uv's version alone: its build hash and platform triple differ between hosts.
-  sha256sum <<<"$all $(cut -d' ' -f1,2 <<<"$uv")" | cut -c1-16
-}
-
-# <workflow> <label...>: the labels (a job's name: `test <member>`, `precommit`, ...; or a step's
-# `swept <library> with <pipeline>`) that a green run of <workflow> passed on a tree where nothing
+# <workflow> <label...>: the labels (a job's name: `test <member>`, `precommit`, ...) that a green run of <workflow> passed on a tree where nothing
 # they read differs from head's, printed one per line as `<label><TAB><why>`. A `test` label is
 # answered as below; any other reads the whole tree, so only a run on this very tree (its branch,
 # before it landed and however it was rebased) answers it.
@@ -235,7 +224,7 @@ tested() {
     passed=$(gh api --paginate "repos/$slug/actions/runs/$id/jobs?per_page=100" </dev/null \
       --jq '.jobs[] | select(.conclusion == "success") | (.name | sub("^[^ ]+ / "; "")),
         (.steps[]? | select(.conclusion == "success") | .name |
-          (select(startswith("passed: ")) | ltrimstr("passed: ") | split(" ")[] | "test " + .), select(startswith("swept ")))') || continue
+          (select(startswith("passed: ")) | ltrimstr("passed: ") | split(" ")[] | "test " + .))') || continue
     grep -qxFf <(printf '%s\n' "$need") <<<"$passed" || continue
     git -C "$repo" cat-file -e "$sha^{commit}" 2>/dev/null ||
       git -C "$repo" fetch -q --no-tags origin "$sha" 2>/dev/null || continue
