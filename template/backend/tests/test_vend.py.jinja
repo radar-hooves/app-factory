@@ -539,3 +539,4 @@ def test_a_cached_bearer_is_reused_without_re_attesting(tmp_path, monkeypatch: p
     vend_module.vend("example-credential", "f")
 
     assert attest_calls == 2  # one challenge + one token; the second vend hit the cache
+    assert vend_module.broker_bearer() == "pc_test_bearer"

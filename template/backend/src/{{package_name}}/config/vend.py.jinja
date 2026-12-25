@@ -318,6 +318,11 @@ def _attest_bearer() -> str:
     return str(_BEARER_CACHE["key"])
 
 
+def broker_bearer() -> str:
+    """The bearer this app attested to the broker, for a call to the broker's own MCP server."""
+    return _attest_bearer()
+
+
 def _as_consumer(method: str, path: str, **kwargs: Any) -> httpx.Response:
     """One broker request under this app's bearer, attesting afresh once when the broker disowns the cached one.
 
