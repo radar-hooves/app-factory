@@ -8,7 +8,7 @@
 # Usage: group.sh   (env: MEMBERS the group's plan rows as JSON, HEAD_SHA, SHIP, CHANGE_*)
 . "$(dirname "$0")/lib.sh"
 need MEMBERS HEAD_SHA
-ship=${SHIP:-false} failed=()
+ship=${SHIP:-false} failed=() green=() red=()
 CHANGE_FLAKE_ROOTS=$(mktemp -d) GRADLE_PASSED=$(mktemp)
 export CHANGE_FLAKE_ROOTS GRADLE_PASSED
 trap 'rm -rf "$CHANGE_FLAKE_ROOTS" "$GRADLE_PASSED"' EXIT
@@ -41,6 +41,11 @@ while IFS=$'\t' read -r name path toolchain test deploy now workers base fast se
   else
     [ "$test" != true ] || CHANGE_BASE=$base CHANGE_WORKERS=$workers CHANGE_FAST=$fast CHANGE_TESTS=$select \
       "$here/$toolchain.sh" "$path" || rc=1
+  fi
+  # A check leg (fast) is no evidence either way; a ship that fails later says nothing of the suite.
+  if [ "$test" = true ] && [ "$fast" != true ]; then
+    if [ "$rc" = 0 ]; then green+=("$name"); else red+=("$name"); fi
+    printf 'SUITE_PASSED=%s\nSUITE_FAILED=%s\n' "${green[*]}" "${red[*]}" >>"${GITHUB_ENV:-/dev/null}"
   fi
   if [ "$rc" = 0 ] && [ "$ship" = true ] && [ "$now" = true ] && [[ $deploy =~ ^(wheel|mcp)$ ]]; then
     # Per member, as the single leg's steps are: 26 minutes to wait, 20 to deploy.

@@ -7,12 +7,11 @@
 # serves code its host fast-forwards from a checkout, so it builds only when its environment
 # moved, and waits on no test. A fork's pull request fails the plan: its code never runs here, so nothing would check it.
 # A tag plans nothing either: it releases through the repo's own release workflow.
-# A member a green non-pull-request run of this workflow already tested on a tree where nothing it reads
-# differs from this push's (its branch, before it landed and however it was rebased) skips its
-# test leg and ships on that run's test; the repo's pre-commit job skips on a run that passed it on
-# this very tree (lib.sh tested), and a library's sweep on one that marked it swept there under this
-# same pipeline. Each reuse is in the plan's reasons. A green group leg names its members in its
-# `passed: ...` step, so grouped members skip too.
+# A member whose own suite a non-pull-request run of this workflow passed, on a tree where
+# nothing it reads differs from this push's, skips its test leg and ships on that test, whatever
+# else that run did. The repo's pre-commit job skips on a run that passed it on this very tree,
+# and a library's sweep on one that marked it swept there under this same pipeline (lib.sh
+# tested). Each reuse is in the plan's reasons.
 # A pull request, or any other run that ships nothing, checks (plan.py --fast): its legs are
 # named `check <member>` and pass no tree on, so main's own run tests the member whole. A uv
 # member tests the files its change reaches (src/ or a flat layout); one it can select none for
@@ -125,7 +124,7 @@ else
   if [ "$ev" != pull_request ] && [ -z "$roll" ]; then
     # A dispatch on main checks every file, which an earlier run's range did not: its precommit runs.
     mapfile -t labels < <({ [ "$ev" = push ] || [ "$landing" = true ]; } && echo precommit
-      jq -r '.libraries as $l | .members[] | select(.test and (.name | IN($l[]) | not)) | "test " + .name' <<<"$plan")
+      jq -r '.members[] | select(.test) | "test " + .name' <<<"$plan")
     swept=$(jq -r '.libraries as $l | .members[] | select(.test and (.name | IN($l[]))) | .name' <<<"$plan")
     if [ -n "$swept" ]; then
       # A plain assignment, so a digest that cannot be taken fails the plan.
@@ -134,11 +133,11 @@ else
     fi
     mapfile -t passed < <(tested change.yaml "${labels[@]}")
     ! grep -q $'^precommit\t' < <(printf '%s\n' "${passed[@]-}") || precommit_reused=true
-    # A library keeps its leg: its pass marker in this run is what its dependents ship on.
+    # A library keeps its leg, suite skipped: its pass marker in this run is what its dependents ship on.
     [ "${#passed[@]}" -eq 0 ] || plan=$(jq -c 'reduce ($ARGS.positional[] | split("\t")) as [$label, $why] (.;
       if $label == "precommit" then .reasons.precommit = [$why]
       elif $label | startswith("test ") then ($label | ltrimstr("test ")) as $n
-        | (.members[] | select(.name == $n)).test = false | .reasons[$n] += [$why]
+        | (.members[] | select(.name == $n)).test = false | (.members[] | select(.name == $n)).reused = true | .reasons[$n] += [$why]
       else ($label | split(" ")[1]) as $n
         | (.members[] | select(.name == $n)).swept = true | .reasons["sweep " + $n] = [$why] end)' --args "${passed[@]}" <<<"$plan")
   fi
@@ -183,7 +182,7 @@ split=$(jq -c --argjson s "$ship" --argjson n "$groups" --argjson gn "$gradle" '
      | [$el[] | select(class == $c)] | select(length > $k) | to_entries | group_by(.key % $k)
      | to_entries[] | {name: ($c + "group-" + (.key + 1 | tostring)), release: ($c | IN("release-", "carrier-")),
        gradle: ($c == "gradle-"), members: (.value | map(.value))}
-     | . + {fast: all(.members[]; .fast), names: [.members[] | select(.fast | not) | .name],
+     | . + {fast: all(.members[]; .fast),
        deep: ($s and any(.members[]; .deploy_now))}];
   legs(["", "release-", "gradle-"]) as $g | legs(["carrier-"]) as $cg
   | ($run - [$g[].members[], $cg[].members[]]) as $own
@@ -206,7 +205,7 @@ lib_ships=$(jq -c --argjson s "$ship" '. as $p | [.libraries[] as $n | $p.member
   echo "carriers=$(jq -c .carriers <<<"$split")"
   echo "carrier_groups=$(jq -c .carrier_groups <<<"$split")"
   echo "libraries=$(jq -c '[.libraries[] as $n | .members[] | select(.name == $n)]' <<<"$plan")"
-  echo "sweeps=$(jq -c '[.libraries[] as $n | .members[] | select(.name == $n and .test and (.swept | not))]' <<<"$plan")"
+  echo "sweeps=$(jq -c '[.libraries[] as $n | .members[] | select(.name == $n and (.test or .reused) and (.swept | not))]' <<<"$plan")"
   echo "deploys=$deploys"
   echo "ships=$ships"
   echo "lib_ships=$lib_ships"

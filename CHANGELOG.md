@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: a member whose suite passed is not tested again on the same inputs, whatever else that run did (consumer: every app that calls the change pipeline). The evidence is the step that ran the suite, `suite` in a member or library leg and `suite passed:`/`suite failed:` in a group's, never a job's or a run's status. A red run, a cancelled one and a library's own leg now count. A later run skips the suite only when the plan from that run's commit to its own reaches neither the member nor a workspace member it depends on, and the newest such verdict decides, so a suite that failed there runs again. Legs that ran before this change carry no such step, so each member is tested once more. Consumer must change: nothing.
+
 Need: a red library sweep holds nothing (consumer: every app that calls the change pipeline). The `sweep` job still runs and shows red, and fails neither the run nor the `change` status. Consumer must change: nothing.
 
 Need: a clean merge of a checked branch lands from a checkout without the frontend installed (consumer: a household app, app-factory#290). At a merge without conflicts, each hook that needs `node_modules` says it did not run and passes where the frontend is not installed; where it is installed, it runs. A commit and a merge resolved by hand still need the install. The desktop skeleton's `pnpm` hooks follow the same rule. No stamped app's CI runs these hooks unless it sets `CHANGE_PRECOMMIT`, and that job installs no frontend. Consumer must change: take the Copier update and regenerate `.template-parity.json`.
