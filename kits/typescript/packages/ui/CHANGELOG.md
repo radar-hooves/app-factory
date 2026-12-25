@@ -2,6 +2,21 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.34] - 2026-12-25
+
+Need: a list row's menu sits beside the row on a phone, and a list ends where the section above it does (consumer: a household app).
+
+### Fixed
+
+- **`RecordList` on a phone** draws a row's `actions` beside its title and lines, not on a line under them. A set too wide to leave the title 10rem still takes its own line. A row's note or flags may wrap in the narrower column.
+- **`Ledger` on a phone**: a tap on the title column's `actions` reaches them; the row's own button took it. They sit between the title and the amount.
+- A phone row's buttons and links are 44px at a coarse pointer, in both lists.
+- **`RecordList` and `Ledger`** no longer end their cards short on the right by the scroll bar's width.
+
+### Consumer must change
+
+Nothing. An app's own 44px rule for a row's menu can go.
+
 ## [2026.12.33] - 2026-12-25
 
 Need: a desktop app's Settings says what the app knows about updates (consumer: a household desktop app, whose Settings read "Not checked" with an update on offer).

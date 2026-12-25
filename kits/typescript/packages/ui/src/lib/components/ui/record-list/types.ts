@@ -34,7 +34,7 @@ export interface RecordListRow {
  * key is the module's, in its order.
  */
 export interface RecordListColumn<R extends RecordListRow = RecordListRow> extends ListColumn<R> {
-	/** Controls beside this column, retained below the title on a phone. */
+	/** Controls beside this column; on a phone, beside the row. */
 	actions?: Snippet<[R]>;
 	/** The column's total over some rows: each group's on its label, all rows' in the total card. */
 	total?: (rows: readonly R[]) => string;

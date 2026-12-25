@@ -81,6 +81,7 @@
 	import TileGrid from '../dist/components/ui/tile-grid/tile-grid.svelte';
 	import { AppIdentity } from '../dist/components/ui/app-identity/index.js';
 	import ShellControls from '../dist/components/ui/app-shell/shell-controls.svelte';
+	import { ActionsDropdown } from '../dist/components/ui/action-menu/index.js';
 	import ShellActions from '../dist/components/ui/app-shell/shell-actions.svelte';
 	import { Segmented } from '../dist/components/ui/segmented/index.js';
 	import PagePane from '../dist/components/ui/app-shell/page-pane.svelte';
@@ -880,7 +881,7 @@
 			}))
 		: ledgerRows;
 	const ledgerColumns: LedgerColumn<LedgerFixtureRow>[] = [
-		{ key: 'title', label: 'Payee' },
+		{ key: 'title', label: 'Payee', ...(params.has('menu') ? { actions: ledgerMenu } : {}) },
 		{ key: 'category', label: 'Category', width: { narrow: '7rem', wide: 'minmax(11rem, 1fr)' }, text: (r) => r.category },
 		{ key: 'dwelling', label: 'Dwelling', width: { narrow: '5.25rem', wide: '7.5rem' }, text: (r) => r.dwelling },
 		{ key: 'labels', label: 'Labels', on: false, width: { narrow: '6rem', wide: 'minmax(8rem, 0.6fr)' }, cell: ledgerLabels },
@@ -930,6 +931,10 @@
 
 {#snippet ledgerBulk()}
 	<Button size="sm">Mark reviewed</Button>
+{/snippet}
+
+{#snippet ledgerMenu(r: LedgerFixtureRow)}
+	<ActionsDropdown label="Actions for {r.title}" actions={[{ id: 'edit', label: 'Edit' }]} />
 {/snippet}
 
 {#if surface === 'phone'}
