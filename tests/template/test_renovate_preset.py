@@ -17,3 +17,9 @@ def test_github_repo_answer_renders_the_app_preset() -> None:
         "docker:pinDigests",
         "local>acme/widget//.github/renovate-app",
     ]
+
+
+def test_the_dockerfile_syntax_line_is_never_pinned() -> None:
+    """The rule is the stamp's own: one in a preset is outranked by `docker:pinDigests`, listed after it."""
+    rules = json.loads((render() / "renovate.json").read_text())["packageRules"]
+    assert [r["pinDigests"] for r in rules if "docker/dockerfile" in r["matchPackageNames"]] == [False]
