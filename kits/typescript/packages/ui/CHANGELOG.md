@@ -8,7 +8,7 @@ Need: a desktop app's Settings says what the app knows about updates (consumer: 
 
 ### Fixed
 
-- **`@poodle64/ui/updater`** shares its state between the app's windows over Tauri events, so a Settings window opened after the check shows the offer without checking again. A failed check in one window does not withdraw an offer already made.
+- **`@poodle64/ui/updater`** shares its state between the app's windows over Tauri events, so a Settings window opened after the check shows the offer without checking again. A failed check does not withdraw an offer already made, with one window open or several.
 - **`downloadAndInstall`** works from a window that did not make the check: it fetches the update itself, then installs.
 - The six-hourly re-check no longer waits on a check still marked in flight.
 

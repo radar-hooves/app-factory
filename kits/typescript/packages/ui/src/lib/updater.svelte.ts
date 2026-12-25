@@ -158,9 +158,15 @@ export async function downloadAndInstall(): Promise<void> {
  * Check for an update. A found update raises a toast that stays until acted
  * on; a failure raises one unless `quiet`. The outcome is reported to the host
  * process (`tauri-plugin-telemetry`), the one thing allowed to emit telemetry.
+ * A failed check keeps any offer already known on offer.
  */
 export async function checkForUpdate({ quiet = false }: { quiet?: boolean } = {}): Promise<void> {
 	connect();
+	// Untracked: a caller's $effect must not subscribe to the state.
+	const before = untrack(() => ({
+		update: updaterState.update,
+		updateVersion: updaterState.updateVersion
+	}));
 	setState('checking');
 	try {
 		const update = await check();
@@ -179,7 +185,9 @@ export async function checkForUpdate({ quiet = false }: { quiet?: boolean } = {}
 		}
 	} catch (err) {
 		const message = err instanceof Error ? err.message : 'Failed to check for updates';
-		setState('error', { error: message });
+		const { update, updateVersion } = updaterState.state === 'available' ? updaterState : before;
+		if (updateVersion) setState('available', { update, updateVersion });
+		else setState('error', { error: message });
 		console.error('Update check failed:', err);
 		void invoke('plugin:telemetry|report_update_check', { available: false, failed: true });
 		if (quiet) return;

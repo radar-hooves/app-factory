@@ -247,6 +247,25 @@ describe('across windows', () => {
 		}
 	});
 
+	it('keeps an offer adopted while its own check was failing', async () => {
+		check.mockResolvedValue(offer());
+		const main = await openWindow();
+		await main.checkForUpdate();
+		let fail = (_: Error) => {};
+		check.mockReturnValue(new Promise((_, reject) => (fail = reject)));
+		const settings = await openWindow();
+		const pending = settings.checkForUpdate({ quiet: true });
+		await settle();
+		expect(settings.getUpdaterState().state).toBe('available');
+		fail(new Error('offline'));
+		await pending;
+		// Before the other window can answer.
+		expect(settings.getUpdaterState()).toMatchObject({
+			state: 'available',
+			updateVersion: '2026.11.9'
+		});
+	});
+
 	it('does not make a caller effect depend on the state', async () => {
 		check.mockResolvedValue(null);
 		const only = await openWindow();
@@ -262,6 +281,46 @@ describe('across windows', () => {
 		stops.forEach((stop) => stop());
 		// The store itself runs the getter a few times; a tracked read runs it for ever.
 		expect(stops.length).toBeLessThan(10);
+	});
+
+	it('keeps the offer and its handle when a later check fails', async () => {
+		const held = offer();
+		check.mockResolvedValue(held);
+		const only = await openWindow();
+		await only.checkForUpdate();
+		const handle = only.getUpdaterState().update;
+		check.mockRejectedValue(new Error('offline'));
+		await only.checkForUpdate();
+		expect(only.getUpdaterState()).toMatchObject({
+			state: 'available',
+			updateVersion: '2026.11.9',
+			error: null
+		});
+		expect(only.getUpdaterState().update).toBe(handle);
+		expect(invoke).toHaveBeenLastCalledWith('plugin:telemetry|report_update_check', {
+			available: false,
+			failed: true
+		});
+		expect(toast.error).toHaveBeenCalledOnce();
+		expect(toast.info).toHaveBeenCalledOnce();
+		await only.downloadAndInstall();
+		expect(held.downloadAndInstall).toHaveBeenCalledOnce();
+		expect(check).toHaveBeenCalledTimes(2);
+	});
+
+	it('offers a failed install again when the next check fails', async () => {
+		check.mockResolvedValue(offer(vi.fn(() => Promise.reject(new Error('signature')))));
+		const only = await openWindow();
+		await only.checkForUpdate();
+		await only.downloadAndInstall();
+		check.mockRejectedValue(new Error('offline'));
+		await only.checkForUpdate({ quiet: true });
+		expect(only.getUpdaterState()).toMatchObject({
+			state: 'available',
+			updateVersion: '2026.11.9',
+			error: null
+		});
+		expect(only.getUpdaterState().update).not.toBeNull();
 	});
 
 	it('works on its own when events are refused', async () => {
