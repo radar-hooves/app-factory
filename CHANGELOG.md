@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: one Find for a list's heavy pages as well as its simple ones (consumer: a household app). `@poodle64/ui` 2026.12.36 adds views, many-valued fields, applied filters, page-drawn conditions, and saved searches that rename, mark the one showing and ask before deletion. A search box alone or with chips needs no new prop. Consumer must change: `pnpm update @poodle64/ui`; with `onsave`, overwrite the search named by its second argument; drop an app's own delete question.
+
 Need: an image that installs its packages from the repo's root `uv.lock` is rebuilt when they move there (consumer: a consumer repo, whose workspace-excluded image kept an old library after a lock-only change on a green run). An excluded image member whose Dockerfile takes `uv.lock` from its `[tool.change] context`, and which names no `[tool.change] group`, ships on every change to that lock, and the plan's reason says no group is named. With a group it ships only when that group's packages move, as before. Consumer must change: nothing. To stop rebuilding on unrelated lock changes, set `group` in the member's `[tool.change]` to a root dependency group holding exactly what the Dockerfile installs.
 
 Need: a release host can keep test units for the grouped legs that ship from it (consumer: the household's runner fleet). Those legs ask for `test` and `release` in place of `linux` and `release`, so a unit without `linux` takes them and no leg that asks for `linux`. Consumer must change: **before this reaches `main`**, every test unit carrying `release` also carries `test`, or its shipping legs wait for a runner that never comes.
