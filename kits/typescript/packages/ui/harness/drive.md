@@ -787,7 +787,7 @@ painted pixel behind the highlight must move.
 | The highlight occupies real space                        | a real rect, tens of pixels each way                               |
 | It paints a resolved tint distinct from its ground       | a resolved `oklab(...)`, composited pixel differs from the stack   |
 | It follows the consumer's own accent                     | the composited pixel moves when `--ds-color-primary` is overridden |
-| The relevance figure resolves mono with tabular numerals | Menlo, `font-variant-numeric: tabular-nums`               |
+| The relevance figure is the text face with tabular numerals | `system-ui`, `font-variant-numeric: tabular-nums` |
 
 ## Nested navigation (`?surface=nested`)
 
@@ -1259,7 +1259,7 @@ is the resolved half.
 | The Panel draws a real border                            | `getComputedStyle` on a border returns the class, not a resolved width under jsdom | `1px`                                                          |
 | FactGrid itself draws none — no box in a box              | as above                                                  | `0px`                                                                                        |
 | A long, sentence-length value spans the full grid row     | `col-span-full` is a class; the CLAIM is the resolved width | 574.0px, exactly the grid's own 574.0px                                                  |
-| A numeric fact resolves the mono figures face             | `font-family` is unresolved (`var(--…)`-free here, but still a cascade fact) under jsdom | `ui-monospace, Menlo, Consolas, monospace` |
+| A numeric fact is the text face with tabular numerals     | `font-family` is unresolved (`var(--…)`-free here, but still a cascade fact) under jsdom | `system-ui, -apple-system, BlinkMacSystemFont, sans-serif`, `tabular-nums` |
 | A plain-words fact does NOT resolve the mono face         | as above                                                  | `system-ui, -apple-system, BlinkMacSystemFont, sans-serif` |
 
 ## The ledger (`?surface=ledger`) — radar-hooves/godswood, 01/10/2026

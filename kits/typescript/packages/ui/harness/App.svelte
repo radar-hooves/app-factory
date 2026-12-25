@@ -557,7 +557,7 @@
 	// consumer's own accent when `--ds-color-primary` is overridden (the
 	// sanctioned per-app knob — this is "renders under a consumer's own
 	// tokens" measured rather than asserted), and the relevance figure
-	// resolves the mono face with tabular numerals.
+	// is the text face with tabular numerals.
 	const SEARCH_HITS: LibrarySearchResult[] = [
 		{
 			id: 'hit-1',
