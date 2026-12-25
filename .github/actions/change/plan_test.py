@@ -1937,6 +1937,11 @@ def test_no_rollback_guard(tmp_path):
     assert no_rollback(shallow, gone, new).returncode == 1  # shallow cannot tell
 
 
+def own_legs(out: dict) -> list[dict]:
+    """The members with a leg of their own that waits for no library leg."""
+    return json.loads(out["members"]) + json.loads(out["others"])
+
+
 def run_plan_sh(
     repo: Path, head: str, runs: list[tuple[str, str]], tmp: Path, docker: str = "", gh: str = "", **extra: str
 ) -> dict:
@@ -2041,7 +2046,7 @@ def test_a_pull_request_tests_whole_only_a_source_run_image_whose_host_keeps_a_r
     out = run_plan_sh(
         repo, head, [(base, "success")], tmp_path, docker=live_container(source, back), GITHUB_EVENT_NAME=event, **pr
     )
-    legs = {m["name"]: (m["fast"], m["select"]) for m in json.loads(out["members"])}
+    legs = {m["name"]: (m["fast"], m["select"]) for m in own_legs(out)}
     assert legs["sample-app"] == ((True, f"{TAX} tests/test_walk.py") if scoped else (False, ""))
     assert out["base"] == base
 
@@ -2065,7 +2070,7 @@ def test_a_pull_request_on_a_runner_naming_no_registry_reads_no_live_image(slice
         CHANGE_REGISTRY="",
     )
     # A runner that serves no image reads no live container, so the source-run label is unseen.
-    assert {m["name"]: m["select"] for m in json.loads(out["members"])}["sample-app"] == f"{TAX} tests/test_walk.py"
+    assert {m["name"]: m["select"] for m in own_legs(out)}["sample-app"] == f"{TAX} tests/test_walk.py"
 
 
 @pytest.mark.parametrize(
@@ -2088,7 +2093,7 @@ def test_main_tests_a_member_whole_when_its_branch_leg_only_checked(sliced, tmp_
   *runs/200/jobs*) echo '{job}';;
 esac"""
     out = run_plan_sh(repo, head, [], tmp_path, gh=gh)
-    assert ("sample-app" in [m["name"] for m in json.loads(out["members"])]) == whole
+    assert ("sample-app" in [m["name"] for m in own_legs(out)]) == whole
     # Skipped or not, the image still deploys; it waits on the member's marker only when main tests it.
     assert [(d["name"], d["markers"] == ["passed-sample-app"]) for d in json.loads(out["deploys"])] == [("sample-app", whole)]
 
@@ -2101,7 +2106,7 @@ def test_the_landing_gate_tests_whole_and_runs_no_repo_suite_but_ships_nothing(a
     repo, base = app
     head = change(repo, {"frontend/src/x.ts": "2\n", "scripts/x.sh": "true\n"})
     out = run_plan_sh(repo, head, [(base, "success")], tmp_path, GITHUB_EVENT_NAME=event, GITHUB_REF=ref)
-    members = {m["name"]: m for m in json.loads(out["members"])}
+    members = {m["name"]: m for m in own_legs(out)}
     assert members["frontend"]["test"] and members["frontend"]["fast"] is not whole
     assert ("suites" in out["repo"]) is (ref == "refs/heads/main")
     if ref != "refs/heads/main":
@@ -2117,7 +2122,7 @@ def legs_main_tests(repo: Path, base: str, branch: str, head: str, tmp: Path) ->
   *runs/200/jobs*) printf 'test a\\ntest b\\n';;
 esac"""
     out = run_plan_sh(repo, head, [], tmp, gh=gh)
-    return {m["name"] for k in ("members", "carriers") for m in json.loads(out[k]) if m["test"]}
+    return {m["name"] for m in own_legs(out) + json.loads(out["carriers"]) if m["test"]}
 
 
 def test_main_tests_only_what_the_rebase_brought_in_since_the_branch_went_green(mono, tmp_path):
@@ -2204,7 +2209,7 @@ def test_red_carry_counts_distinct_commits_and_runs_that_tested_something(app, t
     # No green run in the window: no base, so every member tests and none ships.
     out, d = plan(second, [(second, "failure"), (first, "failure")], "nogreen")
     assert d == []
-    assert any(m["test"] for m in json.loads(out["members"]))
+    assert any(m["test"] for m in own_legs(out))
 
 
 def declared(tmp_path: Path, test: str = 'test = "just check"\n') -> tuple[Path, str]:
@@ -2354,7 +2359,7 @@ def whole(group: dict) -> list[str]:
 
 
 def groups_of(out: dict) -> tuple[list[dict], list[dict]]:
-    return json.loads(out["groups"]), json.loads(out["members"])
+    return json.loads(out["groups"]), own_legs(out)
 
 
 def test_members_past_six_share_six_legs_and_each_still_ships(many, tmp_path):
@@ -2429,7 +2434,7 @@ def test_a_member_shipping_with_a_library_of_its_run_is_a_carrier(mono, tmp_path
     def legs(sub, at=head, since=base, **extra):
         (tmp_path / sub).mkdir()
         out = run_plan_sh(repo, at, [(since, "success")], tmp_path / sub, **extra)
-        return {k: json.loads(out[k]) for k in ("members", "groups", "carriers", "carrier_groups")}
+        return {"members": own_legs(out)} | {k: json.loads(out[k]) for k in ("groups", "carriers", "carrier_groups")}
 
     # Each waits on lib's marker, so its leg starts once the library legs end, never beside them.
     out = legs("ship")
@@ -2763,7 +2768,7 @@ def test_a_carried_layout_check_adds_no_leg_or_job(app, tmp_path, path, frontend
     base = change(repo, {"frontend/scripts/check-layout-gate.mjs": "1\n"})
     head = change(repo, {path: "x = 2\n"})
     out = run_plan_sh(repo, head, [(base, "success")], tmp_path)
-    assert ("frontend" in [m["name"] for m in json.loads(out["members"])]) is frontend
+    assert ("frontend" in [m["name"] for m in own_legs(out)]) is frontend
     assert "layouts" not in out
 
 
@@ -2955,7 +2960,7 @@ def jobs_plan(repo: Path, base: str, head: str, tmp: Path, *runs: tuple[str, lis
 
 def suites(out: dict) -> set[str]:
     """The members whose suite this run runs."""
-    legs = [m for k in ("members", "carriers", "libraries") for m in json.loads(out[k])]
+    legs = [m for m in json.loads(out["carriers"]) + json.loads(out["libraries"]) + own_legs(out)]
     legs += [m for k in ("groups", "carrier_groups") for g in json.loads(out[k]) for m in g["members"]]
     return {m["name"] for m in legs if m["test"]}
 
@@ -3090,3 +3095,24 @@ def test_a_library_whose_suite_is_reused_is_still_swept(mono, tmp_path):
     branch = change(repo, {"packages/lib/lib.py": "x = 2\n"})
     out = jobs_plan(repo, base, branch, tmp_path, (branch, [suite("lib", job="library")]))
     assert [m["name"] for m in json.loads(out["sweeps"])] == ["lib"]
+
+
+def test_a_deploy_waits_only_for_the_legs_its_image_needs(many, tmp_path):
+    repo, base = many
+    base = change(repo, {"Dockerfile": "FROM scratch\nCOPY m/m1 /m1\n"})
+    head = change(repo, {"m/m1/x.py": "x = 1\n", "m/m2/x.py": "x = 1\n"})
+    out = run_plan_sh(repo, head, [(base, "success")], tmp_path)
+    # build and deploy need `members`' job and not `others`': m2 holds no image back.
+    assert [m["name"] for m in json.loads(out["members"])] == ["m1"]
+    assert [m["name"] for m in json.loads(out["others"])] == ["m2"]
+
+
+def test_no_deploy_waits_on_a_marker_a_group_leg_holds(many, tmp_path):
+    repo, base = many
+    base = change(repo, {"Dockerfile": "FROM scratch\nCOPY m/m1 /m1\n"})
+    head = change(repo, {f"m/m{i}/x.py": "x = 1\n" for i in range(1, 10)})
+    out = run_plan_sh(repo, head, [(base, "success")], tmp_path)
+    gates = {k for d in json.loads(out["deploys"]) for k in d["markers"]}
+    grouped = {m["marker"] for k in ("groups", "carrier_groups") for g in json.loads(out[k]) for m in g["members"]}
+    assert gates == {"passed-m1"} and grouped and not gates & grouped
+    assert [m["marker"] for m in json.loads(out["members"])] == ["passed-m1"]

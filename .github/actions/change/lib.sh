@@ -255,8 +255,7 @@ tested() {
       reached=$(python3 "$here/plan.py" --repo "$repo" --head "$head" --base "$sha" 2>/dev/null |
         jq -r '(.members | map({key: .name, value: .dependents}) | from_entries) as $d
           | def down: . as $s | ($s + [$s[] | $d[.][]?]) | unique | if . == $s then . else down end;
-          [(.members[] | select(.test) | .name)]
-          | down | .[]') || continue
+          [.members[] | select(.test) | .name] | down | .[]') || continue
     fi
     while IFS= read -r l; do
       grep -qxF -e "$l" -e "!$l" <<<"$ran" || continue

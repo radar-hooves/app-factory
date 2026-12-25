@@ -132,7 +132,7 @@ else
     # A library keeps its leg, suite skipped: its pass marker in this run is what its dependents ship on.
     [ "${#passed[@]}" -eq 0 ] || plan=$(jq -c 'reduce ($ARGS.positional[] | split("\t")) as [$label, $why] (.;
       if $label | startswith("test ") then ($label | ltrimstr("test ")) as $n
-        | (.members[] | select(.name == $n)).test = false | (.members[] | select(.name == $n)).reused = true | .reasons[$n] += [$why]
+        | (.members[] | select(.name == $n)) |= (.test = false | .reused = true) | .reasons[$n] += [$why]
       else ($label | split(" ")[1]) as $n
         | (.members[] | select(.name == $n)).swept = true | .reasons["sweep " + $n] = [$why] end)' --args "${passed[@]}" <<<"$plan")
   fi
@@ -195,7 +195,11 @@ lib_ships=$(jq -c --argjson s "$ship" '. as $p | [.libraries[] as $n | $p.member
   echo "plan=$plan"
   echo "head=$head"
   echo "base=$base"
-  echo "members=$(jq -c .members <<<"$split")"
+  # A leg a build or a deploy waits on is `members`'; a needs: cannot name one leg of a matrix, so
+  # the rest are `others`', which no image waits for. A group's members never gate one.
+  gates=$(jq -c '[.[].markers[]] | unique' <<<"$deploys")
+  echo "members=$(jq -c --argjson g "$gates" '[.members[] | select(.marker | IN($g[]))]' <<<"$split")"
+  echo "others=$(jq -c --argjson g "$gates" '[.members[] | select(.marker | IN($g[]) | not)]' <<<"$split")"
   echo "groups=$(jq -c .groups <<<"$split")"
   echo "carriers=$(jq -c .carriers <<<"$split")"
   echo "carrier_groups=$(jq -c .carrier_groups <<<"$split")"

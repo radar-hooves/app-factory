@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: a deploy waits only for the test legs its own ship depends on (consumer: every app that calls the change pipeline). `build` and `deploy` no longer wait for the group legs, whose members no image holds, nor for the single legs no image holds, which run in a new `other` job; `publish` no longer waits for the group legs. A red member still never ships. Two images in one run still wait for each other's legs. Consumer must change: nothing.
+
 Need: a member whose suite passed is not tested again on the same inputs, whatever else that run did (consumer: every app that calls the change pipeline). The evidence is the step that ran the suite, `suite` in a member or library leg and `suite passed:`/`suite failed:` in a group's, never a job's or a run's status. A red run, a cancelled one and a library's own leg now count. A later run skips the suite only when the plan from that run's commit to its own reaches neither the member nor a workspace member it depends on, and the newest such verdict decides, so a suite that failed there runs again. Legs that ran before this change carry no such step, so each member is tested once more. Consumer must change: nothing.
 
 Need: the pipeline's pre-commit job runs only where no local commit gate ran (consumer: every app that sets `CHANGE_PRECOMMIT`). It gates the dependency update bot's pull requests (an author ending `renovate[bot]`) and no other run: no push, branch dispatch or main run. A commit made with `--no-verify`, from a worktree without hooks or in the web editor is therefore checked by no CI run. Consumer must change: nothing.

@@ -2,7 +2,8 @@
 # the members a change reaches. Each gets a test leg, or a library leg when other workspace
 # members use it. A wheel or an MCP server ships at the end of its own leg, its own tests the
 # gate, once every library of this run in its workspace closure has passed its own leg. An
-# image builds in the deploy job, after the tests, on the same terms: a member's own image,
+# image builds in the deploy job, after the legs it waits on (never a group leg or one of
+# `other`, whose members it holds none of), on the same terms: a member's own image,
 # or a root image holding several members; one whose live containers carry the label
 # household.run-from-source=true has its code put live by its host, so it builds only when its
 # environment moved and waits on no test. A root image's `[tool.change]` table (or a member's
@@ -63,6 +64,7 @@ jobs:
       head: ${{ steps.plan.outputs.head }}
       base: ${{ steps.plan.outputs.base }}
       members: ${{ steps.plan.outputs.members }}
+      others: ${{ steps.plan.outputs.others }}
       groups: ${{ steps.plan.outputs.groups }}
       carriers: ${{ steps.plan.outputs.carriers }}
       carrier_groups: ${{ steps.plan.outputs.carrier_groups }}
@@ -172,6 +174,22 @@ jobs:
       # The pass marker wait.sh reads from this run's jobs: no artifact, so no vendor storage.
       - name: passed
         run: 'true'
+
+  # The legs no build or deploy waits for, apart so that none holds one.
+  other:
+    needs: plan
+    if: needs.plan.outputs.others != '[]'
+    name: ${{ matrix.member.fast && 'check' || 'test' }} ${{ matrix.member.name }}
+    runs-on: *member-runs-on
+    timeout-minutes: 75
+    permissions: *read-jobs
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        member: ${{ fromJSON(needs.plan.outputs.others) }}
+    env: *member-env
+    steps: *member-steps
 
   # Members past six of one runner class share six legs, each member still its own test, wait and
   # deploy, a failure naming it (group.sh). The queue is made of legs: 94 of them cost api-clients
@@ -436,7 +454,7 @@ jobs:
   # An image that declares another runner to build on (`[tool.change] build_on`) builds and
   # pushes its :<sha> here, once its tests passed; its deploy job then goes live on `deploy_on`.
   build:
-    needs: [plan, member, group, carrier, carrier-group, library]
+    needs: [plan, member, carrier, library]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.ship == 'true' && needs.plan.outputs.builds != '[]' }}
     name: build ${{ matrix.deploy.name }}
     runs-on: ${{ matrix.deploy.build_on }}
@@ -493,7 +511,7 @@ jobs:
           args: ${{ matrix.deploy.name }} ${{ needs.plan.outputs.head }} build
 
   deploy:
-    needs: [plan, member, group, carrier, carrier-group, library, build]
+    needs: [plan, member, carrier, library, build]
     # A build that failed holds every deploy of the run: none goes live on a half-built run.
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.build.result != 'failure' && needs.plan.outputs.ship == 'true' && needs.plan.outputs.deploys != '[]' }}
     name: deploy ${{ matrix.deploy.name }}
@@ -626,7 +644,7 @@ jobs:
           args: ${{ matrix.ship.name }} ${{ needs.plan.outputs.head }}
 
   publish:
-    needs: [plan, member, group, carrier, carrier-group, library, publish-library]
+    needs: [plan, member, other, carrier, library, publish-library]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.ships != '[]' }}
     name: publish ${{ matrix.ship.name }}
     runs-on: [self-hosted, household, light, release]
@@ -643,7 +661,7 @@ jobs:
 
   change:
     if: always()
-    needs: [plan, member, group, carrier, carrier-group, library, repo, precommit, build, deploy, publish-library, publish]
+    needs: [plan, member, other, group, carrier, carrier-group, library, repo, precommit, build, deploy, publish-library, publish]
     runs-on: [self-hosted, household, light]
     timeout-minutes: 5
     steps:
@@ -659,6 +677,7 @@ jobs:
           RESULTS: ${{ toJSON(needs.*.result) }}
           R_plan: ${{ needs.plan.result }}
           R_member: ${{ needs.member.result }}
+          R_other: ${{ needs.other.result }}
           R_group: ${{ needs.group.result }}
           R_carrier: ${{ needs.carrier.result }}
           R_carrier_group: ${{ needs.carrier-group.result }}
