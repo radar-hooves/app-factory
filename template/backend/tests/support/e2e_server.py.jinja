@@ -76,7 +76,7 @@ def main() -> int:
 
     # Only a server this process starts may be used. Settings read names whatever their case, so
     # `postgres_host` would beat the conftest's `POSTGRES_HOST`. `DEBUG` arrives as Playwright's
-    # `pw:...` where the app reads a boolean, and the layout judge's gateway key is not the app's.
+    # `pw:...` where the app reads a boolean, and a gateway key in the shell is not the app's.
     server_prefixes = ("POSTGRES_", "{{ project_name | upper | replace('-', '_') }}_TEST_POSTGRES_")
     for name in list(os.environ):
         if name.upper().startswith(server_prefixes) or name.upper() in ("DEBUG", "LITELLM_VIRTUAL_KEY"):

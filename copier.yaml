@@ -347,6 +347,12 @@ _tasks:
                         f.unlink()
                         print(f"carried already, not re-created: {f.name}")
 
+# Deletes the two layout-gate files each app wrote for itself. A migration, not a
+# task: an update re-applies the app's own files after _tasks, so they would return.
+_migrations:
+  - command: rm -f frontend/.layout-gate-record.json frontend/.layout-gate-rulings.json
+    when: "{{ _stage == 'after' and skeleton == 'web' }}"
+
 # Which skeleton this app is stamped from, asked first because `_subdirectory`
 # and every question below read it. `web` is the FastAPI + SvelteKit container
 # app in template/; `desktop` the Tauri + SvelteKit app in skeletons/desktop/;

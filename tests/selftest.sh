@@ -64,7 +64,7 @@ factory() {
 	# Its own environment: the kits lane re-syncs the workspace's .venv under it.
 	UV_PROJECT_ENVIRONMENT=$SCRATCH-venv nix shell nixpkgs#jq --command \
 		uv run --frozen pytest -q tests/desktop tests/migrations tests/template
-	node --test tests/arbitrary-values/ratchet.test.mjs tests/layout-gate/{routes,record,rule}.test.mjs \
+	node --test tests/arbitrary-values/ratchet.test.mjs tests/layout-gate/{routes,measured}.test.mjs \
 		tests/layout-ownership/ownership.test.mjs
 	# The app's own parity check passes on a pristine stamp. The manifest tool runs from a clean clone, as
 	# in a real stamp: copier copies the factory it renders from, and this checkout holds nested repos.
@@ -145,7 +145,7 @@ frontend() {
 	cd "$SCRATCH/frontend"
 	front_end
 	# POSTGRES_* names an address nothing answers, so a backend that inherited it fails.
-	LAYOUT_GATE_JUDGE=off POSTGRES_HOST=192.0.2.1 POSTGRES_PORT=1 POSTGRES_USER=unreachable \
+	POSTGRES_HOST=192.0.2.1 POSTGRES_PORT=1 POSTGRES_USER=unreachable \
 		POSTGRES_PASSWORD=unreachable pnpm layout-gate / /settings
 	# What an app runs on its first commit, which `ruff format` and `prettier` alone never did
 	# (app-factory#63 and #76). Only the hooks that need nothing but the app's own install; the household

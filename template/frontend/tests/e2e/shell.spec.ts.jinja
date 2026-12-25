@@ -192,7 +192,7 @@ test("the account menu's Settings item lands on a page", async ({ page }) => {
 {%- if 'chores' not in omitted_slices %}
 
 // The chores table shows its every column and the whole "Run now", at the widths
-// the layout gate judges. The chores are the spec's own: one with a long period
+// the layout gate renders. The chores are the spec's own: one with a long period
 // is what an app declares, and no app's declarations decide the case.
 for (const width of [1728, 2550]) {
 	test(`the chores table fits its panel at ${width}`, async ({ page }) => {

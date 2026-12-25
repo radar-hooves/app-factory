@@ -18,7 +18,7 @@ One copier source for every household full-stack app: FastAPI backend, SvelteKit
 - **Desktop apps** (Thoth, Bragi) stamp the desktop skeleton (`skeletons/desktop/`) and take shared code as kits.
 - **Android suite apps** (rootstock) stamp the android skeleton (`skeletons/android/`) into their own module.
 - **The estate's change pipeline** (`change.yaml`, `change-pipeline.yaml`) is the one CI every repo calls, stamped apps and the rest alike.
-- **The layout gate** (`template/frontend/tests/layout/`) renders every page of a web app and judges it; it is part of the stamp.
+- **The layout gate** (`template/frontend/tests/layout/`) renders a web app's changed pages, measures them and leaves their pictures, failing on a measured fault; it is part of the stamp, not of the change pipeline.
 - **Master-project's tools** (parity gate, converge) read this repo's `template/`, `slices.yaml` and `variants.yaml`.
 
 ## Core Principles
