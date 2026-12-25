@@ -205,6 +205,22 @@ def test_a_request_that_dies_after_the_attest_is_a_vend_error_too(
     assert isinstance(excinfo.value.__cause__, failure)
 
 
+def test_a_transport_errors_own_text_stays_out_of_the_message(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """httpx can quote a request header in its error, and callers log and store a `VendError`."""
+    _with_key(tmp_path, monkeypatch)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.LocalProtocolError("Illegal header value b'Bearer marker-not-a-key'", request=request)
+
+    _through_transport(monkeypatch, handler)
+    with pytest.raises(VendError) as excinfo:
+        vend_module.vend("example-credential", "f")
+    assert "marker-not-a-key" not in str(excinfo.value)
+    assert "LocalProtocolError" in str(excinfo.value)
+
+
 @pytest.mark.parametrize("path", ["/v1/attest/challenge", "/v1/credentials/example-credential"])
 def test_an_answer_that_is_not_json_is_a_vend_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, path: str) -> None:
     """A proxy or a sign-in page answering 200 in the broker's place."""

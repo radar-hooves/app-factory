@@ -257,7 +257,7 @@ def _send(method: str, url: str, **kwargs: Any) -> httpx.Response:
     except _Retryable as exhausted:
         return exhausted.response
     except httpx.RequestError as exc:
-        raise VendError(f"no answer from the broker at {url}: {type(exc).__name__}: {exc}") from exc
+        raise VendError(f"no answer from the broker at {url}: {type(exc).__name__}") from exc
     raise AssertionError("unreachable: Retrying returns or raises")  # pragma: no cover
 
 
