@@ -212,7 +212,7 @@ pipeline() {
 # <workflow> <label...>: the labels (`test <member>`, a job's name, or a step's
 # `swept <library> with <pipeline>`) that a run of <workflow>
 # passed on a tree where nothing they read differs from head's, printed one per line as
-# `<label><TAB><why>`. Read newest first among its last 30 completed runs of this repo's own code
+# `<label><TAB><why>`. Read newest first: the first 30 of this repo's own among its last 100 completed runs
 # (a fork's run carries its own workflow; a pull request's run tests its merge ref, not its
 # head, so it is no evidence). A run at or below the base is main's own history, which the base
 # already answers. Reads $repo, $head, $base, $slug.
@@ -220,7 +220,7 @@ pipeline() {
 # a leg's `suite`, or a group's `suite passed:`/`suite failed:` names. It holds when the plan from
 # that run's head to this one reaches neither the member nor, transitively, a workspace member it
 # depends on. The newest such run that ran the suite decides: passed, it is not run again;
-# failed, it is.
+# failed, it is. A run that cannot be read ends the search: what it holds is unknown.
 # Any other label is a job or a `swept` step that succeeded, and reads the whole tree, so only a run on this very
 # tree (its branch, before it landed and however it was rebased) answers it.
 # shellcheck disable=SC2154
@@ -246,17 +246,19 @@ tested() {
               elif $ok and (.name | startswith("swept ")) then .name
               elif .name | startswith("suite passed: ") then .name | ltrimstr("suite passed: ") | split(" ")[] | "test " + .
               elif .name | startswith("suite failed: ") then .name | ltrimstr("suite failed: ") | split(" ")[] | "!test " + .
-              else empty end)') || continue
+              else empty end)') || { note "run $id's jobs cannot be read: it may hold a red suite, so no older run answers" >&2; return 0; }
     grep -qxFf <(printf '%s\n' "$need"; sed 's/^/!/' <<<"$need") <<<"$ran" || continue
     git -C "$repo" cat-file -e "$sha^{commit}" 2>/dev/null ||
-      git -C "$repo" fetch -q --no-tags origin "$sha" 2>/dev/null || continue
+      git -C "$repo" fetch -q --no-tags origin "$sha" 2>/dev/null ||
+      { note "run $id's commit ${sha:0:12} cannot be fetched: no older run answers" >&2; return 0; }
     reached=
     if grep -q '^test ' <<<"$need"; then
       reached=$(python3 "$here/plan.py" --repo "$repo" --head "$head" --base "$sha" 2>/dev/null |
         jq -r '(.members | map({key: .name, value: .dependents}) | from_entries) as $d
           | def down: . as $s | ($s + [$s[] | $d[.][]?]) | unique | if . == $s then . else down end;
           [(.members[] | select(.test) | .name)]
-          | down | .[]') || continue
+          | down | .[]') ||
+        { note "run $id at ${sha:0:12} cannot be planned from: no older run answers" >&2; return 0; }
     fi
     while IFS= read -r l; do
       grep -qxF -e "$l" -e "!$l" <<<"$ran" || continue
@@ -278,6 +280,6 @@ tested() {
       printf '%s\t%s\n' "$l" "$why"
       need=$(grep -vxF "$l" <<<"$need" || true)
     done <<<"$need"
-  done < <(gh api "repos/$slug/actions/workflows/$wf/runs?status=completed&per_page=30" \
-    --jq '.workflow_runs[] | select(.event != "pull_request" and .head_repository.full_name == .repository.full_name) | "\(.id) \(.head_sha)"')
+  done < <(gh api "repos/$slug/actions/workflows/$wf/runs?status=completed&per_page=100" \
+    --jq '[.workflow_runs[] | select(.event != "pull_request" and .head_repository.full_name == .repository.full_name)][:30][] | "\(.id) \(.head_sha)"')
 }
