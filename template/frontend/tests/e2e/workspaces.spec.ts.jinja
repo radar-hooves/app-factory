@@ -153,8 +153,8 @@ test('a person granted a seat chooses the shared workspace, and every request ca
 	// Both people, with their roles — and no owner controls for a member.
 	const rows = page.getByTestId('workspace-member-row');
 	await expect(rows).toHaveCount(2);
-	await expect(rows.filter({ hasText: 'e2e-partner' })).toContainText('owner');
-	await expect(rows.filter({ hasText: me.username })).toContainText('member');
+	await expect(rows.filter({ hasText: 'e2e-partner' })).toContainText('Owner');
+	await expect(rows.filter({ hasText: me.username })).toContainText('Member');
 	await expect(page.getByTestId('workspace-add-member')).toHaveCount(0);
 
 	// Switch back from the menu; the page remounts on the other workspace, where

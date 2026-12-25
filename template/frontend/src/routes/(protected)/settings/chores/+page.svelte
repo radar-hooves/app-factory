@@ -64,6 +64,10 @@
 		return `Every ${Math.round(seconds)}\u00a0seconds`;
 	}
 
+	/** A chore's key in words: `sweep-orphans` reads "Sweep orphans". */
+	const titleOf = (name: string) =>
+		(name.charAt(0).toUpperCase() + name.slice(1)).replaceAll('-', ' ');
+
 	const cadence = (chore: Chore) =>
 		chore.schedule ? `Cron ${chore.schedule}` : every(chore.period_seconds ?? 0);
 
@@ -113,10 +117,10 @@
 			toastApiError(
 				error,
 				response.status === 409 ? 'Already running' : 'Could not run the chore',
-				response.status === 409 ? `${chore.name} is running now.` : undefined
+				response.status === 409 ? `${titleOf(chore.name)} is running now.` : undefined
 			);
 		} else {
-			toast.success(`${chore.name} started`);
+			toast.success(`${titleOf(chore.name)} started`);
 		}
 		await load();
 		if (selected) await loadRuns(selected);
@@ -165,11 +169,11 @@
 									class="h-auto p-0 font-medium"
 									aria-pressed={selected === chore.name}
 									aria-current={selected === chore.name ? 'true' : undefined}
-									aria-label="Show recent runs of {chore.name}"
+									aria-label="Show recent runs of {titleOf(chore.name)}"
 									onclick={() => loadRuns(chore.name)}
 									data-testid="chore-select"
 								>
-									{chore.name}
+									{titleOf(chore.name)}
 								</Button>
 								<div class="text-muted-foreground max-w-prose min-w-xs text-xs text-pretty">
 									{chore.purpose}
@@ -199,7 +203,7 @@
 										size="sm"
 										disabled={running === chore.name}
 										onclick={() => runNow(chore)}
-										aria-label="Run {chore.name} now"
+										aria-label="Run {titleOf(chore.name)} now"
 										data-testid="chore-run"
 									>
 										<Play />Run now
@@ -224,17 +228,17 @@
 								class="h-auto p-0 font-medium"
 								aria-pressed={selected === chore.name}
 								aria-current={selected === chore.name ? 'true' : undefined}
-								aria-label="Show recent runs of {chore.name}"
+								aria-label="Show recent runs of {titleOf(chore.name)}"
 								onclick={() => loadRuns(chore.name)}
 							>
-								{chore.name}
+								{titleOf(chore.name)}
 							</Button>
 							{#if canRun}
 								<Button
 									size="sm"
 									disabled={running === chore.name}
 									onclick={() => runNow(chore)}
-									aria-label="Run {chore.name} now"
+									aria-label="Run {titleOf(chore.name)} now"
 								>
 									<Play />Run now
 								</Button>
@@ -268,7 +272,7 @@
 	</div>
 
 	<PageAside label="Recent runs" icon={ArrowsClockwise}>
-		<Panel title={selected ?? ''} subtitle="Recent runs" icon={ArrowsClockwise}>
+		<Panel title={titleOf(selected ?? '')} subtitle="Recent runs" icon={ArrowsClockwise}>
 			{#if runsFailure}
 				<ErrorState message={runsFailure} class="p-4" onretry={() => loadRuns(selected ?? '')} />
 			{:else if runs === 'loading'}

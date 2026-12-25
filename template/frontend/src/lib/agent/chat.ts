@@ -12,6 +12,7 @@
 import type { Component } from 'svelte';
 import type { AgentTranscriptProps } from '@poodle64/librarian/agent-transcript';
 import { ask } from '@poodle64/librarian/client';
+import { formatDate } from '@poodle64/ui/format';
 import type {
 	ChatTransport,
 	ConversationRead,
@@ -225,14 +226,9 @@ export function chatTransport(persona: Persona): ChatTransport {
 	};
 }
 
-/** "Checked against the open record on 30 September 2026.", in the reader's own words for a date. */
+/** "Checked against the open record on 30 Sep 2026." */
 export function documentsTo(date: string): string {
-	const day = new Date(`${date}T00:00:00`).toLocaleDateString(undefined, {
-		day: 'numeric',
-		month: 'long',
-		year: 'numeric'
-	});
-	return `Checked against the open record on ${day}.`;
+	return `Checked against the open record on ${formatDate(date)}.`;
 }
 
 let personaList: Promise<Persona[]> | null = null;

@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: the factory's own pages say things in the same words and forms as the rest of an app (consumer: a household app). The chores page names a chore by its key in words ("Sweep orphans"), the members page writes roles as words ("Owner", "You are an owner"), "View as colleague" lists entitlements in the text face, and the chat page's "Checked against the open record" date is `formatDate`'s ("30 Sep 2026"). A chore cannot declare its own title. Consumer must change: take the Copier update and regenerate `.template-parity.json`. An app's own test that finds a chore, a role or that date by the old text expects the new one.
+
 Need: a figure looks the same wherever the kit draws it (consumer: a household app). `@poodle64/ui` 2026.12.35 draws the figures of `BarRow`, `FactGrid`, `SearchResults` and the facet rail in the text face with tabular numerals. Identifiers and code keep monospace. Consumer must change: `pnpm update @poodle64/ui`.
 
 Need: a caller that catches `VendError` is not killed by the network under it (consumer: a household app, whose chores met an unhandled transport error when the broker stalled). A request to the broker that gets no usable answer (refused, reset, timed out, unreadable, or not JSON) raises `VendError` with the cause chained, after the same three attempts as before. It raised httpx's own error. Consumer must change: take the Copier update and regenerate `.template-parity.json`. Code that caught `httpx` errors around `vend`, `vend_envelope` or `relay_fetch` catches `VendError` instead.

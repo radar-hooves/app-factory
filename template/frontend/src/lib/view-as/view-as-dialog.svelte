@@ -50,7 +50,7 @@
 					checked={kept.includes(name)}
 					onCheckedChange={(on) => toggle(name, on === true)}
 				/>
-				<Label for="view-as-{name}" class="font-mono text-sm">{name}</Label>
+				<Label for="view-as-{name}" class="text-sm">{name}</Label>
 			</li>
 		{/each}
 	</ul>
