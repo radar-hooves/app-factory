@@ -1,4 +1,4 @@
-"""A clean merge lands without the installed frontend; a commit and a resolved merge are checked."""
+"""The frontend hooks run at a commit and a merge; only a clean merge passes them without the frontend installed."""
 
 import json
 import os
@@ -22,6 +22,7 @@ TEMPLATE_HOOKS = {
     "design-drift",
 }
 DESKTOP_HOOKS = {"svelte-check", "stylelint", "check-ui-drift", "check-design-craft"}
+NOTICE = "the frontend is not installed, so this check did not run on the merge"
 
 
 def needs_install(app: Path, entry: str) -> bool:
@@ -48,7 +49,7 @@ def needs_install(app: Path, entry: str) -> bool:
     ],
     ids=["app", "desktop"],
 )
-def test_only_a_clean_merge_skips_the_frontend_hooks(
+def test_only_a_clean_merge_passes_without_the_frontend(
     tmp_path: Path, answers: dict[str, str], frontend: str, expected: set[str]
 ) -> None:
     app = render(**answers)
@@ -64,6 +65,7 @@ def test_only_a_clean_merge_skips_the_frontend_hooks(
         "GIT_AUTHOR_EMAIL": "t@example.invalid",
         "GIT_COMMITTER_NAME": "t",
         "GIT_COMMITTER_EMAIL": "t@example.invalid",
+        "GIT_EDITOR": "true",
         # pnpm would otherwise install before running a script.
         "pnpm_config_verify_deps_before_run": "false",
         "npm_config_verify_deps_before_run": "false",
@@ -90,7 +92,9 @@ def test_only_a_clean_merge_skips_the_frontend_hooks(
     def refused(*cmd: str) -> None:
         head = run("git", "rev-parse", "HEAD").stdout
         done = run(*cmd, ok=False)
-        assert set(re.findall(r"- hook id: (\S+)", done.stdout + done.stderr)) == expected
+        # A verbose hook names its id when it passes too.
+        failed = r"- hook id: (\S+)\n(?:- duration: .*\n)?- (?:exit code|files were modified)"
+        assert set(re.findall(failed, done.stdout + done.stderr)) == expected
         assert run("git", "rev-parse", "HEAD").stdout == head
 
     run("git", "init", "-qb", "main")
@@ -115,7 +119,14 @@ def test_only_a_clean_merge_skips_the_frontend_hooks(
     run("git", "commit", "-qam", "main")
     run("uvx", "pre-commit", "install")
 
-    run("git", "merge", "--no-edit", "clean")
+    installed = tmp_path / frontend / "node_modules"
+    installed.mkdir()
+    refused("git", "merge", "--no-edit", "clean")
+    run("git", "merge", "--abort")
+    shutil.rmtree(installed)
+
+    done = run("git", "merge", "--no-edit", "clean")
+    assert (done.stdout + done.stderr).count(NOTICE) == len(expected)
     assert len(run("git", "rev-list", "--parents", "-1", "HEAD").stdout.split()) == 3
 
     run("git", "merge", "clash", ok=False)
@@ -125,6 +136,7 @@ def test_only_a_clean_merge_skips_the_frontend_hooks(
         (tmp_path / path).write_text(re.sub(r"<<<<<<<.*?>>>>>>> clash\n", "/* both */\n", text, flags=re.S))
     run("git", "add", "-A")
     refused("git", "commit", "--no-edit")
+    refused("git", "merge", "--continue")
     run("git", "merge", "--abort")
 
     edit(5, "ordinary")

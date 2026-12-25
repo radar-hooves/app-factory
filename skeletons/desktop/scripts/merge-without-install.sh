@@ -1,0 +1,1 @@
+../../../template/frontend/scripts/merge-without-install.sh
