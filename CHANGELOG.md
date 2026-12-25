@@ -6,7 +6,7 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
-Need: a runner under load delays a change and does not cancel it (consumer: every app that calls the pipeline). The `plan` job has 30 minutes, and the step that builds or deploys in the `build` and `deploy` jobs has 90, inside those jobs' own 90. Consumer must change: nothing.
+Need: a slow checkout delays the plan and does not cancel it (consumer: every app that calls the pipeline). The `plan` job's limit is 30 minutes. Consumer must change: nothing.
 
 Need: a list row's menu sits beside the row on a phone, and a list ends where the section above it does (consumer: a household app). `@poodle64/ui` 2026.12.34 does both for `RecordList` and `Ledger`, and a phone's `Ledger` row menu can now be tapped. Consumer must change: `pnpm update @poodle64/ui`, and remove the app's own size rule for a row's menu.
 

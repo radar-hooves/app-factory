@@ -489,7 +489,7 @@ jobs:
           args: ${{ join(matrix.deploy.markers, ' ') }}
         env:
           GH_TOKEN: ${{ github.token }}
-      - timeout-minutes: 90
+      - timeout-minutes: 55
         uses: radar-hooves/app-factory/.github/actions/change@main
         with:
           step: image
@@ -550,7 +550,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
       # supacrawl's 9 GB image takes about 35 minutes to build, smoke and push.
-      - timeout-minutes: 90
+      - timeout-minutes: 55
         uses: radar-hooves/app-factory/.github/actions/change@main
         with:
           step: ${{ matrix.deploy.kind }}
