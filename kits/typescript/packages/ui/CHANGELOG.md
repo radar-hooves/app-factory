@@ -14,7 +14,7 @@ Need: a desktop app's Settings says what the app knows about updates (consumer: 
 
 ### Consumer must change
 
-Nothing in code. A window that shows or installs an update needs `core:default`, `updater:default` and `process:allow-restart` in its capability.
+Nothing in code. A window that shows or installs an update needs `core:default`, `telemetry:default`, `updater:default` and `process:allow-restart` in its capability.
 
 ## [2026.12.32] - 2026-12-25
 
