@@ -205,9 +205,7 @@ def test_a_request_that_dies_after_the_attest_is_a_vend_error_too(
     assert isinstance(excinfo.value.__cause__, failure)
 
 
-def test_a_transport_errors_own_text_stays_out_of_the_message(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_a_transport_errors_own_text_stays_out_of_the_message(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """httpx can quote a request header in its error, and callers log and store a `VendError`."""
     _with_key(tmp_path, monkeypatch)
 
