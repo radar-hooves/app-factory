@@ -48,7 +48,7 @@
 							>
 								<span class="truncate">{option.label ?? option.value}</span>
 								{#if option.count !== undefined}
-									<span class="text-muted-foreground font-mono text-xs tabular-nums">
+									<span class="text-muted-foreground text-xs tabular-nums">
 										{option.count}
 									</span>
 								{/if}

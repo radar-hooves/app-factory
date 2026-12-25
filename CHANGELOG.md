@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: a figure looks the same wherever the kit draws it (consumer: a household app). `@poodle64/ui` 2026.12.35 draws the figures of `BarRow`, `FactGrid`, `SearchResults` and the facet rail in the text face with tabular numerals. Identifiers and code keep monospace. Consumer must change: `pnpm update @poodle64/ui`.
+
 Need: a caller that catches `VendError` is not killed by the network under it (consumer: a household app, whose chores met an unhandled transport error when the broker stalled). A request to the broker that gets no usable answer (refused, reset, timed out, unreadable, or not JSON) raises `VendError` with the cause chained, after the same three attempts as before. It raised httpx's own error. Consumer must change: take the Copier update and regenerate `.template-parity.json`. Code that caught `httpx` errors around `vend`, `vend_envelope` or `relay_fetch` catches `VendError` instead.
 
 Need: a slow checkout delays the plan and does not cancel it (consumer: every app that calls the pipeline). The `plan` job's limit is 30 minutes. Consumer must change: nothing.

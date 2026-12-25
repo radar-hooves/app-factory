@@ -12,7 +12,7 @@
 		label: string;
 		/** The value. A long one (a sentence, an address) spans the row. */
 		value: string;
-		/** Render the value in the figures' face: mono, tabular. */
+		/** The value is a figure: tabular numerals, in the text face. */
 		numeric?: boolean;
 		/**
 		 * This fact was actually placed somewhere on the page. Only then does
@@ -80,7 +80,7 @@
 			<dt class="ds-label">
 				{fact.label}
 			</dt>
-			<dd class={cn('mt-1 break-words', fact.numeric && 'font-mono tabular-nums')}>
+			<dd class={cn('mt-1 break-words', fact.numeric && 'tabular-nums')}>
 				{#if fact.hasEvidence}
 					<button
 						type="button"

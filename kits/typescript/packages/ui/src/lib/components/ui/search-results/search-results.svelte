@@ -100,7 +100,7 @@
 		{/if}
 	{:else}
 		<p class="text-muted-foreground text-sm">
-			<span class="font-mono tabular-nums">{shownTotal}</span>
+			<span class="tabular-nums">{shownTotal}</span>
 			result{shownTotal === 1 ? '' : 's'}{query ? ` for “${query}”` : ''}
 		</p>
 
@@ -173,7 +173,7 @@
 
 						{#if result.score !== undefined}
 							<span
-								class="text-muted-foreground mt-0.5 flex-none font-mono text-xs tabular-nums"
+								class="text-muted-foreground mt-0.5 flex-none text-xs tabular-nums"
 								aria-label="Relevance {pct(result.score)} percent"
 							>
 								{pct(result.score)}%

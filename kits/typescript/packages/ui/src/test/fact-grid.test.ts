@@ -1,9 +1,8 @@
 /**
  * The `fact-grid` primitive.
  *
- * The claims that matter: a numeric fact renders in the figures' face and a
- * plain-words one does not (the whole reason this exists beside StatList,
- * whose value is unconditionally mono); a long value — a sentence, an
+ * The claims that matter: a numeric fact renders in tabular numerals and a
+ * plain-words one does not; a long value — a sentence, an
  * address — spans the row rather than being squeezed into one grid cell
  * beside three empty neighbours; and a fact with evidence on the page (only
  * that one, never an un-placed neighbour) becomes a pointable control tied
@@ -30,16 +29,17 @@ describe('FactGrid renders each fact as an eyebrow over a value', () => {
 		expect(screen.getByText('Aldi')).toBeInTheDocument();
 	});
 
-	it('renders a numeric fact in the mono/tabular face', () => {
+	it('renders a numeric fact in tabular numerals, in the text face', () => {
 		const facts: Fact[] = [{ key: 'a', label: 'Total', value: '175.98', numeric: true }];
 		render(FactGrid, { props: { facts } });
-		expect(screen.getByText('175.98').className).toContain('font-mono');
+		expect(screen.getByText('175.98').className).toContain('tabular-nums');
+		expect(screen.getByText('175.98').className).not.toContain('font-mono');
 	});
 
-	it('does not put a plain-words fact in the mono face', () => {
+	it('leaves the numerals of a plain-words fact proportional', () => {
 		const facts: Fact[] = [{ key: 'a', label: 'Payee', value: 'Aldi' }];
 		render(FactGrid, { props: { facts } });
-		expect(screen.getByText('Aldi').className).not.toContain('font-mono');
+		expect(screen.getByText('Aldi').className).not.toContain('tabular-nums');
 	});
 
 	it('does not span a short value across the row', () => {

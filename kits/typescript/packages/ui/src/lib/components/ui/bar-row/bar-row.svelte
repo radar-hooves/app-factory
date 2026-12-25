@@ -38,5 +38,5 @@
 	<span class="bg-surface-3 h-2 overflow-hidden rounded-full">
 		<span class="block h-full rounded-full" style="width: {clampedPct}%; background: {color}"></span>
 	</span>
-	<span class="ds-tabular text-muted-foreground text-right font-mono text-sm">{value}</span>
+	<span class="ds-tabular text-muted-foreground text-right text-sm">{value}</span>
 </div>
