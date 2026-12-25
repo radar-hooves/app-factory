@@ -8,7 +8,7 @@
 	 * It never takes focus by itself, so on a phone the sheet it opens in shows
 	 * the filters and the keyboard comes only when the box is tapped.
 	 */
-	import { tick, type Snippet } from 'svelte';
+	import { tick, untrack, type Snippet } from 'svelte';
 	import Panel from '../panel/panel.svelte';
 	import FieldPicker from './find-field.svelte';
 	import Segmented from '../segmented/segmented.svelte';
@@ -99,10 +99,19 @@
 	let body = $state<HTMLElement | null>(null);
 	let opener: HTMLElement | null = null;
 
+	const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+	/** The saved search of this name: the exact one, else one that differs only in case. */
 	const named = (label: string) =>
-		saved.find((s) => s.label.toLowerCase() === label.trim().toLowerCase());
-	const replaced = $derived(named(name));
-	const taken = $derived(!!named(newName) && named(newName)?.id !== renaming);
+		saved.find((s) => s.label === label) ?? saved.find((s) => same(s.label, label));
+	const replaced = $derived(named(name.trim()));
+	// No rename makes a pair differing only in case; one already in a pair keeps its name.
+	const taken = $derived.by(() => {
+		const label = newName.trim();
+		const own = saved.find((s) => s.id === renaming)?.label ?? '';
+		return saved.some(
+			(s) => s.id !== renaming && (s.label === label || (same(s.label, label) && !same(own, label)))
+		);
+	});
 
 	function save() {
 		const label = name.trim();
@@ -124,6 +133,20 @@
 		const next = selector ? body?.querySelector<HTMLElement>(selector) : null;
 		(next ?? body)?.focus();
 	}
+
+	// The page may take its time to remove a chip or a saved search: if the one
+	// holding focus goes, focus stays in Find.
+	$effect.pre(() => {
+		void applied.map((a) => a.key);
+		void saved.map((s) => s.id);
+		const had = document.activeElement as HTMLElement | null;
+		if (!had || !untrack(() => body)?.contains(had)) return;
+		tick().then(() => {
+			const now = document.activeElement;
+			if (had.isConnected || (now && !now.contains(body))) return;
+			refocus(had.dataset.slot === 'find-applied' ? '[data-slot="find-applied"]' : undefined);
+		});
+	});
 
 	function rename(s: FindSaved) {
 		const label = newName.trim();
@@ -215,9 +238,9 @@
 							type="button"
 							class="border-primary bg-primary/10 focus-visible:ring-ring inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-full border px-2.5 py-1 text-left text-xs focus-visible:ring-1 focus-visible:outline-none pointer-coarse:min-h-11"
 							aria-label="Remove filter: {a.label}"
-							onclick={() => {
+							onclick={(e) => {
+								e.currentTarget.focus();
 								onunapply?.(a.key);
-								refocus('[data-slot="find-applied"]');
 							}}
 							data-slot="find-applied"
 						>

@@ -194,3 +194,90 @@ describe('saved searches', () => {
 		expect(onsave).toHaveBeenCalledExactlyOnceWith('Last year', 'two');
 	});
 });
+
+describe('saved names that differ only in case', () => {
+	const pair = [
+		{ id: 'one', label: 'Tax' },
+		{ id: 'two', label: 'tax' }
+	];
+
+	it('saves over the exact name first', async () => {
+		const onsave = vi.fn();
+		render(Find, { saved: pair, onsave, query: 'rates' });
+		await fireEvent.click(screen.getByRole('button', { name: 'Save this search' }));
+		await fireEvent.input(screen.getByRole('textbox', { name: 'Name this search' }), { target: { value: 'tax' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Replace' }));
+		expect(onsave).toHaveBeenCalledExactlyOnceWith('tax', 'two');
+	});
+
+	it.each([
+		['tax', false],
+		['TAX', false],
+		['Tax', true]
+	])('renaming one of the pair to %s is refused: %s', async (to, refused) => {
+		render(Find, { saved: pair, onrename: () => {} });
+		await fireEvent.keyDown(screen.getByRole('button', { name: 'Actions for tax' }), { key: 'Enter' });
+		await fireEvent.click(await screen.findByRole('menuitem', { name: 'Rename' }));
+		await fireEvent.input(await screen.findByRole('textbox', { name: 'New name for tax' }), { target: { value: to } });
+		expect(screen.getByRole('button', { name: 'Rename' }).hasAttribute('disabled')).toBe(refused);
+	});
+});
+
+describe('focus when the page removes late', () => {
+	const chips = [
+		{ key: 'amount', label: 'Amount over 100' },
+		{ key: 'payee', label: 'Payee is not Acme' }
+	];
+	const find = () => document.querySelector('[data-slot="find"]')!;
+	const later = (run: () => void) => setTimeout(run, 50);
+	const gone = (el: HTMLElement) => waitFor(() => expect(el.isConnected).toBe(false));
+	const elsewhere = () => document.body.appendChild(document.createElement('input'));
+
+	function unapply(applied = chips) {
+		const view = render(Find, {
+			applied,
+			onunapply: (key: string) => later(() => view.rerender({ applied: applied.filter((a) => a.key !== key) }))
+		});
+		const chip = screen.getByRole('button', { name: 'Remove filter: Amount over 100' });
+		fireEvent.click(chip);
+		return chip;
+	}
+
+	async function remove() {
+		const view = render(Find, {
+			saved,
+			onremove: (id: string) => later(() => view.rerender({ saved: saved.filter((s) => s.id !== id) }))
+		});
+		const button = screen.getByRole('button', { name: 'Remove Last year' });
+		await fireEvent.click(button);
+		const dialog = await screen.findByRole('alertdialog');
+		await fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+		return button;
+	}
+
+	it('stays in Find after the only chip goes', async () => {
+		await gone(unapply([chips[0]!]));
+		await waitFor(() => expect(find()).toContainElement(document.activeElement as HTMLElement));
+	});
+
+	it('moves to the chip that is left', async () => {
+		await gone(unapply());
+		await waitFor(() => expect(screen.getByRole('button', { name: /Payee/ })).toHaveFocus());
+	});
+
+	it('stays in Find after a saved search goes', async () => {
+		await gone(await remove());
+		await waitFor(() => expect(find()).toContainElement(document.activeElement as HTMLElement));
+	});
+
+	it.each(['chip', 'saved search'])('leaves someone who moved on where they are (%s)', async (what) => {
+		const control = what === 'chip' ? unapply() : await remove();
+		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+		const input = elsewhere();
+		input.focus();
+		await gone(control);
+		await new Promise((r) => setTimeout(r, 20));
+		expect(input).toHaveFocus();
+		input.remove();
+	});
+});
