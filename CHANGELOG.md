@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: a change to a runner's `buildkitd.default.toml` reaches the `household` builder on the next image build (consumer: a runner host's configuration). With `CONTAINER_CGROUP_PARENT` set, the builder's label holds the file's checksum, and a difference replaces it as a moved slice does: cache kept, never under a running build. A host with that file replaces its builder once. Without the variable nothing changes. Consumer must change: nothing.
+
 Need: a slow checkout delays the plan and does not cancel it (consumer: every app that calls the pipeline). The `plan` job's limit is 30 minutes. Consumer must change: nothing.
 
 Need: a list row's menu sits beside the row on a phone, and a list ends where the section above it does (consumer: a household app). `@poodle64/ui` 2026.12.34 does both for `RecordList` and `Ledger`, and a phone's `Ledger` row menu can now be tapped. Consumer must change: `pnpm update @poodle64/ui`, and remove the app's own size rule for a row's menu.
