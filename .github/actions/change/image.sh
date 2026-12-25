@@ -253,17 +253,21 @@ if [ "$phase" != release ]; then
   if [ -n "$want" ]; then
     # buildx stores a cgroup-parent driver option but does not apply it under the systemd cgroup driver, so with
     # CONTAINER_CGROUP_PARENT set the builder is a buildkitd this script starts itself in that slice, under the
-    # same container and state volume, and a builder sitting elsewhere is replaced once, its cache kept.
+    # same container and state volume. Its label holds the checksum of the runner's buildkitd.default.toml it
+    # started with (empty for none); a builder in another slice or on other config is replaced, its cache kept.
     # Builds hold the builder's lock shared; the replacing job takes it exclusive without waiting, so a
     # replacement never lands under a running build (the host converges on a later build instead).
     if [ -d "$locks" ] && command -v flock >/dev/null; then exec 8>"$locks/builder-$builder.lock"; lk=1; else lk=; fi
-    cur=$(docker inspect -f '{{.HostConfig.CgroupParent}}' "$bk" 2>/dev/null) || cur=
-    if [ "$cur" != "$want" ] || ! docker buildx inspect "$builder" >/dev/null 2>&1; then
+    bxdir=${BUILDX_CONFIG:-$HOME/.docker/buildx}
+    toml=$bxdir/buildkitd.default.toml sum='' mount=()
+    if [ -f "$toml" ]; then
+      sum=$(sha256sum <"$toml")
+      mount=(-v "$toml:/etc/buildkit/buildkitd.toml:ro")
+    fi
+    cur=$(docker inspect -f '{{.HostConfig.CgroupParent}} {{index .Config.Labels "household.buildkitd-config"}}' "$bk" 2>/dev/null) || cur=
+    if [ "$cur" != "$want $sum" ] || ! docker buildx inspect "$builder" >/dev/null 2>&1; then
       if [ -z "$lk" ] || flock -x -n 8; then
-        bxdir=${BUILDX_CONFIG:-$HOME/.docker/buildx}
         mkdir -p "$bxdir/instances"
-        mount=()
-        [ ! -f "$bxdir/buildkitd.default.toml" ] || mount=(-v "$bxdir/buildkitd.default.toml:/etc/buildkit/buildkitd.toml:ro")
         # buildx refuses its default buildkitd config for a remote driver: create the builder through a view of
         # its store without that file (the builder's own config is the mount above).
         view=$(mktemp -d)
@@ -271,6 +275,7 @@ if [ "$phase" != release ]; then
         docker buildx rm "$builder" --keep-state >/dev/null 2>&1 || true
         docker rm -f "$bk" >/dev/null 2>&1 || true
         docker run -d --name "$bk" --privileged --network host --cgroup-parent "$want" \
+          --label "household.buildkitd-config=$sum" \
           -v "${bk}_state:/var/lib/buildkit" "${mount[@]}" --restart unless-stopped \
           moby/buildkit:buildx-stable-1 --allow-insecure-entitlement=network.host >/dev/null &&
           BUILDX_CONFIG=$view docker buildx create --name "$builder" --driver remote "docker-container://$bk" >/dev/null ||

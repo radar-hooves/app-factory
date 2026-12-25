@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import subprocess
@@ -932,6 +933,13 @@ STUB = r"""#!/usr/bin/env bash
 s=$STUB last=${*: -1}
 echo "${0##*/} $*" >>"$s/calls"
 case "${0##*/} $1 $2 $3" in
+  "docker inspect -f {{.HostConfig.CgroupParent}}"*) cat "$s/builder" 2>/dev/null ;;
+  "docker run -d"*)
+    while [ $# -gt 0 ]; do
+      case $1 in --cgroup-parent) parent=$2 ;; --label) label=${2#*=} ;; esac
+      shift
+    done
+    echo "$parent $label" >"$s/builder" ;;
   "docker ps"*) cut -f1 "$s/boxes" ;;
   "docker inspect"*)
     awk -F'\t' -v i="$STUB_REF:latest" 'BEGIN {OFS = FS} {print i, $2, "healthy", $1, 0, "img-" $2, $3, "/box-" $1, $4, $5 == "adhoc" ? "" : "app"}' "$s/boxes" ;;
@@ -1021,6 +1029,38 @@ def test_image_publishes_and_leaves_a_source_run_container_to_its_host(host, lab
     assert after == [(old if lab else new, lab) for lab in labels]
     assert ("for this host to adopt in its 1" in r.stdout) == ("true" in labels)
     assert ("healthy on this host" in r.stdout) == ("" in labels)
+
+
+def test_image_replaces_the_builder_when_its_config_moves_and_never_under_a_build(host, tmp_path):
+    old, new, image = host
+    bx, locks = tmp_path / "buildx", tmp_path / "locks"
+    bx.mkdir()
+    locks.mkdir()
+    image.env.update(CONTAINER_CGROUP_PARENT="ci.slice", BUILDX_CONFIG=str(bx), CHANGE_LOCKS=str(locks))
+    toml, builder = bx / "buildkitd.default.toml", tmp_path / "stub" / "builder"
+
+    def runs() -> list[str]:
+        r, _, _, calls = image([(old, "")], old, new, "build")
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert any(c.startswith("docker buildx build") for c in calls)
+        assert not any(c.startswith("docker volume") for c in calls)
+        return [c for c in calls if c.startswith("docker run")]
+
+    builder.write_text("ci.slice \n")  # started before the label, on a host with no file
+    assert runs() == []
+    toml.write_text("a\n")
+    (run,) = runs()
+    assert "-v buildx_buildkit_household0_state:/var/lib/buildkit" in run
+    assert f"-v {toml}:/etc/buildkit/buildkitd.toml:ro" in run
+    assert runs() == []
+    toml.write_text("b\n")
+    with open(locks / "builder-household.lock", "w") as held:
+        fcntl.flock(held, fcntl.LOCK_SH)  # a running build
+        assert runs() == []
+    assert len(runs()) == 1
+    toml.unlink()
+    (run,) = runs()
+    assert "buildkitd.toml" not in run
 
 
 def test_image_build_takes_the_netrc_from_the_keyring_not_a_file(host, tmp_path):

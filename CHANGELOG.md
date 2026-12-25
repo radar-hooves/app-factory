@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: a change to a runner's `buildkitd.default.toml` reaches the `household` builder on the next image build (consumer: a runner host's configuration). With `CONTAINER_CGROUP_PARENT` set, the builder's label holds the file's checksum, and a difference replaces it as a moved slice does: cache kept, never under a running build. A host with that file replaces its builder once. Without the variable nothing changes. Consumer must change: nothing.
+
 Need: the factory's own pages say things in the same words and forms as the rest of an app (consumer: a household app). The chores page names a chore by its key in words ("Sweep orphans"), the members page writes roles as words ("Owner", "You are an owner"), "View as colleague" lists entitlements in the text face, and the chat page's "Checked against the open record" date is `formatDate`'s ("30 Sep 2026"). A chore cannot declare its own title. Consumer must change: take the Copier update and regenerate `.template-parity.json`. An app's own test that finds a chore, a role or that date by the old text expects the new one.
 
 Need: a figure looks the same wherever the kit draws it (consumer: a household app). `@poodle64/ui` 2026.12.35 draws the figures of `ArcGauge`, `BarRow`, `FactGrid`, `SearchResults` and the facet rail in the text face with tabular numerals. Identifiers and code keep monospace. Consumer must change: `pnpm update @poodle64/ui`.
