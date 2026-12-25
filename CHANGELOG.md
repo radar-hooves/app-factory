@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: a slow checkout delays the plan and does not cancel it (consumer: every app that calls the pipeline). The `plan` job's limit is 30 minutes. Consumer must change: nothing.
+
 Need: a list row's menu sits beside the row on a phone, and a list ends where the section above it does (consumer: a household app). `@poodle64/ui` 2026.12.34 does both for `RecordList` and `Ledger`, and a phone's `Ledger` row menu can now be tapped. Consumer must change: `pnpm update @poodle64/ui`, and remove the app's own size rule for a row's menu.
 
 Need: a member whose suite passed is not tested again on the same inputs, whatever else that run did (consumer: every app that calls the change pipeline). The evidence is the step that ran the suite, `suite` in a member or library leg and `suite passed:`/`suite failed:` in a group's, never a job's or a run's status. A red run, a cancelled one and a library's own leg now count. A later run skips the suite only when the plan from that run's commit to its own reaches neither the member nor a workspace member it depends on, and the newest such verdict decides, so a suite that failed there runs again. Legs that ran before this change carry no such step, so each member is tested once more. Consumer must change: nothing.
