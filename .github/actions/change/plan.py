@@ -31,9 +31,6 @@ IGNORED = re.compile(
     r"|\.canonical-exceptions|\.template-parity\.json)"
 )
 SMOKE = ".github/image-smoke.sh"
-GATE = "scripts/check-layout-gate.mjs"
-# The layout gate checks the committed record on any Linux unit. A member's own `test_on` wins.
-GATE_RUNNERS = ["self-hosted", "household", "linux"]
 # A repo with no recognised manifest declares its one test command here: `test = "..."`.
 DECLARED = ".github/change.toml"
 SYSTEM = "system-packages.txt"  # the factory image's apt list
@@ -1224,21 +1221,6 @@ def plan(
             moved = package_manager(base) != package_manager(head)
             if moved and owner("package.json") is not m:
                 why.append("package.json packageManager")
-        if m.toolchain == "pnpm" and join(m.path, GATE) in tree(repo, head):
-            # Its layout gate draws pages against the app's own backend: a change to another
-            # member's source can redraw them, so the gate runs before main does.
-            tests += [
-                f"layout gate: {p} changes what it draws"
-                for p in cap(
-                    [
-                        p
-                        for p in paths
-                        if not IGNORED.fullmatch(p)
-                        and owner(p) not in (None, m)
-                        and not within(p, join(owner(p).path, "tests"))
-                    ]
-                )
-            ]
         if m.toolchain == "gradle":
             # A catalog whose moved entries the plan follows tests only the members naming them.
             cat = join(m.lock, CATALOG)
@@ -1407,12 +1389,9 @@ def plan(
         row = {
             k: getattr(m, k) for k in ("name", "path", "toolchain", "library", "deploy", "mcp")
         }
-        gate = join(m.path, GATE)
-        gated = m.toolchain == "pnpm" and gate in tree(repo, head)
         out.append(
             row
             | {
-                "gated": gated,
                 "test": test,
                 "deploy_now": ship and m.deploy != "none",
                 "build_on": runners(m.change or {}, "build_on"),
@@ -1420,15 +1399,6 @@ def plan(
                 "workers": workers(m.change or {}),
                 "fast": quick,
                 "select": " ".join(select or ()),
-                **(
-                    {
-                        "layout_on": runners(m.change, "test_on")
-                        if "test_on" in (m.change or {})
-                        else GATE_RUNNERS
-                    }
-                    if gated
-                    else {}
-                ),
                 **(
                     {
                         "test_on": runners(

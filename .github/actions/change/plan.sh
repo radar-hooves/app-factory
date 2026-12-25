@@ -205,7 +205,6 @@ lib_ships=$(jq -c --argjson s "$ship" '. as $p | [.libraries[] as $n | $p.member
   echo "groups=$(jq -c .groups <<<"$split")"
   echo "carriers=$(jq -c .carriers <<<"$split")"
   echo "carrier_groups=$(jq -c .carrier_groups <<<"$split")"
-  echo "layouts=$(jq -c '[.members[] | select(.test and .gated) | . + {leg: "layout", test_on: .layout_on}]' <<<"$plan")"
   echo "libraries=$(jq -c '[.libraries[] as $n | .members[] | select(.name == $n)]' <<<"$plan")"
   echo "sweeps=$(jq -c '[.libraries[] as $n | .members[] | select(.name == $n and .test and (.swept | not))]' <<<"$plan")"
   echo "deploys=$deploys"

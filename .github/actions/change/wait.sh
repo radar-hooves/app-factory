@@ -23,24 +23,11 @@ state() {
         elif .done and .conclusion != null and .conclusion != "success" then "failed"
         else "running" end' | sort -u
 }
-# A gated member's `layout <name>` job, when this run has one, is part of its pass: ok, failed or running.
-layout() {
-  gh api --paginate "$api/jobs?per_page=100&filter=latest" --jq '.jobs[] | select(.name | sub("^[^ ]+ / "; "") | startswith("layout ")) | {n: (.name | sub("^[^ ]+ / layout "; "")), done: (.status == "completed"), conclusion}' |
-    jq -r --arg m "${1#passed-}" 'select((.n | gsub("[^A-Za-z0-9._-]"; "_")) == $m)
-      | if .done and .conclusion == "success" then "ok" elif .done and .conclusion != null then "failed" else "running" end' | sort -u
-}
 for m in "${@:2}"; do
   while s=$(state "$m"); ! grep -qx passed <<<"$s"; do
     if [ "$s" = failed ]; then die "${m#*-} finished its leg without passing, so this does not ship"; fi
     [ "$SECONDS" -lt "$deadline" ] || die "gave up after 25 min waiting for ${m#*-}'s leg"
     sleep 20
   done
-  if [[ $m == passed-* ]]; then
-    while l=$(layout "$m"); [ "$l" = running ]; do
-      [ "$SECONDS" -lt "$deadline" ] || die "gave up after 25 min waiting for ${m#*-}'s layout gate"
-      sleep 20
-    done
-    [ "$l" != failed ] || die "${m#*-}'s layout gate failed, so this does not ship"
-  fi
   note "${m#*-} passed its leg"
 done

@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: an app's change goes live without a verdict from any model or account (consumer: every stamped app). The change pipeline has no `layout` job, and the `wait` step no longer reads one. A deploy waits for every other leg as before. A backend-only change no longer adds the frontend's leg, which ran only for that check. A declared `change.reads` still does. Consumer must change: nothing. An app on an older template that still carries the check passes unchanged.
+
 Need: a failed read is said, with a retry, and a long value or a wide list stays usable (consumer: a household app). `@poodle64/ui` 2026.12.32, the stamp's new floor: `ErrorState` takes `onretry`, a select's long value truncates, a `RecordList` or `Ledger` takes a tool page's whole frame, and a long record name no longer pushes the bar. A persona page, a shared answer and a chore's run history that could not be read say so with "Try again", where they said "Nothing to ask here", "This answer is not shared" and "No runs recorded"; past questions offer the same. `describeApiError` turns a server's bare "Internal Server Error" into a sentence. Consumer must change: take the Copier update, `pnpm update @poodle64/ui` and regenerate `.template-parity.json`. To move hand-written retry buttons to the prop, see the kit's CHANGELOG.
 
 Need: a write is sent once when a reused connection drops (consumer: every app that calls a vendor). The template asks for `api-common` 2026.12.24053749, the first version that does. Consumer must change: take the Copier update and `uv lock --upgrade-package api-common`.
