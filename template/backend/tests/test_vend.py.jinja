@@ -177,12 +177,47 @@ def test_a_broker_that_refuses_twice_then_answers_is_ridden_out(
 def test_a_broker_that_never_answers_fails_after_three_attempts(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """A caller that catches `VendError` is not killed by the network underneath it."""
     _with_key(tmp_path, monkeypatch)
     handler = _vend_flow(refuse=99)
     _through_transport(monkeypatch, handler)
-    with pytest.raises(httpx.ConnectError):
+    with pytest.raises(VendError, match=r"/v1/attest/challenge.*ConnectError") as excinfo:
         vend_module.vend("example-credential", "f")
+    assert isinstance(excinfo.value.__cause__, httpx.ConnectError)
     assert handler.seen["n"] == 3
+
+
+@pytest.mark.parametrize("failure", [httpx.ReadTimeout, httpx.ReadError, httpx.DecodingError])
+def test_a_request_that_dies_after_the_attest_is_a_vend_error_too(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: type[httpx.RequestError]
+) -> None:
+    _with_key(tmp_path, monkeypatch)
+    answer = _vend_flow(refuse=0)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "/v1/credentials/" in request.url.path:
+            raise failure("stalled", request=request)
+        return answer(request)
+
+    _through_transport(monkeypatch, handler)
+    with pytest.raises(VendError) as excinfo:
+        vend_module.vend("example-credential", "f")
+    assert isinstance(excinfo.value.__cause__, failure)
+
+
+@pytest.mark.parametrize("path", ["/v1/attest/challenge", "/v1/credentials/example-credential"])
+def test_an_answer_that_is_not_json_is_a_vend_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, path: str) -> None:
+    """A proxy or a sign-in page answering 200 in the broker's place."""
+    _with_key(tmp_path, monkeypatch)
+    answer = _vend_flow(refuse=0)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, text="<html></html>") if request.url.path == path else answer(request)
+
+    _through_transport(monkeypatch, handler)
+    with pytest.raises(VendError) as excinfo:
+        vend_module.vend("example-credential", "f")
+    assert isinstance(excinfo.value.__cause__, ValueError)
 
 
 def test_a_5xx_is_retried_then_answers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
