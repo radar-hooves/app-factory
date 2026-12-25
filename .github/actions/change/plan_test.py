@@ -2990,10 +2990,12 @@ def jobs_plan(repo: Path, base: str, head: str, tmp: Path, *runs: tuple[str, lis
     cases = "".join(
         f"""  *runs/{200 + i}/jobs*) while [ "$1" != --jq ]; do shift; done; echo '{json.dumps({"jobs": [
             {"name": f"change / {n}", "conclusion": c, "steps": [{"name": s, "conclusion": sc} for s, sc in steps]}
-            for n, c, steps in jobs
+            for n, c, steps in jobs or []
         ]})}' | jq -r "$2";;\n"""
         for i, (_, jobs) in enumerate(runs)
+        if jobs is not None
     )
+    cases += "".join(f"  *runs/{200 + i}/jobs*) exit 1;;\n" for i, (_, jobs) in enumerate(runs) if jobs is None)
     gh = f"""case "$*" in
   *branch=main*) echo '100 {base} push success';;
   *status=completed*) while [ "$1" != --jq ]; do shift; done; echo '{json.dumps({"workflow_runs": rows})}' | jq -r "$2";;
@@ -3139,3 +3141,11 @@ def test_a_library_whose_suite_is_reused_is_still_swept(mono, tmp_path):
     branch = change(repo, {"packages/lib/lib.py": "x = 2\n"})
     out = jobs_plan(repo, base, branch, tmp_path, (branch, [suite("lib", job="library")]))
     assert [m["name"] for m in json.loads(out["sweeps"])] == ["lib"]
+
+
+def test_an_unreadable_newer_run_lets_no_older_pass_answer(two, tmp_path):
+    repo, base, branch = two
+    run(repo, "git", "commit", "-q", "--allow-empty", "-m", "again")
+    head = run(repo, "git", "rev-parse", "HEAD").strip()
+    out = jobs_plan(repo, base, head, tmp_path, (head, None), (branch, [suite("a"), suite("b")]))
+    assert {"a", "b"} <= suites(out)
