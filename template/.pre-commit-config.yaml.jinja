@@ -167,10 +167,12 @@ repos:
   # paths relative to the repo root, hence ${@#frontend/}.
   - repo: local
     hooks:
+      # pre-commit stage only: a clean merge (pre-merge-commit) lands from a checkout with no node_modules.
       - id: prettier
         name: 'frontend - Format with prettier'
         entry: bash -c 'cd frontend && exec node_modules/.bin/prettier --write --ignore-unknown "${@#frontend/}"' --
         language: system
+        stages: [pre-commit]
         files: '^frontend/.*\.(svelte|ts|js|mjs|cjs|css|json|html)$'
 
   # Stylelint is the CSS half of the same job, and it is here because CI runs it
@@ -191,11 +193,13 @@ repos:
         name: 'frontend - Lint CSS with stylelint'
         entry: bash -c 'cd frontend && exec node_modules/.bin/stylelint --fix "${@#frontend/}"' --
         language: system
+        stages: [pre-commit]
         files: '^frontend/.*\.css$'
       - id: stylelint-svelte
         name: 'frontend - Lint Svelte styles with stylelint'
         entry: bash -c 'cd frontend && exec node_modules/.bin/stylelint "${@#frontend/}"' --
         language: system
+        stages: [pre-commit]
         files: '^frontend/.*\.svelte$'
 
   # ESLint is the third instance of the lesson stylelint's comment records, and
@@ -217,6 +221,7 @@ repos:
         name: 'frontend - Lint JS/TS with eslint'
         entry: bash -c 'cd frontend && exec node_modules/.bin/eslint "${@#frontend/}"' --
         language: system
+        stages: [pre-commit]
         files: '^frontend/.*\.(svelte|ts|js|mjs|cjs)$'
 
   # The colour/size-literal block (`text-[#ff0000]`, `h-[12px]`): @poodle64/
@@ -233,6 +238,7 @@ repos:
         name: 'design - No new colour/size literal in an arbitrary Tailwind value'
         entry: node frontend/scripts/check-arbitrary-values.mjs
         language: system
+        stages: [pre-commit]
         files: '^frontend/src/.*\.(svelte|ts|js|css)$'
         pass_filenames: false
 
@@ -251,6 +257,7 @@ repos:
         name: 'design - No new UI craft defects (slop, overflow, nesting)'
         entry: node frontend/scripts/check-design-craft.mjs
         language: system
+        stages: [pre-commit]
         files: '^frontend/src/.*\.(svelte|css|ts)$'
         pass_filenames: false
 
@@ -267,6 +274,7 @@ repos:
         name: 'design - The shadcn colour surface resolves'
         entry: pnpm --dir frontend exec ds-check-colour-surface
         language: system
+        stages: [pre-commit]
         files: '^frontend/(src/app\.css|package\.json)$'
         pass_filenames: false
 
@@ -300,6 +308,7 @@ repos:
         name: 'design - No new UI drift (hand-rolled shared components)'
         entry: node frontend/scripts/check-ui-drift.mjs
         language: system
+        stages: [pre-commit]
         files: '^frontend/src/.*\.svelte$'
         pass_filenames: false
 

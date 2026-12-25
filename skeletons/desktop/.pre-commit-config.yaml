@@ -134,10 +134,12 @@ repos:
         types: [rust]
         pass_filenames: false
 
+      # pre-commit stage only: a clean merge (pre-merge-commit) lands from a checkout with no node_modules.
       - id: svelte-check
         name: 'frontend - svelte-check'
         entry: pnpm check
         language: system
+        stages: [pre-commit]
         types_or: [svelte, ts]
         pass_filenames: false
 
@@ -145,6 +147,7 @@ repos:
         name: 'frontend - stylelint (blocks raw colour literals)'
         entry: pnpm lint:css
         language: system
+        stages: [pre-commit]
         types_or: [svelte, css]
         pass_filenames: false
 
@@ -154,6 +157,7 @@ repos:
         name: 'design - Hand-rolled what @poodle64/ui already ships'
         entry: pnpm lint:drift
         language: system
+        stages: [pre-commit]
         types_or: [svelte, ts]
         pass_filenames: false
 
@@ -161,5 +165,6 @@ repos:
         name: 'design - Craft defects no other gate can see'
         entry: pnpm lint:design
         language: system
+        stages: [pre-commit]
         types_or: [svelte, ts, css]
         pass_filenames: false

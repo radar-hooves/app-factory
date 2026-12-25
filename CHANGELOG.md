@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: a clean merge of a checked branch lands from a checkout without the frontend installed (consumer: a household app, app-factory#290). The hooks that need `node_modules` run at `git commit` only, no longer at `pre-merge-commit`, which git runs for a merge without conflicts. A commit, a merge resolved by hand and CI's own pre-commit run keep them all; the desktop skeleton's `pnpm` hooks follow the same rule. Consumer must change: take the Copier update and regenerate `.template-parity.json`.
+
 Need: a desktop app's Settings says what the app knows about updates (consumer: a household desktop app, whose Settings read "Not checked" with an update on offer). Settings is a second window with its own copy of the updater's state. From `@poodle64/ui` 2026.12.33 every window shares the state, a failed check does not withdraw an offer already made, and `downloadAndInstall` works from any window. Consumer must change: `pnpm update @poodle64/ui`. A window that shows or installs an update needs `core:default`, `updater:default` and `process:allow-restart` in its capability.
 
 Need: a desktop app that starts while every display is asleep keeps its window's place (consumer: the desktop apps). The window-state plugin restores no position when no display is listed, then saves the default one over it at exit. `desktop-shell` 0.5.1's `window::setup` applies the saved frame itself, and at the first window event that lists a display fits it to what is there, so a window whose display is gone still comes back on screen. Consumer must change: `cargo update -p desktop-shell` at this release, and `scripts/update-kit-hash.sh` where Nix builds the app.
