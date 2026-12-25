@@ -3009,8 +3009,8 @@ if (!fixture) {
 		`background ${before.background}, painted rgb(${before.painted.join(' ')})`
 	);
 	check(
-		'search-results: the relevance figure resolves mono with tabular numerals',
-		Boolean(before.scoreFont?.includes('Menlo')) &&
+		'search-results: the relevance figure is the text face with tabular numerals, never mono',
+		Boolean(before.scoreFont?.includes('system-ui')) &&
 			Boolean(before.scoreNumeric?.includes('tabular-nums')),
 		`${before.scoreFont} / ${before.scoreNumeric}`
 	);
@@ -4230,6 +4230,7 @@ for (const density of ['comfortable', 'compact']) {
 			addressWidth: find('Address').getBoundingClientRect().width,
 			gridWidth: dl.getBoundingClientRect().width,
 			totalFont: getComputedStyle(find('Total').querySelector('dd')).fontFamily,
+			totalNumeric: getComputedStyle(find('Total').querySelector('dd')).fontVariantNumeric,
 			storeFont: getComputedStyle(find('Store').querySelector('dd')).fontFamily
 		};
 	});
@@ -4246,9 +4247,9 @@ for (const density of ['comfortable', 'compact']) {
 		`${measured.addressWidth.toFixed(1)}px vs grid ${measured.gridWidth.toFixed(1)}px`
 	);
 	check(
-		'FactGrid: a numeric fact resolves the mono figures face',
-		measured.totalFont.includes('Menlo'),
-		measured.totalFont
+		'FactGrid: a numeric fact is the text face with tabular numerals, never mono',
+		measured.totalFont === measured.storeFont && measured.totalNumeric.includes('tabular-nums'),
+		`${measured.totalFont} / ${measured.totalNumeric}`
 	);
 	check(
 		'FactGrid: a plain-words fact does NOT resolve the mono face',

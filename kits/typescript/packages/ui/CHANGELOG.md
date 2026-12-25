@@ -2,6 +2,19 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.35] - 2026-12-25
+
+Need: a figure looks the same wherever the kit draws it (consumer: a household app).
+
+### Changed
+
+- **`ArcGauge`'s percentage, `BarRow`, `FactGrid` (`numeric`), `SearchResults` (the result count and relevance score) and the facet rail's counts** draw figures in the text face with tabular numerals, as `KeyFigures` and the lists do. They were monospace.
+- Monospace stays on what is read as a string: identifiers, entitlement keys, hashes, paths, code and keyboard hints.
+
+### Consumer must change
+
+Nothing. A value passed to `FactGrid` with `numeric` that is really an identifier loses its monospace; drop `numeric` from it.
+
 ## [2026.12.34] - 2026-12-25
 
 Need: a list row's menu sits beside the row on a phone, and a list ends where the section above it does (consumer: a household app).

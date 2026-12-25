@@ -69,6 +69,9 @@
 
 	const acceptedCount = $derived(members.filter((m) => m.status === 'accepted').length);
 
+	const ROLE_NAMES = { owner: 'Owner', member: 'Member' } as const;
+	const aRole = (role: Member['role']) => (role === 'owner' ? 'an owner' : 'a member');
+
 	const displayName = (p: Person) => p.display_name || p.username;
 
 	async function load() {
@@ -265,13 +268,13 @@
 						data-testid="workspace-member-row"
 					>
 						{#if member.role === 'owner'}
-							<StatusBadge status="primary" label={member.role} />
+							<StatusBadge status="primary" label={ROLE_NAMES[member.role]} />
 						{:else}
-							<Badge variant="outline">{member.role}</Badge>
+							<Badge variant="outline">{ROLE_NAMES[member.role]}</Badge>
 						{/if}
 						{#if member.status === 'pending'}
 							<span data-testid="workspace-member-pending">
-								<StatusBadge status="warning" label="invited" />
+								<StatusBadge status="warning" label="Invited" />
 							</span>
 						{/if}
 						<!-- Your own row offers Leave (any role; the backend keeps the last
@@ -305,7 +308,11 @@
 	<PageAside label="This {noun}" icon={Users} body={membersAside} />
 	{#snippet membersAside(aside: PageColumnState)}
 		<div class="space-y-6">
-			<Panel title={workspace.name} subtitle="You are {auth.activeRole ?? 'a member'}" icon={Users}>
+			<Panel
+				title={workspace.name}
+				subtitle="You are {aRole(auth.activeRole ?? 'member')}"
+				icon={Users}
+			>
 				{#snippet action()}
 					{#if isOwner}
 						<Button
@@ -365,11 +372,11 @@
 										<Form.Label>Role</Form.Label>
 										<Select.Root type="single" name="role" bind:value={$inviteData.role}>
 											<Select.Trigger {...props} class="w-full" data-testid="workspace-add-role">
-												{$inviteData.role}
+												{ROLE_NAMES[$inviteData.role]}
 											</Select.Trigger>
 											<Select.Content>
-												<Select.Item value="member" label="member" />
-												<Select.Item value="owner" label="owner" />
+												<Select.Item value="member" label={ROLE_NAMES.member} />
+												<Select.Item value="owner" label={ROLE_NAMES.owner} />
 											</Select.Content>
 										</Select.Root>
 									{/snippet}
@@ -401,7 +408,7 @@
 							<li class="space-y-2 py-2 first:pt-0" data-testid="workspace-invitation">
 								<div>
 									<div class="font-medium">{invitation.workspace.name}</div>
-									<div class="text-muted-foreground text-xs">as {invitation.role}</div>
+									<div class="text-muted-foreground text-xs">as {aRole(invitation.role)}</div>
 								</div>
 								<div class="flex gap-2">
 									<Button

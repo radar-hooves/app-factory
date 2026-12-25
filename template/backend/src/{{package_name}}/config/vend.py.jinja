@@ -235,8 +235,8 @@ def _send(method: str, url: str, **kwargs: Any) -> httpx.Response:
     that out. Retried: connection errors, timeouts, 5xx and 429 (honouring
     ``Retry-After``), 3 attempts, jittered 1 s / 2 s backoff -- never
     indefinitely. A 4xx is returned at once and the caller raises its typed
-    message; after the last attempt a 5xx/429 is returned the same way, a
-    transport error re-raised.
+    message; after the last attempt a 5xx/429 is returned the same way. A
+    request that gets no usable answer raises VendError from httpx's error.
     """
     request = httpx.post if method == "POST" else httpx.get
     try:
@@ -256,7 +256,17 @@ def _send(method: str, url: str, **kwargs: Any) -> httpx.Response:
                 return response
     except _Retryable as exhausted:
         return exhausted.response
+    except httpx.RequestError as exc:
+        raise VendError(f"no answer from the broker at {url}: {type(exc).__name__}") from exc
     raise AssertionError("unreachable: Retrying returns or raises")  # pragma: no cover
+
+
+def _body(response: httpx.Response) -> dict[str, Any]:
+    """The JSON object a broker 200 carries; anything else in its place is a VendError."""
+    try:
+        return dict(response.json())
+    except (ValueError, TypeError) as exc:
+        raise VendError(f"the broker at {BROKER_URL} answered with something other than a JSON object") from exc
 
 
 #: The bearer this process last attested, cached in memory only -- never on
@@ -269,7 +279,7 @@ def _post_attest(path: str, payload: dict[str, Any]) -> dict[str, Any]:
     response = _send("POST", f"{BROKER_URL.rstrip('/')}{path}", json=payload)
     if response.status_code != HTTPStatus.OK:
         raise VendError(f"broker refused {path}: HTTP {response.status_code} ({_error_reason(response)})")
-    return dict(response.json())
+    return _body(response)
 
 
 def _attest_bearer() -> str:
@@ -288,18 +298,23 @@ def _attest_bearer() -> str:
         return str(cached["key"])
 
     key = _load_key()
-    challenge = _post_attest("/v1/attest/challenge", {"public_key_der": _public_key_der_b64(key)})
-    signature = _sign(key, f"{challenge['challenge_id']}.{challenge['nonce']}")
-    token = _post_attest(
-        "/v1/attest/token",
-        {
-            "challenge_id": challenge["challenge_id"],
-            "nonce": challenge["nonce"],
-            "signature_b64": signature,
-        },
-    )
-    _BEARER_CACHE["key"] = token["key"]
-    _BEARER_CACHE["expires_at"] = datetime.fromisoformat(str(token["expires_at"]).replace("Z", "+00:00"))
+    try:
+        challenge = _post_attest("/v1/attest/challenge", {"public_key_der": _public_key_der_b64(key)})
+        signature = _sign(key, f"{challenge['challenge_id']}.{challenge['nonce']}")
+        token = _post_attest(
+            "/v1/attest/token",
+            {
+                "challenge_id": challenge["challenge_id"],
+                "nonce": challenge["nonce"],
+                "signature_b64": signature,
+            },
+        )
+        _BEARER_CACHE.update(
+            key=token["key"],
+            expires_at=datetime.fromisoformat(str(token["expires_at"]).replace("Z", "+00:00")),
+        )
+    except (KeyError, ValueError) as exc:
+        raise VendError(f"the broker at {BROKER_URL} answered the attest in a shape this app cannot read") from exc
     return str(_BEARER_CACHE["key"])
 
 
@@ -337,8 +352,8 @@ def vend(credential: str, field: str) -> str:
             f"could not vend '{credential}.{field}' from {BROKER_URL}: "
             f"HTTP {response.status_code} ({_error_reason(response)})"
         )
-    material = dict(response.json()).get("material") or {}
-    for entry in material.get("fields", []):
+    material = _body(response).get("material") or {}
+    for entry in material.get("fields") or []:
         if entry.get("name") == field and entry.get("value"):
             return str(entry["value"])
     raise VendError(f"credential '{credential}' carries no non-empty field named '{field}'")
@@ -462,7 +477,7 @@ def vend_envelope(credential: str) -> dict[str, Any]:
     response = _get_credential(credential)
     if response.status_code != HTTPStatus.OK:
         raise VendError(f"broker refused '{credential}': HTTP {response.status_code} ({_error_reason(response)})")
-    return dict(response.json())
+    return _body(response)
 
 
 def relay_fetch(credential: str, request: dict[str, Any]) -> dict[str, Any]:
@@ -485,4 +500,4 @@ def relay_fetch(credential: str, request: dict[str, Any]) -> dict[str, Any]:
         raise VendError(
             f"broker refused a fetch through '{credential}': HTTP {response.status_code} ({_error_reason(response)})"
         )
-    return dict(response.json())
+    return _body(response)
