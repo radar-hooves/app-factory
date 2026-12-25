@@ -170,6 +170,19 @@ describe('saved searches', () => {
 		expect(onremove).toHaveBeenCalledExactlyOnceWith('two');
 	});
 
+	it('puts the keyboard in the name box, and back after saving or Escape', async () => {
+		render(Find, { onsave: () => {}, query: 'rates' });
+		for (const leave of ['submit', 'escape']) {
+			await fireEvent.click(screen.getByRole('button', { name: 'Save this search' }));
+			const box = screen.getByRole('textbox', { name: 'Name this search' });
+			await waitFor(() => expect(box).toHaveFocus());
+			await fireEvent.input(box, { target: { value: 'Mine' } });
+			if (leave === 'submit') await fireEvent.submit(box.closest('form')!);
+			else await fireEvent.keyDown(box, { key: 'Escape' });
+			await waitFor(() => expect(screen.getByRole('button', { name: 'Save this search' })).toHaveFocus());
+		}
+	});
+
 	it('says a taken name replaces that search, and passes which', async () => {
 		const onsave = vi.fn();
 		render(Find, { saved, onsave, query: 'rates' });

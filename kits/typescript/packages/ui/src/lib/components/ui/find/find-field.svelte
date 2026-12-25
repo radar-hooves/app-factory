@@ -45,6 +45,7 @@
 		bind:ref={content}
 		class="w-(--bits-popover-anchor-width) min-w-56 p-0"
 		align="start"
+		role="dialog"
 		aria-label={field.label}
 		onOpenAutoFocus={focusOnOpen}
 	>

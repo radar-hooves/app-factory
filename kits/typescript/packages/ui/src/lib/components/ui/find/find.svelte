@@ -109,8 +109,13 @@
 		if (!label) return;
 		if (replaced) onsave?.(replaced.label, replaced.id);
 		else onsave?.(label);
+		stopNaming();
+	}
+
+	function stopNaming() {
 		name = '';
 		naming = false;
+		refocus('[data-slot="find-save"]');
 	}
 
 	/** The control that had focus may be gone: keep focus in Find. */
@@ -148,7 +153,7 @@
 	const focus = (el: HTMLElement) => el.focus();
 </script>
 
-<Panel {title} class={className} data-slot="find">
+<Panel {title} class={cn('shrink-0', className)} data-slot="find">
 	<div bind:this={body} tabindex="-1" class="flex flex-col gap-3 outline-none">
 		<div class="relative">
 			<Search class="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2" />
@@ -357,6 +362,13 @@
 						>
 							<Input
 								bind:value={name}
+								{@attach focus}
+								onkeydown={(e: KeyboardEvent) => {
+									if (e.key !== 'Escape') return;
+									e.preventDefault();
+									e.stopPropagation();
+									stopNaming();
+								}}
 								placeholder="Name this search"
 								aria-label="Name this search"
 								autocomplete="off"
@@ -370,7 +382,7 @@
 							</p>
 						</form>
 					{:else}
-						<Button variant="ghost" size="sm" class="self-start pointer-coarse:h-11" onclick={() => (naming = true)}>
+						<Button variant="ghost" size="sm" class="self-start pointer-coarse:h-11" onclick={() => (naming = true)} data-slot="find-save">
 							Save this search
 						</Button>
 					{/if}
@@ -388,9 +400,10 @@
 				<AlertDialog.Description>The saved search is deleted. The list is not changed.</AlertDialog.Description>
 			</AlertDialog.Header>
 			<AlertDialog.Footer>
-				<AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
+				<AlertDialog.Cancel class="pointer-coarse:h-11">Cancel</AlertDialog.Cancel>
 				<AlertDialog.Action
 					variant="destructive"
+					class="pointer-coarse:h-11"
 					onclick={() => {
 						onremove(deleting!.id);
 						asking = false;
