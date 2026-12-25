@@ -298,18 +298,23 @@ def _attest_bearer() -> str:
         return str(cached["key"])
 
     key = _load_key()
-    challenge = _post_attest("/v1/attest/challenge", {"public_key_der": _public_key_der_b64(key)})
-    signature = _sign(key, f"{challenge['challenge_id']}.{challenge['nonce']}")
-    token = _post_attest(
-        "/v1/attest/token",
-        {
-            "challenge_id": challenge["challenge_id"],
-            "nonce": challenge["nonce"],
-            "signature_b64": signature,
-        },
-    )
-    _BEARER_CACHE["key"] = token["key"]
-    _BEARER_CACHE["expires_at"] = datetime.fromisoformat(str(token["expires_at"]).replace("Z", "+00:00"))
+    try:
+        challenge = _post_attest("/v1/attest/challenge", {"public_key_der": _public_key_der_b64(key)})
+        signature = _sign(key, f"{challenge['challenge_id']}.{challenge['nonce']}")
+        token = _post_attest(
+            "/v1/attest/token",
+            {
+                "challenge_id": challenge["challenge_id"],
+                "nonce": challenge["nonce"],
+                "signature_b64": signature,
+            },
+        )
+        _BEARER_CACHE.update(
+            key=token["key"],
+            expires_at=datetime.fromisoformat(str(token["expires_at"]).replace("Z", "+00:00")),
+        )
+    except (KeyError, ValueError) as exc:
+        raise VendError(f"the broker at {BROKER_URL} answered the attest in a shape this app cannot read") from exc
     return str(_BEARER_CACHE["key"])
 
 
@@ -348,7 +353,7 @@ def vend(credential: str, field: str) -> str:
             f"HTTP {response.status_code} ({_error_reason(response)})"
         )
     material = _body(response).get("material") or {}
-    for entry in material.get("fields", []):
+    for entry in material.get("fields") or []:
         if entry.get("name") == field and entry.get("value"):
             return str(entry["value"])
     raise VendError(f"credential '{credential}' carries no non-empty field named '{field}'")
