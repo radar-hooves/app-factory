@@ -36,6 +36,7 @@ import { chromium, webkit, devices } from 'playwright';
 import { checkPhone } from './phone.mjs';
 import { checkTables } from './tables.mjs';
 import { checkFit } from './fit.mjs';
+import { checkRows } from './rows.mjs';
 import { checkSettingsWindow } from './settings-window.mjs';
 import { createServer } from 'node:http';
 import { readFileSync, existsSync, statSync } from 'node:fs';
@@ -47,7 +48,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, 'dist');
 const PORT = 4181;
 const fixture = process.argv[2];
-if (fixture && !['phone', 'tables', 'fit', 'settings-window'].includes(fixture)) throw new Error(`Unknown fixture: ${fixture}`);
+if (fixture && !['phone', 'tables', 'fit', 'rows', 'settings-window'].includes(fixture)) throw new Error(`Unknown fixture: ${fixture}`);
 
 const MIME = {
 	'.html': 'text/html; charset=utf-8',
@@ -6036,6 +6037,7 @@ for (const query of fixture ? [] : ['surface=actions', 'surface=actions&more=1']
 if (!fixture || fixture === 'phone') await checkPhone({ browser, check, baseURL: `http://127.0.0.1:${PORT}` });
 if (!fixture || fixture === 'tables') await checkTables({ browser, check, baseURL: `http://127.0.0.1:${PORT}` });
 if (!fixture || fixture === 'fit') await checkFit({ browser, check, baseURL: `http://127.0.0.1:${PORT}` });
+if (!fixture || fixture === 'rows') await checkRows({ chromium, check, baseURL: `http://127.0.0.1:${PORT}` });
 
 if (!fixture || fixture === 'settings-window') {
 	await checkSettingsWindow({ engines: { chromium: browser, webkit: webkitBrowser }, check, baseURL: `http://127.0.0.1:${PORT}`, PROBE, SETTLE });

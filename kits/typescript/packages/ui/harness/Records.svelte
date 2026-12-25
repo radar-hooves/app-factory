@@ -6,7 +6,8 @@
 	 * property module boards, 08/10/2026). The data is invented: this repo is
 	 * public. `?list=` picks the list page (properties, managers, pnl, tools);
 	 * `?doc=1` opens the record page on a document; `?switcher=1` opens the
-	 * switcher's menu; `?long=1` lengthens the properties list.
+	 * switcher's menu; `?long=1` lengthens the properties list; `?menu=1` gives
+	 * each property a menu and the first a title longer than a phone.
 	 */
 	import AppShell from '../dist/components/ui/app-shell/app-shell.svelte';
 	import ShellControls from '../dist/components/ui/app-shell/shell-controls.svelte';
@@ -24,6 +25,7 @@
 	import type { RecordSwitcherGroup } from '../dist/components/ui/record-switcher/index.js';
 	import { Segmented } from '../dist/components/ui/segmented/index.js';
 	import Button from '../dist/components/ui/button/button.svelte';
+	import { ActionsDropdown } from '../dist/components/ui/action-menu/index.js';
 	import StatusBadge from '../dist/components/ui/status-badge/status-badge.svelte';
 	import Panel from '../dist/components/ui/panel/panel.svelte';
 	import FactGrid from '../dist/components/ui/fact-grid/fact-grid.svelte';
@@ -312,6 +314,11 @@
 	const list = params.get('list') ?? 'properties';
 	// `?long=1`: more properties than a phone holds, so the list scrolls to an end.
 	const owned = params.get('long') === '1' ? [0, 1, 2, 3, 4, 5].flatMap((n) => properties.map((p) => ({ ...p, id: p.id + 10 * n }))) : properties;
+	// `?menu=1`: a row's menu, and a title longer than a phone.
+	if (params.has('menu')) {
+		propertyColumns[0] = { ...propertyColumns[0]!, actions: rowMenu };
+		owned[0] = { ...owned[0]!, title: '3. Ashgrove, the house on the corner with the granny flat' };
+	}
 	let opened = $state<string | number | null>(null);
 
 	// ── A record's page: its sections, the opened one in the column, its document beside ──
@@ -367,6 +374,16 @@
 	{#if r.status === 'Managing now' && !r.fee}
 		<span class="text-status-warning">Not on file</span>
 	{:else}{r.fee ?? ''}{/if}
+{/snippet}
+
+{#snippet rowMenu(r: Property)}
+	<ActionsDropdown
+		label="Actions for {r.title}"
+		actions={[
+			{ id: 'edit', label: 'Edit' },
+			{ id: 'archive', label: 'Archive this property and its documents' }
+		]}
+	/>
 {/snippet}
 
 {#snippet gain(r: Line)}

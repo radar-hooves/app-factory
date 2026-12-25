@@ -41,8 +41,10 @@
 		ROW_HEIGHT,
 		ROW_TEXT,
 		RULE,
+		TAP,
 		THROUGH,
 		groupSpacing,
+		gutterInset,
 		listLayout
 	} from './look.js';
 	import { AU_LOCALE } from '#lib/format.js';
@@ -272,8 +274,6 @@
 	let width = $state(0);
 	let listOuter = $state(0);
 	let listInner = $state(0);
-	/** The bars above the list end where its cards do: clear of its scroll bar's gutter. */
-	const edge = $derived(`calc(0.5rem + ${Math.max(0, listOuter - listInner)}px)`);
 	const mode = $derived(
 		layout !== 'auto' ? layout : listLayout(width)
 	);
@@ -753,7 +753,8 @@
 			.join(' · ')}
 		<div
 			class={cn(
-				'relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-3 py-2 text-sm',
+				'relative grid items-center gap-x-3 px-3 py-2 text-sm',
+				titleColumn?.actions ? 'grid-cols-[minmax(0,1fr)_auto_auto]' : 'grid-cols-[minmax(0,1fr)_auto]',
 				!first && RULE,
 				openable && 'hover:bg-accent/40'
 			)}
@@ -772,7 +773,6 @@
 				<span class="flex min-w-0 items-center gap-1.5">
 					<span class={cn('min-w-0 font-medium break-words', !r.attachment && 'line-clamp-2')}>{#if r.attachment}{@const cut = r.title.lastIndexOf(' ') + 1}{r.title.slice(0, cut)}<span class="whitespace-nowrap">{r.title.slice(cut)}{@render clip(r)}</span>{:else}{r.title}{/if}</span>
 					{@render chip(r)}
-					{#if titleColumn?.actions}<span class="pointer-events-auto flex flex-none items-center gap-1" data-slot="ledger-actions">{@render titleColumn.actions(r)}</span>{/if}
 				</span>
 				{#if two || r.origins}
 					<span class="text-muted-foreground flex min-w-0 items-center gap-2 text-xs">
@@ -781,6 +781,10 @@
 					</span>
 				{/if}
 			</span>
+			{#if titleColumn?.actions}
+				<!-- Positioned, or the row's own button paints over it and takes the tap. -->
+				<span class={cn('relative flex items-center gap-1', TAP)} data-slot="ledger-actions">{@render titleColumn.actions(r)}</span>
+			{/if}
 			<span class="pointer-events-none flex flex-col items-end justify-center gap-0.5 tabular-nums">
 				<span class={cn(isIncome(r) && 'text-status-success')} data-slot="ledger-amount"
 					>{money(r.amount)}</span
@@ -931,7 +935,6 @@
 			aria-label="Act on the ticked rows"
 			class="bg-card border-border-strong mx-2 mb-2.5 flex h-11 flex-none items-center gap-2 rounded-lg border pr-3 pl-1"
 			style="background: color-mix(in oklch, var(--color-primary) 9%, var(--color-card));"
-			style:margin-right={edge}
 			data-slot="ledger-bulk"
 		>
 			<span class="grid size-8 place-items-center">
@@ -960,7 +963,6 @@
 			{tools}
 			{action}
 			label="This ledger"
-			style="padding-right: {edge};"
 			data-slot="ledger-toolbar"
 		>
 			<LedgerColumns
@@ -986,7 +988,7 @@
 		bind:clientWidth={listInner}
 		bind:this={rowsEl}
 		class="ds-foot-fade relative min-h-0 flex-1 overflow-auto px-2 pb-3 [scrollbar-width:thin]"
-		style="scrollbar-gutter: stable;"
+		style="scrollbar-gutter: stable; {gutterInset(listOuter, listInner)}"
 		data-slot="ledger-rows"
 	>
 		{#if !PHONE}

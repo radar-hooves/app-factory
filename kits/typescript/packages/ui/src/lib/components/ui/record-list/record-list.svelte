@@ -20,7 +20,7 @@
 	 * the layout, as the Ledger's does: a phone's list below 480px, the wide
 	 * tracks and the `'wide'` columns from 1200px. On a phone a row is its
 	 * thumbnail, title and lines, with the first end-aligned column's value
-	 * beside the title. A wide list flows its groups (ungrouped, its rows) into
+	 * beside the title and the row's `actions` beside them all. A wide list flows its groups (ungrouped, its rows) into
 	 * side-by-side lanes, each as wide as its columns need, so no row runs the
 	 * whole screen and no band stands beside the list: no page caps it.
 	 */
@@ -44,8 +44,10 @@
 		ROW_HEIGHT,
 		ROW_TEXT,
 		RULE,
+		TAP,
 		THROUGH,
 		groupSpacing,
+		gutterInset,
 		laneCount,
 		listLayout
 	} from '../ledger/look.js';
@@ -168,8 +170,6 @@
 	let width = $state(0);
 	let listOuter = $state(0);
 	let listInner = $state(0);
-	/** The bar ends where the cards do: clear of the scroll bar's gutter. */
-	const edge = $derived(`calc(0.5rem + ${Math.max(0, listOuter - listInner)}px)`);
 	const mode = $derived(
 		layout !== 'auto' ? layout : listLayout(width)
 	);
@@ -216,6 +216,7 @@
 
 	const shown = $derived(resolved.filter((c) => c.locked || prefs.columns.includes(c.key)));
 	const template = $derived(shown.map((c) => (WIDE ? c.track.wide : c.track.narrow)).join(' '));
+	const actionColumns = $derived(shown.filter((c) => c.actions));
 	/** On a phone, the value beside the title. */
 	const phoneColumn = $derived(shown.find((c) => !c.locked && c.align === 'end'));
 
@@ -388,22 +389,25 @@
 		<div class={cn('relative flex gap-3 px-3 py-2.5 text-sm', mark)} data-slot="record-row">
 			{@render opener(r, 'absolute inset-0')}
 			{#if thumbs}<Thumbnail src={r.image} icon={r.icon ?? icon} class="size-12" />{/if}
-			<span class={cn('relative flex min-w-0 flex-1 flex-col gap-1', through)}>
-				<span class="flex min-w-0 items-baseline gap-3">
-					<span class="min-w-0 flex-1 truncate font-medium" data-slot="record-title">{r.title}</span>
-					{#if phoneColumn}
-						<span class="flex-none tabular-nums">{@render value(phoneColumn, r)}</span>
+			<!-- Actions too wide to leave the title 10rem take a line of their own. -->
+			<span class={cn('relative flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1', through)}>
+				<span class="flex min-w-0 grow basis-40 flex-col gap-1">
+					<span class="flex min-w-0 items-baseline gap-3">
+						<span class="min-w-0 flex-1 truncate font-medium" data-slot="record-title">{r.title}</span>
+						{#if phoneColumn}
+							<span class="flex-none tabular-nums">{@render value(phoneColumn, r)}</span>
+						{/if}
+					</span>
+					{#if r.note}<span class="text-muted-foreground text-xs">{r.note}</span>{/if}
+					{#if r.flags?.length}
+						<span class="flex flex-wrap items-center gap-1.5">{@render flags(r)}</span>
 					{/if}
 				</span>
-				{#if r.note}<span class="text-muted-foreground text-xs">{r.note}</span>{/if}
-				{#if r.flags?.length}
-					<span class="flex flex-wrap items-center gap-1.5">{@render flags(r)}</span>
-				{/if}
-				{#each shown.filter((c) => c.actions) as c (c.key)}
-					<span class="pointer-events-auto flex flex-wrap items-center gap-2" data-slot="record-actions">
-						{@render c.actions?.(r)}
+				{#if actionColumns.length}
+					<span class={cn('pointer-events-auto flex max-w-full flex-none flex-wrap items-center gap-2', TAP)} data-slot="record-actions">
+						{#each actionColumns as c (c.key)}{@render c.actions?.(r)}{/each}
 					</span>
-				{/each}
+				{/if}
 			</span>
 		</div>
 	{:else}
@@ -476,7 +480,6 @@
 			{leading}
 			{tools}
 			{action}
-			style="padding-right: {edge};"
 		>
 			{#if choosable || groupings.length}
 				<LedgerColumns
@@ -507,7 +510,7 @@
 		bind:offsetWidth={listOuter}
 		bind:clientWidth={listInner}
 		class="ds-foot-fade relative min-h-0 flex-1 overflow-auto px-2 pb-3 [scrollbar-width:thin]"
-		style="scrollbar-gutter: stable;"
+		style="scrollbar-gutter: stable; {gutterInset(listOuter, listInner)}"
 		data-slot="record-rows"
 	>
 		<div

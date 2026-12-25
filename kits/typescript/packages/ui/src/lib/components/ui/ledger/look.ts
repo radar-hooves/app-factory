@@ -56,6 +56,17 @@ export const groupSpacing = (index: number) => (index > 0 ? 'pt-4.5 pb-1.5' : 'p
 export const RING = 'focus-visible:ring-ring/50 focus-visible:ring-3 focus-visible:outline-none';
 export const RING_INSET =
 	'focus-visible:inset-ring-ring/50 focus-visible:inset-ring-3 focus-visible:outline-none';
+/** A phone row's controls keep the 44px touch floor at a coarse pointer. */
+export const TAP = 'pointer-coarse:[&_:is(a,button)]:min-h-11 pointer-coarse:[&_:is(a,button)]:min-w-11';
+/**
+ * A list's scroller reserves its scroll bar's gutter out of the 0.5rem beside
+ * its cards, and out of the margin past that, so the cards end where the bar
+ * and the section above do, with a scroll bar or without.
+ */
+export function gutterInset(outer: number, inner: number): string {
+	const spare = `0.5rem - ${Math.max(0, outer - inner)}px`;
+	return `padding-right: max(0px, ${spare}); margin-right: min(0px, ${spare});`;
+}
 /**
  * A cell over an openable row lets a click through to the row beneath it, and
  * gives one back to any control a module's cell renders, so a link or a button
