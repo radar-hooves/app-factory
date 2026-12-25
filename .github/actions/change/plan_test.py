@@ -2084,7 +2084,7 @@ def test_main_tests_a_member_whole_when_its_branch_leg_only_checked(sliced, tmp_
     runs = json.dumps({"workflow_runs": [{"id": 200, "head_sha": head, "event": event, "head_repository": repo_json, "repository": repo_json}]})
     gh = f"""case "$*" in
   *branch=main*) echo '100 {base} push success';;
-  *status=success*) while [ "$1" != --jq ]; do shift; done; echo '{runs}' | jq -r "$2";;
+  *status=completed*) while [ "$1" != --jq ]; do shift; done; echo '{runs}' | jq -r "$2";;
   *runs/200/jobs*) echo '{job}';;
 esac"""
     out = run_plan_sh(repo, head, [], tmp_path, gh=gh)
@@ -2113,7 +2113,7 @@ def legs_main_tests(repo: Path, base: str, branch: str, head: str, tmp: Path) ->
     branch run at branch went green, `test a` and `test b` among its legs."""
     gh = f"""case "$*" in
   *branch=main*) echo '100 {base} push success';;
-  *status=success*) echo '200 {branch}';;
+  *status=completed*) echo '200 {branch}';;
   *runs/200/jobs*) printf 'test a\\ntest b\\n';;
 esac"""
     out = run_plan_sh(repo, head, [], tmp, gh=gh)
@@ -2348,6 +2348,11 @@ def many(tmp_path: Path) -> tuple[Path, str]:
     return repo, commit(repo)
 
 
+def whole(group: dict) -> list[str]:
+    """A group's members tested whole."""
+    return [m["name"] for m in group["members"] if not m["fast"]]
+
+
 def groups_of(out: dict) -> tuple[list[dict], list[dict]]:
     return json.loads(out["groups"]), json.loads(out["members"])
 
@@ -2360,7 +2365,7 @@ def test_members_past_six_share_six_legs_and_each_still_ships(many, tmp_path):
     assert singles == [] and len(groups) == 6
     assert [g["name"] for g in groups] == [f"release-group-{i}" for i in range(1, 7)]
     assert all(g["release"] and g["deep"] and not g["gradle"] for g in groups)
-    names = sorted(n for g in groups for n in g["names"])
+    names = sorted(n for g in groups for n in whole(g))
     assert names == [f"m{i}" for i in range(1, 10)]
 
 
@@ -2381,10 +2386,10 @@ def test_a_branch_groups_check_legs_that_name_no_member_passed(many, tmp_path):
     head = change(repo, {f"m/m{i}/m{i}/core.py": "x = 1\n" for i in range(1, 10)})
     out = run_plan_sh(repo, head, [(base, "success")], tmp_path, GITHUB_REF="refs/heads/x")
     groups, _ = groups_of(out)
-    assert len(groups) == 6 and all(g["fast"] and g["names"] == [] for g in groups)
+    assert len(groups) == 6 and all(g["fast"] and whole(g) == [] for g in groups)
     (tmp_path / "main").mkdir()
     groups, _ = groups_of(run_plan_sh(repo, head, [(base, "success")], tmp_path / "main"))
-    assert not any(g["fast"] for g in groups) and len([n for g in groups for n in g["names"]]) == 9
+    assert not any(g["fast"] for g in groups) and len([n for g in groups for n in whole(g)]) == 9
 
 
 def test_six_members_or_fewer_keep_their_own_legs(many, tmp_path):
@@ -2405,7 +2410,7 @@ def test_gradle_members_past_two_share_the_gradle_units(droid, tmp_path):
         ("gradle-group-1", True, False),
         ("gradle-group-2", True, False),
     ]
-    assert sorted(n for g in groups for n in g["names"]) == DROID
+    assert sorted(n for g in groups for n in whole(g)) == DROID
 
 
 def test_gradle_members_within_the_gradle_pool_keep_their_own_legs(droid, tmp_path):
@@ -2435,7 +2440,7 @@ def test_a_member_shipping_with_a_library_of_its_run_is_a_carrier(mono, tmp_path
     assert out["members"] == out["groups"] == out["carrier_groups"] == []
     # Past the pool's size they share carrier groups, which ship.
     out = legs("grouped", CHANGE_GROUPS="1")
-    assert [(g["name"], g["names"], g["release"]) for g in out["carrier_groups"]] == [
+    assert [(g["name"], whole(g), g["release"]) for g in out["carrier_groups"]] == [
         ("carrier-group-1", ["a", "b"], True)
     ]
     assert out["carriers"] == out["groups"] == []
@@ -2461,7 +2466,7 @@ def test_a_library_keeps_its_own_leg(mono, tmp_path):
     )
     groups, singles = groups_of(out)
     assert json.loads(out["libraries"])[0]["name"] == "lib"
-    assert "lib" not in {n for g in groups for n in g["names"]} | {m["name"] for m in singles}
+    assert "lib" not in {n for g in groups for n in whole(g)} | {m["name"] for m in singles}
 
 
 def test_a_shipping_leg_publishes_in_its_own_job_and_a_group_member_in_its_group(mono, tmp_path):
@@ -2771,7 +2776,7 @@ def reuse(repo: Path, tmp: Path, sha: str, jobs: str, event: str = "workflow_dis
     (bin / "gh").write_text(
         f"""#!/bin/sh
 case "$*" in
-  *workflows/factory-selftest.yaml/runs*status=success*) while [ "$1" != --jq ]; do shift; done; echo '{runs}' | jq -r "$2";;
+  *workflows/factory-selftest.yaml/runs*status=completed*) while [ "$1" != --jq ]; do shift; done; echo '{runs}' | jq -r "$2";;
   *runs/200/jobs*) printf '{jobs}\\n';;
 esac
 """
@@ -2823,7 +2828,7 @@ def swept_plan(
     listed = [{"name": f"change / {j}", "conclusion": c, "steps": [{"name": s, "conclusion": sc}]} for j, c, s, sc in jobs]
     gh = f"""case "$*" in
   *branch=main*) echo '100 {base} push success';;
-  *status=success*) while [ "$1" != --jq ]; do shift; done; echo '{json.dumps({"workflow_runs": [row]})}' | jq -r "$2";;
+  *status=completed*) while [ "$1" != --jq ]; do shift; done; echo '{json.dumps({"workflow_runs": [row]})}' | jq -r "$2";;
   *runs/200/jobs*) while [ "$1" != --jq ]; do shift; done; echo '{json.dumps({"jobs": listed})}' | jq -r "$2";;
 esac"""
     tmp.mkdir(exist_ok=True)
@@ -2839,7 +2844,7 @@ def test_main_does_not_repeat_a_sweep_a_green_run_passed_on_this_very_tree(mono,
     head = change(repo, {"packages/lib/lib.py": "x = 2\n", "packages/a/a.py": "x = 2\n"})
     jobs = [
         ("sweep lib", "success", f"swept lib with {digest()}", "success"),
-        ("test a", "success", "passed", "success"),
+        ("test a", "success", "suite", "success"),
     ]
     out = swept_plan(repo, base, head, head, tmp_path, jobs)
     assert names(out, "sweeps") == [] and names(out, "libraries") == ["lib"]
@@ -2923,3 +2928,165 @@ esac
     checked = ["b"] if case == "dependent with a leg" else ["a", "b"]
     assert [l for l in ran if l.startswith("mypy")] == [f"mypy packages/{n}" for n in checked]
     assert [l for l in ran if l.startswith("pytest")] == ([] if case == "check leg" else ["pytest lib,a,b"])
+
+
+def jobs_plan(repo: Path, base: str, head: str, tmp: Path, *runs: tuple[str, list]) -> dict:
+    """plan.sh's outputs at head when the earlier runs (newest first: sha, jobs) are read through
+    the real jq filters; a job is (name, conclusion, [(step name, step conclusion)])."""
+    repo_json = {"full_name": "o/sample-app"}
+    rows = [
+        {"id": 200 + i, "head_sha": sha, "event": "push", "head_repository": repo_json, "repository": repo_json}
+        for i, (sha, _) in enumerate(runs)
+    ]
+    cases = "".join(
+        f"""  *runs/{200 + i}/jobs*) while [ "$1" != --jq ]; do shift; done; echo '{json.dumps({"jobs": [
+            {"name": f"change / {n}", "conclusion": c, "steps": [{"name": s, "conclusion": sc} for s, sc in steps]}
+            for n, c, steps in jobs
+        ]})}' | jq -r "$2";;\n"""
+        for i, (_, jobs) in enumerate(runs)
+    )
+    gh = f"""case "$*" in
+  *branch=main*) echo '100 {base} push success';;
+  *status=completed*) while [ "$1" != --jq ]; do shift; done; echo '{json.dumps({"workflow_runs": rows})}' | jq -r "$2";;
+{cases}esac"""
+    tmp.mkdir(exist_ok=True)
+    return run_plan_sh(repo, head, [], tmp, gh=gh)
+
+
+def suites(out: dict) -> set[str]:
+    """The members whose suite this run runs."""
+    legs = [m for k in ("members", "carriers", "libraries") for m in json.loads(out[k])]
+    legs += [m for k in ("groups", "carrier_groups") for g in json.loads(out[k]) for m in g["members"]]
+    return {m["name"] for m in legs if m["test"]}
+
+
+def suite(name: str, conclusion: str = "success", job: str = "test") -> tuple:
+    return (f"{job} {name}", conclusion, [("suite", conclusion), ("passed", conclusion)])
+
+
+@pytest.fixture
+def two(mono) -> tuple[Path, str, str]:
+    """A branch that changed members a and b, on its base."""
+    repo, base = mono
+    branch = change(repo, {"packages/a/a.py": "x = 2\n", "packages/b/b.py": "x = 2\n"})
+    return repo, base, branch
+
+
+def test_identical_inputs_skip_a_suite_though_the_run_around_it_went_red(two, tmp_path):
+    repo, base, branch = two
+    jobs = [suite("a"), suite("b", "failure"), ("repo", "failure", [])]
+    out = jobs_plan(repo, base, branch, tmp_path, (branch, jobs))
+    assert suites(out) == {"b"}
+    assert "passed run 200" in json.loads(out["plan"])["reasons"]["a"][-1]
+
+
+@pytest.mark.parametrize(
+    "moved, again",
+    [
+        ({"packages/c/c.py": "x = 1\n"}, set()),  # a disjoint file elsewhere
+        ({"docs/x.md": "x\n"}, set()),
+        ({"packages/a/other.py": "x = 1\n"}, {"a"}),  # one file that reaches it
+        ({"packages/a/tests/test_a.py": "x = 3\n"}, {"a"}),
+        ({"packages/lib/lib.py": "x = 2\n"}, {"a", "b"}),  # a workspace dependency
+        ({".python-version": "3.13\n"}, {"a", "b"}),  # a pin they read
+    ],
+)
+def test_main_skips_a_suite_only_while_what_reaches_the_member_is_unchanged(two, tmp_path, moved, again):
+    repo, base, branch = two
+    # main moves under the branch, then takes it by a merge commit.
+    run(repo, "git", "checkout", "-q", "-b", "other", base)
+    main = change(repo, moved)
+    run(repo, "git", "merge", "-q", "--no-ff", "-m", "merge", branch)
+    head = run(repo, "git", "rev-parse", "HEAD").strip()
+    out = jobs_plan(repo, main, head, tmp_path, (branch, [suite("a"), suite("b")]))
+    assert suites(out) & {"a", "b"} == again
+
+
+def test_a_lock_pin_a_library_carries_still_reruns_the_members_it_moved_under(mono, tmp_path):
+    repo, _ = mono
+    dist = tmp_path / "dist"
+    wheel(dist, "1.0", "ldep")
+    write(repo, {"packages/lib/pyproject.toml": project("lib", "ldep")})
+    lock(repo, dist)
+    base = commit(repo)
+    branch = change(repo, {"packages/a/a.py": "x = 2\n", "packages/b/b.py": "x = 2\n"})
+    head = bump(repo, dist, "ldep")  # a and b only carry it: a plan alone would not test them
+    out = jobs_plan(repo, base, head, tmp_path / "p", (branch, [suite("a"), suite("b")]))
+    assert suites(out) == {"a", "b", "lib"}
+
+
+@pytest.mark.parametrize(
+    "newer, older, again",
+    [
+        ("failure", "success", True),  # the newest verdict on these inputs is red
+        ("success", "failure", False),
+        ("cancelled", "success", False),  # no verdict
+        ("skipped", "success", False),  # a ship-only leg ran no suite
+    ],
+)
+def test_the_newest_run_that_ran_a_suite_on_these_inputs_decides(two, tmp_path, newer, older, again):
+    repo, base, branch = two
+    run(repo, "git", "commit", "-q", "--allow-empty", "-m", "again")
+    head = run(repo, "git", "rev-parse", "HEAD").strip()
+    job = lambda c: [("test a", "success" if c == "skipped" else c, [("suite", c), ("passed", "success")])]
+    out = jobs_plan(repo, base, head, tmp_path, (head, job(newer)), (branch, job(older)))
+    assert ("a" in suites(out)) is again
+
+
+@pytest.mark.parametrize(
+    "job",
+    [
+        ("test a", "success", [("passed", "success")]),  # green, and no suite step
+        ("check a", "success", [("suite", "success")]),  # a check leg
+    ],
+)
+def test_a_green_job_that_ran_no_whole_suite_is_no_evidence(two, tmp_path, job):
+    repo, base, branch = two
+    assert "a" in suites(jobs_plan(repo, base, branch, tmp_path, (branch, [job])))
+
+
+def test_a_red_group_still_answers_for_the_members_it_names(two, tmp_path):
+    repo, base, branch = two
+    group = ("test group-1", "failure", [("suite passed: a", "success"), ("suite failed: b", "success")])
+    assert suites(jobs_plan(repo, base, branch, tmp_path, (branch, [group]))) == {"b"}
+
+
+def test_a_library_leg_skips_its_suite_and_keeps_its_job(mono, tmp_path):
+    repo, base = mono
+    branch = change(repo, {"packages/lib/lib.py": "x = 2\n"})
+    out = jobs_plan(repo, base, branch, tmp_path, (branch, [suite("lib", job="library")]))
+    assert [(m["name"], m["test"]) for m in json.loads(out["libraries"])] == [("lib", False)]
+
+
+def test_a_group_names_the_members_whose_suite_passed_and_failed(tmp_path):
+    repo = tmp_path / "g"
+    init(repo, {"a/.github/change.toml": 'test = "true"\n', "b/.github/change.toml": 'test = "false"\n', "c/.github/change.toml": 'test = "true"\n'})
+    members = [
+        {"name": d, "path": d, "toolchain": "command", "test": True, "fast": d == "c", "deploy": "none",
+         "deploy_now": False, "workers": 2, "waits": [], "pwaits": []}
+        for d in "abc"
+    ]  # fmt: skip
+    env = tmp_path / "env"
+    r = subprocess.run(
+        ["bash", str(HERE / "group.sh")], cwd=repo,
+        env={**ENV, "MEMBERS": json.dumps(members), "HEAD_SHA": "x", "GITHUB_ENV": str(env)},
+        capture_output=True, text=True,
+    )  # fmt: skip
+    assert r.returncode == 1, r.stderr
+    # The last write stands; the check leg (c) is named by neither.
+    assert env.read_text().splitlines()[-2:] == ["SUITE_PASSED=a", "SUITE_FAILED=b"]
+
+
+def test_a_failed_suite_is_tested_again_whichever_label_the_run_holds(two, tmp_path):
+    repo, base, branch = two
+    run(repo, "git", "commit", "-q", "--allow-empty", "-m", "again")
+    head = run(repo, "git", "rev-parse", "HEAD").strip()
+    out = jobs_plan(repo, base, head, tmp_path, (head, [suite("b", "failure")]), (branch, [suite("a"), suite("b")]))
+    assert suites(out) == {"b"}
+
+
+def test_a_library_whose_suite_is_reused_is_still_swept(mono, tmp_path):
+    repo, base = mono
+    branch = change(repo, {"packages/lib/lib.py": "x = 2\n"})
+    out = jobs_plan(repo, base, branch, tmp_path, (branch, [suite("lib", job="library")]))
+    assert [m["name"] for m in json.loads(out["sweeps"])] == ["lib"]

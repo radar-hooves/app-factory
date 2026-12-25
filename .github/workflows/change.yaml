@@ -14,7 +14,7 @@
 # A repo with no recognised manifest declares `test = "..."` in .github/change.toml, optionally `test_on = [labels]`: one member, run in its flake shell, shipping nothing, on `test_on` labels when it names them.
 # A member directory in a toolchain the plan does not know declares the same `.github/change.toml` of its own, beside the recognised members: one member named by its path, tested when a change reaches that directory or its declaration.
 # Past its pool's size (six; Gradle's two) of one runner class, the members share that many `group` legs (group.sh), each member still its own test, wait and deploy, a failure naming it; libraries, image members and members whose pass marker another job reads keep a leg of their own.
-# A pull request's run checks: a type check, a pnpm `check`, `cargo check`, `go vet`, and of a uv member's tests those its change reaches, in a `src/` or a flat layout, or the whole suite when it can select none (a lock, a migration, a composing module), no Gradle leg and no repo suite. A scoped leg is `check <member>`, so main's run tests the member whole. A dispatch on a branch, foreman's landing gate, tests its members whole (`test <member>`, and Gradle too) and ships nothing, so main's run at the same commit skips them; main's run alone runs the repo suites. A source-run root image goes live at landing, so its members test whole before it unless its host puts back a red main (plan.sh).
+# A pull request's run checks: a type check, a pnpm `check`, `cargo check`, `go vet`, and of a uv member's tests those its change reaches, in a `src/` or a flat layout, or the whole suite when it can select none (a lock, a migration, a composing module), no Gradle leg and no repo suite. A scoped leg is `check <member>`, so main's run tests the member whole. A dispatch on a branch, a landing gate, tests its members whole (`test <member>`, and Gradle too) and ships nothing. A run skips a member whose suite an earlier one passed on a tree where nothing the member reads differs (lib.sh tested); main's run alone runs the repo suites. A source-run root image goes live at landing, so its members test whole before it unless its host puts back a red main (plan.sh).
 # The summary job's `tested <base>..<head>` step names the commits the run tested: a red main's range holds the landing that broke it.
 # A member that ships with a library of this run is a carrier: its legs and groups (`carrier`, `carrier-group`) start once the library legs end, so no leg waits on a leg that has not ended.
 # A repo sets its repository variable CHANGE_LEAN_CHECKOUT to 'true' for blobless checkouts that leave out docs/research (a large repo's legs fetch no blob they do not read); unset, every checkout is the whole repo.
@@ -162,7 +162,9 @@ jobs:
             ${{ vars.CHANGE_LEAN_CHECKOUT == 'true' && '/*' || '' }}
             ${{ vars.CHANGE_LEAN_CHECKOUT == 'true' && '!/docs/research/' || '' }}
           sparse-checkout-cone-mode: false
-      - if: matrix.member.test
+      # `suite` is the evidence a later plan reads (lib.sh tested): it concludes only on what it ran.
+      - name: suite
+        if: matrix.member.test
         uses: radar-hooves/app-factory/.github/actions/change@main
         with:
           step: ${{ matrix.member.toolchain }}
@@ -227,9 +229,13 @@ jobs:
           step: group
         env:
           GH_TOKEN: ${{ github.token }}
-      # Green only when every member passed: a later run on this tree reads the names here, of
-      # the members it tested whole.
-      - name: 'passed: ${{ join(matrix.group.names, '' '') }}'
+      # The group's evidence, as a member leg's `suite` step: group.sh names the members whose
+      # whole suite passed and failed, a red leg's included.
+      - if: always() && env.SUITE_PASSED != ''
+        name: 'suite passed: ${{ env.SUITE_PASSED }}'
+        run: 'true'
+      - if: always() && env.SUITE_FAILED != ''
+        name: 'suite failed: ${{ env.SUITE_FAILED }}'
         run: 'true'
 
   library:
@@ -275,7 +281,8 @@ jobs:
             ${{ vars.CHANGE_LEAN_CHECKOUT == 'true' && '/*' || '' }}
             ${{ vars.CHANGE_LEAN_CHECKOUT == 'true' && '!/docs/research/' || '' }}
           sparse-checkout-cone-mode: false
-      - if: matrix.member.test
+      - name: suite
+        if: matrix.member.test
         uses: radar-hooves/app-factory/.github/actions/change@main
         with:
           step: uv
