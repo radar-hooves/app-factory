@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: a stamped app's Renovate offers no pull request the app may not merge (consumer: a stamped app). The stamped `renovate.json` holds the `# syntax=` line to no digest in its own `packageRules`, which `docker:pinDigests` cannot override. `FROM` lines are still pinned. An open `pin docker/dockerfile` pull request closes on a Renovate run after the update. Consumer must change: take the Copier update and regenerate `.template-parity.json`.
+
 Need: a change to a runner's `buildkitd.default.toml` reaches the `household` builder on the next image build (consumer: a runner host's configuration). With `CONTAINER_CGROUP_PARENT` set, the builder's label holds the file's checksum, and a difference replaces it as a moved slice does: cache kept, never under a running build. A host with that file replaces its builder once. Without the variable nothing changes. Consumer must change: nothing.
 
 Need: the factory's own pages say things in the same words and forms as the rest of an app (consumer: a household app). The chores page names a chore by its key in words ("Sweep orphans"), the members page writes roles as words ("Owner", "You are an owner"), "View as colleague" lists entitlements in the text face, and the chat page's "Checked against the open record" date is `formatDate`'s ("30 Sep 2026"). A chore cannot declare its own title. Consumer must change: take the Copier update and regenerate `.template-parity.json`. An app's own test that finds a chore, a role or that date by the old text expects the new one.

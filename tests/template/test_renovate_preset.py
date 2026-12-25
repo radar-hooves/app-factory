@@ -17,3 +17,10 @@ def test_github_repo_answer_renders_the_app_preset() -> None:
         "docker:pinDigests",
         "local>acme/widget//.github/renovate-app",
     ]
+
+
+def test_the_dockerfile_syntax_line_takes_no_digest() -> None:
+    """In the app's own `packageRules`, which apply after every preset: an earlier one loses to
+    `docker:pinDigests`."""
+    rules = json.loads((render() / "renovate.json").read_text())["packageRules"]
+    assert [r["pinDigests"] for r in rules if r.get("matchPackageNames") == ["docker/dockerfile"]] == [False]

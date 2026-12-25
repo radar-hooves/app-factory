@@ -7,6 +7,13 @@
   ],
   "packageRules": [
     {
+      "description": "The Dockerfile frontend (`# syntax=docker/dockerfile:1`) takes no digest: that line is the factory's, and template parity refuses the pin. It sits here, not in a preset, because `docker:pinDigests` above overrides an earlier preset's exemption.",
+      "matchPackageNames": [
+        "docker/dockerfile"
+      ],
+      "pinDigests": false
+    },
+    {
       "description": "TypeScript 7 (the native compiler) is held below 7. Upstream is not ready: typescript-eslint's peer is <6.1, svelte-check's is ^5 || ^6, @sveltejs/kit 3 and @sveltejs/package 3 peer ^6, and `svelte-kit sync`, dev and build crash on 7.0.2 (sveltejs/kit#17537; svelte2tsx and svelte-check crash, sveltejs/language-tools#3063; typescript-eslint tracks it in typescript-eslint/typescript-eslint#10940). Retires when those three land TS 7 support.",
       "matchPackageNames": [
         "typescript"
