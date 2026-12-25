@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: an image that installs its packages from the repo's root `uv.lock` is rebuilt when they move there (consumer: a consumer repo, whose workspace-excluded image kept an old library after a lock-only change on a green run). An excluded image member whose Dockerfile takes `uv.lock` from its `[tool.change] context`, and which names no `[tool.change] group`, ships on every change to that lock, and the plan's reason says no group is named. With a group it ships only when that group's packages move, as before. Consumer must change: nothing. To stop rebuilding on unrelated lock changes, set `group` in the member's `[tool.change]` to a root dependency group holding exactly what the Dockerfile installs.
+
 Need: a release host can keep test units for the grouped legs that ship from it (consumer: the household's runner fleet). Those legs ask for `test` and `release` in place of `linux` and `release`, so a unit without `linux` takes them and no leg that asks for `linux`. Consumer must change: **before this reaches `main`**, every test unit carrying `release` also carries `test`, or its shipping legs wait for a runner that never comes.
 
 Need: a stamped app's Renovate leaves no pull request open that the app may not merge (consumer: a household app). The stamped `renovate.json` turns `pinDigests` off for `docker/dockerfile` in its own `packageRules`, so Renovate stops proposing a pin on the Dockerfile's `# syntax=` line that template parity refuses. `FROM` images are pinned as before. Consumer must change: take the Copier update and regenerate `.template-parity.json`; Renovate then closes an open syntax-pin pull request on its next run.

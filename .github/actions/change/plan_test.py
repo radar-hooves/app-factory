@@ -2760,6 +2760,38 @@ def test_a_lock_change_that_leaves_the_images_export_unmoved_does_not_ship_it(ct
     assert member(p, "oth")["test"] and "srv" not in shipped(p)
 
 
+def excluded_image(repo: Path, dist: Path, extra: str = "") -> str:
+    """ctx plus img, a workspace-excluded image that syncs the repo's lock from a mount."""
+    wheel(dist, "1.0", "gdep")
+    write(
+        repo,
+        {
+            "pyproject.toml": '[tool.uv.workspace]\nmembers = ["packages/*"]\nexclude = ["packages/img"]\n[dependency-groups]\nimg = ["gdep"]\n',
+            "packages/img/pyproject.toml": project("img", extra='[tool.change]\ncontext = "."\n' + extra),
+            "packages/img/Dockerfile": "FROM scratch\nRUN --mount=type=bind,source=.,target=/src uv sync --frozen\n",
+        },
+    )
+    lock(repo, dist)
+    return commit(repo)
+
+
+def test_a_lock_change_ships_an_excluded_image_that_takes_the_lock_and_names_no_group(ctx):
+    repo, dist, _ = ctx
+    base = excluded_image(repo, dist)
+    p = plan(repo, bump(repo, dist, "gdep"), base)
+    assert p["reasons"]["img"] == ["image takes uv.lock; no [tool.change] group says what it installs"]
+    assert "img" in shipped(p) and not member(p, "img")["test"]
+
+
+def test_an_excluded_images_group_says_which_lock_changes_ship_it(ctx):
+    repo, dist, _ = ctx
+    base = excluded_image(repo, dist, 'group = "img"\n')
+    moved = bump(repo, dist, "gdep")
+    p = plan(repo, moved, base)
+    assert "img" in shipped(p) and p["reasons"]["img"] == ["lock: group img moved"]
+    assert "img" not in shipped(plan(repo, bump(repo, dist, "dep2"), moved))
+
+
 def test_a_held_librarys_lock_move_does_not_ship_the_image_through_its_context(ctx):
     repo, dist, base = ctx
     p = plan(repo, bump(repo, dist, "dep3"), base)

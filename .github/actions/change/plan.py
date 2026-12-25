@@ -1304,6 +1304,9 @@ def plan(
                     hits.append(f"image takes {p}")
             elif not (glob(p, change.get("skip", [])) or consumed(p)):
                 hits.append(f"image takes {p}")
+            elif name_of(p) == "uv.lock" and m.toolchain == "uv" and m.lock is None and not glob(p, change.get("skip", [])):
+                # No lock export answers for this member.
+                hits.append(f"image takes {p}; no [tool.change] group says what it installs")
         return hits
 
     artefacts = []
