@@ -2,7 +2,7 @@
 # A pnpm member's leg: install its closure from the lock, then run its own `check` and
 # `test` scripts where it has them (lint is pre-commit's); a check leg (CHANGE_FAST) runs `check`. pnpm comes from corepack, at
 # the version packageManager names; corepack keeps its downloads under the persistent HOME.
-# Usage: pnpm.sh <member-dir> [script...]   (default: check test; `layout` is the layout gate)
+# Usage: pnpm.sh <member-dir> [script...]   (default: check test)
 . "$(dirname "$0")/lib.sh"
 dir=$(cd "${1:-.}" && pwd)
 export CI=true COREPACK_ENABLE_DOWNLOAD_PROMPT=0 COREPACK_HOME=${COREPACK_HOME:-$HOME/.cache/node/corepack}
@@ -23,17 +23,8 @@ rc=0
 scripts=("${@:2}")
 [ "${#scripts[@]}" -gt 0 ] || scripts=(check test)
 [ "${CHANGE_FAST:-}" != true ] || [ "$#" -gt 1 ] || scripts=(check)
-# A factory app's frontend refuses a redrawn src/ that its layout-gate record does not
-# judge as it lands, measured from the plan's CHANGE_BASE (the check's header has the rule).
-# It runs as the `layout` script, in a job of its own (`layout <member>`), so a red gate is
-# told from a red `check` or `test` by the job's name. Only an app on a factory release that
-# stamps the check has one, so an app takes it with its update, never at once.
 for s in "${scripts[@]}"; do
-  if [ "$s" = layout ]; then
-    timed "layout gate" bash -c 'cd "$1" && node scripts/check-layout-gate.mjs' _ "$dir" || rc=1
-  else
-    timed "pnpm $s" bash -c 'cd "$1" && pnpm run --if-present "$2"' _ "$dir" "$s" || rc=1
-  fi
+  timed "pnpm $s" bash -c 'cd "$1" && pnpm run --if-present "$2"' _ "$dir" "$s" || rc=1
 done
 # A desktop app's flake packages the lock's pnpm dependencies as a fixed-output derivation whose
 # hash a lockfile bump leaves stale. Checked when a file that decides it moved since $CHANGE_BASE,

@@ -1625,23 +1625,6 @@ def test_a_pnpm_member_declares_reads_in_package_json(app):
     assert p["reasons"]["frontend"] == ["reads docs/road.json"]
 
 
-def test_a_layout_gate_frontend_is_tested_when_the_backend_it_draws_against_changes(app):
-    repo, _ = app
-    pkg = '{"name": "frontend", "packageManager": "pnpm@10.0.0", "change": {"reads": ["docs/rounds/*.json"]}}\n'
-    base = change(repo, {"frontend/package.json": pkg, "frontend/scripts/check-layout-gate.mjs": "1\n"})
-    # A backend-only diff reaches the frontend leg, without shipping it.
-    head = change(repo, {"backend/app.py": "x = 2\n", "docs/runbook.md": "r\n"})
-    p = plan(repo, head, base)
-    assert "frontend" in p["legs"] and "frontend" not in shipped(p)
-    assert p["reasons"]["frontend"] == ["layout gate: backend/app.py changes what it draws"]
-    # Served data, declared as reads, reaches it too.
-    base, head = head, change(repo, {"docs/rounds/21.json": "{}\n"})
-    assert "frontend" in plan(repo, head, base)["legs"]
-    # Backend tests and docs prose draw nothing.
-    base, head = head, change(repo, {"backend/tests/test_x.py": "1\n", "docs/runbook.md": "s\n"})
-    assert "frontend" not in plan(repo, head, base)["legs"]
-
-
 def test_claude_only_commit_selects_nothing_but_hooks_run_repo_suites(mono):
     repo, base = mono
     mid = change(repo, {".claude/settings.json": "{}\n", "docs/x.txt": "d\n", "README.md": "s\n"})
@@ -2758,62 +2741,25 @@ def test_an_unowned_path_an_images_dockerfile_copies_ships_it(ctx):
     assert shipped(p) == ["srv"] and "image takes scripts/shared.sh" in p["reasons"]["srv"]
 
 
-LINUX = ["self-hosted", "household", "linux"]
-GATED = {"frontend/scripts/check-layout-gate.mjs": "1\n"}
-
-
-def answers(commit: str) -> dict[str, str]:
-    return {".copier-answers.yml": f"_commit: {commit}\n_src_path: x\n"}
-
-
-OWN = ["self-hosted", "household", "mine"]
-OWN_PKG = '{"name": "frontend", "packageManager": "pnpm@10.0.0", "change": {"test_on": ["self-hosted", "household", "mine"]}}\n'
-
-
-@pytest.mark.parametrize("update", [False, True])
-def test_the_layout_gate_runs_on_any_linux_unit(app, update):
+def test_a_pnpm_members_own_test_on_reaches_its_row(app):
     repo, _ = app
-    base = change(repo, GATED | answers("v1"))
-    head = change(repo, (answers("v2") if update else {}) | {"frontend/src/a.ts": "1\n"})
-    m = member(plan(repo, head, base), "frontend")
-    assert m["layout_on"] == LINUX and "test_on" not in m
-
-
-@pytest.mark.parametrize("update", [False, True])
-def test_a_gated_members_own_test_on_is_kept_for_both_legs(app, update):
-    repo, _ = app
-    base = change(repo, GATED | answers("v1") | {"frontend/package.json": OWN_PKG})
-    head = change(repo, (answers("v2") if update else {}) | {"frontend/src/a.ts": "1\n"})
-    m = member(plan(repo, head, base), "frontend")
-    assert m["layout_on"] == OWN and m["test_on"] == OWN
-
-
-def test_an_ungated_member_has_no_layout_runners(app):
-    repo, _ = app
-    base = change(repo, answers("v1"))
-    head = change(repo, answers("v2") | {"frontend/src/a.ts": "1\n"})
-    m = member(plan(repo, head, base), "frontend")
-    assert "layout_on" not in m and "test_on" not in m
-
-
-def test_the_layout_job_rows_take_their_runners_from_layout_on(app, tmp_path):
-    repo, _ = app
-    base = change(repo, GATED | answers("v1"))
+    own = ["self-hosted", "household", "mine"]
+    pkg = {"name": "frontend", "packageManager": "pnpm@10.0.0", "change": {"test_on": own}}
+    base = change(repo, {"frontend/package.json": json.dumps(pkg)})
     head = change(repo, {"frontend/src/a.ts": "1\n"})
+    assert member(plan(repo, head, base), "frontend")["test_on"] == own
+
+
+@pytest.mark.parametrize(
+    "path, frontend", [("frontend/src/a.ts", True), ("backend/app.py", False)]
+)
+def test_a_carried_layout_check_adds_no_leg_or_job(app, tmp_path, path, frontend):
+    repo, _ = app
+    base = change(repo, {"frontend/scripts/check-layout-gate.mjs": "1\n"})
+    head = change(repo, {path: "x = 2\n"})
     out = run_plan_sh(repo, head, [(base, "success")], tmp_path)
-    assert [r["test_on"] for r in json.loads(out["layouts"])] == [LINUX]
-
-
-def test_a_gated_member_is_a_layout_row(app):
-    repo, _ = app
-    base = change(repo, GATED)
-    assert member(plan(repo, change(repo, {"frontend/src/a.ts": "1\n"}), base), "frontend")["gated"] is True
-
-
-def test_an_ungated_member_is_no_layout_row(app):
-    repo, _ = app
-    base = change(repo, answers("v1"))
-    assert member(plan(repo, change(repo, {"frontend/src/a.ts": "2\n"}), base), "frontend")["gated"] is False
+    assert ("frontend" in [m["name"] for m in json.loads(out["members"])]) is frontend
+    assert "layouts" not in out
 
 
 def precommit_reused(repo: Path, head: str, base: str, tmp: Path, sha: str, event: str = "workflow_dispatch", jobs: str = "precommit", **extra: str) -> str:
