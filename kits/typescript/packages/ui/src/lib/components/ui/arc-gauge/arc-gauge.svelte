@@ -91,7 +91,8 @@
 			y={cy - 0.5}
 			text-anchor="middle"
 			dominant-baseline="central"
-			font-family="var(--ds-font-code)"
+			class="ds-tabular"
+			font-family="var(--ds-font-body)"
 			font-size="10"
 			font-weight="600"
 			fill="var(--ds-color-foreground)"

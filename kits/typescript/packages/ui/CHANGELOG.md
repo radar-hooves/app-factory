@@ -8,7 +8,7 @@ Need: a figure looks the same wherever the kit draws it (consumer: a household a
 
 ### Changed
 
-- **`BarRow`, `FactGrid` (`numeric`), `SearchResults` (the result count and relevance score) and the facet rail's counts** draw figures in the text face with tabular numerals, as `KeyFigures` and the lists do. They were monospace.
+- **`ArcGauge`'s percentage, `BarRow`, `FactGrid` (`numeric`), `SearchResults` (the result count and relevance score) and the facet rail's counts** draw figures in the text face with tabular numerals, as `KeyFigures` and the lists do. They were monospace.
 - Monospace stays on what is read as a string: identifiers, entitlement keys, hashes, paths, code and keyboard hints.
 
 ### Consumer must change
