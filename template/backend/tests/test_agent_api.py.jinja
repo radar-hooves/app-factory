@@ -1604,7 +1604,7 @@ async def test_a_service_that_cannot_be_reached_is_left_out_and_logged_without_a
     authentik.provider("roster", federates=() if why == "refused" else (APP,))
     monkeypatch.delenv("ROSTER_AT", raising=False)
     roster = "https://roster.test" if why == "refused" else "${ROSTER_AT}"
-    persona = _declare(agent_settings, f"    ledger: ${{LEDGER_AT:-https://ledger.test}}\n    roster: {roster}\n")
+    persona = _declare(agent_settings, "    ledger: ${LEDGER_AT:-https://ledger.test}\n    roster: " + roster + "\n")
     who = _person("chat-helper")
 
     agent, collections = await chat.for_turn(agent_settings, persona, _asker(app, who))
