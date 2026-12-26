@@ -13,6 +13,12 @@
 # (`secrets = { npmrc = "NPM_CONFIG_USERCONFIG" }`; `"env:GH_TOKEN"` says the variable holds the secret's value itself, not a file: it is masked and handed to BuildKit by environment, as `github_token = "env:GH_TOKEN"` for the deploy job's token; a `//host/:tokenHelper=<script>` line in it is mounted as `//host/:_authToken=<the token the script prints>`, handed to BuildKit by environment); `netrc` is $NETRC unless declared; with no $NETRC it is built at job time from
 # `keyring get` for the private index (UV_INDEX_GODSWOOD_URL, UV_INDEX_GODSWOOD_USERNAME) and handed to BuildKit by environment, never on disk or in argv.
 # The image ref is <registry>/<owner>/<name>, lowercased.
+# A layer whose files are unchanged keeps its digest across a cold rebuild: the exporter clamps
+# file times to a fixed SOURCE_DATE_EPOCH, and each stage declares it, so .pyc files check their
+# source's hash, not its time. Each also sets UV_COMPILE_BYTECODE: a .pyc written by the build's own
+# imports records that time, and the rewrite would leave it stale. Starlette's StaticFiles builds an
+# ETag from time and size, so a member using it without `content_etag` keeps real times, or browsers
+# would hold stale pages.
 # A phase splits the work across two runners: `build` builds and pushes :<sha> from BuildKit, then pulls and smokes it;
 # `release` (on the host that runs it) points :latest at that :<sha> and goes live. Without
 # one, a single runner does both.
@@ -291,9 +297,22 @@ if [ "$phase" != release ]; then
       die "cannot create the household builder"
   fi
   login
+  # The import, not the word: prose naming StaticFiles is no use of it.
+  served=$(git -C "$dir" grep -lE '(fastapi|starlette)(\.| import )staticfiles' -- '*.py' ':(exclude,glob)**/tests/**' \
+    ':(exclude,glob)**/test_*.py' ':(exclude,glob)**/*_test.py' ':(exclude,glob)**/conftest.py') || [ $? = 1 ]
+  stale=$([ -z "$served" ] || (cd "$dir" && xargs -d '\n' grep -L content_etag <<<"$served") || true)
+  dockerfile=$(<"$dir/Dockerfile") times=()
+  if [ -n "$stale" ]; then
+    note "$name: built with real file times, as ${stale//$'\n'/ } serves StaticFiles without content_etag; take the Copier update"
+  else
+    dockerfile=$(sed '/^FROM [^\\]*$/a ARG SOURCE_DATE_EPOCH\nARG UV_COMPILE_BYTECODE=1' <<<"$dockerfile")
+    times=(--output "type=image,rewrite-timestamp=true" --build-arg SOURCE_DATE_EPOCH=1767225600)
+  fi
   timed "image build+push" docker buildx build --builder household --push --provenance=false --sbom=false --pull --build-arg "GIT_SHA=$sha" \
-    "${secrets[@]}" -f "$dir/Dockerfile" -t "$ref:$sha" "$ctx"
+    "${times[@]}" "${secrets[@]}" -f - -t "$ref:$sha" "$ctx" <<<"$dockerfile"
   docker pull -q "$ref:$sha" >/dev/null
+  # Its Created is the fixed epoch: the self-tag dates it now, so a host's image cleanup leaves it.
+  docker tag "$ref:$sha" "$ref:$sha"
   img=$(docker image inspect --format '{{.ID}}' "$ref:$sha")
   [ "$(docker image inspect --format "$revision" "$ref:$sha")" = "$sha" ] ||
     die "$ref:$sha does not carry REVISION=$sha (its Dockerfile needs ARG GIT_SHA and ENV REVISION=\${GIT_SHA}), so no watch could see it go live; not released"
