@@ -6,6 +6,8 @@ nobody had changed the line — so this file pins them, and pins the
 `create_app(settings=...)` seam that lets a test drive them at all.
 """
 
+import os
+
 from fastapi.middleware.cors import CORSMiddleware
 from httpx import ASGITransport, AsyncClient
 
@@ -88,6 +90,47 @@ async def test_a_deploy_reaches_the_next_load_and_hashed_assets_are_kept(monkeyp
         assert asset.headers["cache-control"] == "public, max-age=31536000, immutable"
         version = await client.get("/_app/version.json")
         assert "immutable" not in version.headers.get("cache-control", "")
+
+
+def _serving(monkeypatch, tmp_path) -> AsyncClient:
+    monkeypatch.setattr(main, "_FRONTEND_BUILD", tmp_path)
+    return AsyncClient(transport=ASGITransport(app=create_app(settings=get_settings())), base_url="http://test")
+
+
+def _write_at_one_mtime(path, content: str) -> tuple[int, int]:
+    """Write `path` as an image holds it, at one fixed mtime; its size and mtime."""
+    path.write_text(content)
+    os.utime(path, (0, 0))
+    return path.stat().st_size, path.stat().st_mtime_ns
+
+
+async def test_a_new_build_of_the_same_size_and_mtime_is_not_a_304(monkeypatch, tmp_path):
+    index = tmp_path / "index.html"
+    old = _write_at_one_mtime(index, "<html>one</html>")
+    async with _serving(monkeypatch, tmp_path) as client:
+        first = await client.get("/")
+        assert _write_at_one_mtime(index, "<html>two</html>") == old
+        second = await client.get("/", headers={"if-none-match": first.headers["etag"]})
+        assert (second.status_code, second.text) == (200, "<html>two</html>")
+        current = await client.get("/", headers={"if-none-match": second.headers["etag"]})
+        assert current.status_code == 304
+
+
+async def test_an_unhashed_file_is_revalidated_by_its_content_alone(monkeypatch, tmp_path):
+    _write_at_one_mtime(tmp_path / "index.html", "<html></html>")
+    (tmp_path / "_app").mkdir()
+    _write_at_one_mtime(tmp_path / "_app" / "version.json", "{}")
+    async with _serving(monkeypatch, tmp_path) as client:
+        for path in ("/", "/a/client/route", "/_app/version.json"):
+            dated = await client.get(path, headers={"if-modified-since": "Fri, 01 Jan 2100 00:00:00 GMT"})
+            assert dated.status_code == 200, path
+            assert "last-modified" not in dated.headers, path
+        etag = (await client.get("/")).headers["etag"]
+        head = await client.head("/")
+        assert (head.status_code, head.headers["etag"], head.content) == (200, etag, b"")
+        for if_range, expected in ((None, 206), (etag, 206), ("Thu, 01 Jan 1970 00:00:00 GMT", 200)):
+            headers = {"range": "bytes=0-3"} | ({"if-range": if_range} if if_range else {})
+            assert (await client.get("/", headers=headers)).status_code == expected, if_range
 
 
 # The current build's shell, importing its entry module the way SvelteKit's bootstrap does.
