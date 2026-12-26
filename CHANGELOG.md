@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Fix: an image whose `app_hooks` reads the app's `config/` at import did not start: the environment stamp ran from `/app/backend`, where that folder is not found (consumer: a household app, app-factory#311). Consumer must change: take the Copier update, regenerate `.template-parity.json`, and drop its own `cd /app` in `backend/entrypoint.sh`.
+
 Fix: with `app_hooks.APP_TITLE` set, the served page's title and `application-name` were written into `app.html`'s own comment and reached no browser (consumer: a household app, app-factory#310). Consumer must change: take the Copier update, regenerate `.template-parity.json`, and drop any change made to `app.html` to get round it.
 
 Fix: a question asked from the chat page names the workspace on screen: `apiFetch` sends `X-Workspace-Id` as `api` does (consumer: a household app, app-factory#307). Consumer must change: take the Copier update, regenerate `.template-parity.json`, and drop its own copy of the header in `lib/api/client.ts`.

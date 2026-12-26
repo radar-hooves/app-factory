@@ -29,11 +29,13 @@ fi
 # one -- the marker is what destructive tooling reads instead. Stamped on
 # every start so a restored or recreated volume re-arms the guard without
 # anyone remembering to.
+# From /app, as the server runs: the app's own `config/` is found from there, and
+# an `app_hooks` that reads it at import is imported here first.
+cd /app
 echo "Stamping deployment environment..."
 python -m {{ package_name }}.db.stamp production
 
 [ "${1:-}" = "migrate" ] && exit 0
 
-cd /app
 echo "Starting application server..."
 exec gunicorn {{ package_name }}.server:app --config backend/gunicorn.conf.py
