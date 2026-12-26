@@ -199,18 +199,7 @@ typecheck_all() {  # <root> [member-dir...]
   fi | xargs -r -P 4 -n 1 "$here/typecheck.sh"
 }
 
-# The digest of what a sweep runs with, so a pass is reused only under the same pipeline.
-pipeline() {
-  local all uv
-  # Explicit: a caller may test this with ||, which turns off set -e in here.
-  all=$(cat "$here/library.sh" "$here/lib.sh" "$here/typecheck.sh" "$here/plan.sh" "$here/plan.py" \
-    "$here/action.yaml" "$here/../../workflows/change.yaml") && uv=$(uv --version) || return
-  # uv's version alone: its build hash and platform triple differ between hosts.
-  sha256sum <<<"$all $(cut -d' ' -f1,2 <<<"$uv")" | cut -c1-16
-}
-
-# <workflow> <label...>: the labels (`test <member>`, a job's name, or a step's
-# `swept <library> with <pipeline>`) that a run of <workflow>
+# <workflow> <label...>: the labels (`test <member>` or a job's name) that a run of <workflow>
 # passed on a tree where nothing they read differs from head's, printed one per line as
 # `<label><TAB><why>`. Read newest first: the first 30 of this repo's own among its last 100 completed runs
 # (a fork's run carries its own workflow; a pull request's run tests its merge ref, not its
@@ -221,7 +210,7 @@ pipeline() {
 # that run's head to this one reaches neither the member nor, transitively, a workspace member it
 # depends on. The newest such run that ran the suite decides: passed, it is not run again;
 # failed, it is. A run that cannot be read ends the search: what it holds is unknown.
-# Any other label is a job or a `swept` step that succeeded, and reads the whole tree, so only a run on this very
+# Any other label is a job that succeeded, and reads the whole tree, so only a run on this very
 # tree (its branch, before it landed and however it was rebased) answers it.
 # shellcheck disable=SC2154
 tested() {
@@ -243,7 +232,6 @@ tested() {
             | (if .conclusion == "success" then "" else "!" end) as $not
             | if .name == "suite" and $m != null then $not + "test " + $m
               elif .conclusion != "success" then empty
-              elif $ok and (.name | startswith("swept ")) then .name
               elif .name | startswith("suite passed: ") then .name | ltrimstr("suite passed: ") | split(" ")[] | "test " + .
               elif .name | startswith("suite failed: ") then .name | ltrimstr("suite failed: ") | split(" ")[] | "!test " + .
               else empty end)') || { note "run $id's jobs cannot be read: it may hold a red suite, so no older run answers" >&2; return 0; }

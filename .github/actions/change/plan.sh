@@ -9,9 +9,9 @@
 # A tag plans nothing either: it releases through the repo's own release workflow.
 # A member whose own suite a non-pull-request run of this workflow passed, on a tree where
 # nothing it reads differs from this push's, skips its test leg and ships on that test, whatever
-# else that run did. The repo's pre-commit job skips on a run that passed it on this very tree,
-# and a library's sweep on one that marked it swept there under this same pipeline (lib.sh
-# tested). Each reuse is in the plan's reasons.
+# else that run did. The repo's pre-commit job and `repo typecheck` leg skip on a run that passed
+# them on this very tree (lib.sh tested). Each reuse is in the plan's reasons.
+# Only a run that ships sweeps its libraries, each for what no other leg of the run does.
 # A pull request, or any other run that ships nothing, checks (plan.py --fast): its legs are
 # named `check <member>` and pass no tree on, so main's own run tests the member whole. A uv
 # member tests the files its change reaches (src/ or a flat layout); one it can select none for
@@ -30,7 +30,7 @@
 repo=$(cd "${1:-.}" && pwd) head=${2:-} base=${3:-}
 ev=${GITHUB_EVENT_NAME:-} event=${GITHUB_EVENT_PATH:-/dev/null} roll=${ROLL:-}
 bases=() whole=() fast=() history=''
-ship=false precommit_reused=false
+ship=false precommit_reused=false sweeps='[]'
 [ "${GITHUB_REF:-}" = refs/heads/main ] && [[ $ev =~ ^(push|workflow_dispatch)$ ]] && ship=true
 landing=false
 [ "$ship" = true ] || [ "$ev" != workflow_dispatch ] || landing=true
@@ -121,25 +121,29 @@ else
   done
   plan=$(python3 "$here/plan.py" --repo "$repo" --head "$head" ${base:+--base "$base"} "${bases[@]}" "${fast[@]}" "${whole[@]}" --roll "$roll")
   [ "$landing" = false ] || plan=$(jq -c 'if .repo_suites then .repo_suites = false | .reasons.repo_suites += ["main'"'"'s run runs them"] else . end' <<<"$plan")
+  # Before reuse drops a suite or the repo type-check. A library's `check` is its dependents with
+  # no leg to type-check them (`repo typecheck` does every member); its `contract` is who the repo's
+  # root tests/ runs for, less those `repo suites` runs it for.
+  if [ "$ship" = true ]; then
+    suite=false
+    ! git -C "$repo" cat-file -e "$head:tests" 2>/dev/null || suite=true
+    sweeps=$(jq -c --argjson suite "$suite" '. as $p | [.libraries[] as $n | $p.members[] | select(.name == $n and .test)
+      | {name, path, check: (if $p.typecheck_all then [] else .dependents - $p.legs end),
+         contract: (if $suite then [.name] + .dependents | if $p.repo_suites then . - $p.legs else . end | join(",") else "" end)}
+      | select(.check != [] or .contract != "")]' <<<"$plan")
+  fi
   if [ "$ev" != pull_request ] && [ -z "$roll" ]; then
     # A dispatch on main checks every file, which an earlier run's range did not: its precommit runs.
     mapfile -t labels < <({ [ "$ev" = push ] || [ "$landing" = true ]; } && echo precommit
-      jq -r '.members[] | select(.test) | "test " + .name' <<<"$plan")
-    swept=$(jq -r '.libraries as $l | .members[] | select(.test and (.name | IN($l[]))) | .name' <<<"$plan")
-    if [ -n "$swept" ]; then
-      # A plain assignment, so a digest that cannot be taken fails the plan.
-      digest=$(pipeline)
-      while read -r name; do labels+=("swept $name with $digest"); done <<<"$swept"
-    fi
+      jq -r '(.members[] | select(.test) | "test " + .name), (select(.typecheck_all) | "repo typecheck")' <<<"$plan")
     mapfile -t passed < <(tested change.yaml "${labels[@]}")
     ! grep -q $'^precommit\t' < <(printf '%s\n' "${passed[@]-}") || precommit_reused=true
     # A library keeps its leg, suite skipped: its pass marker in this run is what its dependents ship on.
     [ "${#passed[@]}" -eq 0 ] || plan=$(jq -c 'reduce ($ARGS.positional[] | split("\t")) as [$label, $why] (.;
       if $label == "precommit" then .reasons.precommit = [$why]
-      elif $label | startswith("test ") then ($label | ltrimstr("test ")) as $n
-        | (.members[] | select(.name == $n)).test = false | (.members[] | select(.name == $n)).reused = true | .reasons[$n] += [$why]
-      else ($label | split(" ")[1]) as $n
-        | (.members[] | select(.name == $n)).swept = true | .reasons["sweep " + $n] = [$why] end)' --args "${passed[@]}" <<<"$plan")
+      elif $label == "repo typecheck" then .typecheck_all = false | .reasons.typecheck_all = [$why]
+      else ($label | ltrimstr("test ")) as $n
+        | (.members[] | select(.name == $n)).test = false | (.members[] | select(.name == $n)).reused = true | .reasons[$n] += [$why] end)' --args "${passed[@]}" <<<"$plan")
   fi
 fi
 
@@ -205,12 +209,12 @@ lib_ships=$(jq -c --argjson s "$ship" '. as $p | [.libraries[] as $n | $p.member
   echo "carriers=$(jq -c .carriers <<<"$split")"
   echo "carrier_groups=$(jq -c .carrier_groups <<<"$split")"
   echo "libraries=$(jq -c '[.libraries[] as $n | .members[] | select(.name == $n)]' <<<"$plan")"
-  echo "sweeps=$(jq -c '[.libraries[] as $n | .members[] | select(.name == $n and (.test or .reused) and (.swept | not))]' <<<"$plan")"
+  echo "sweeps=$sweeps"
   echo "deploys=$deploys"
   echo "ships=$ships"
   echo "lib_ships=$lib_ships"
   echo "builds=$(jq -c '[.[] | select(.split) | .phase = "build"]' <<<"$deploys")"
-  echo "repo=$(jq -r '[(.repo_suites | select(.) | "suites"), (.typecheck_all | select(.) | "typecheck")] | join(" ")' <<<"$plan")"
+  echo "repo=$(jq -c '[(.repo_suites | select(.) | "suites"), (.typecheck_all | select(.) | "typecheck")] | select(. != [])' <<<"$plan")"
   echo "changed=$(jq -r .changed_members <<<"$plan" | tr -cd 'A-Za-z0-9._,-')"
   echo "ship=$ship"
   echo "precommit_reused=$precommit_reused"

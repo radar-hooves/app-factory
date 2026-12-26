@@ -2143,7 +2143,7 @@ def test_the_landing_gate_tests_whole_and_runs_no_repo_suite_but_ships_nothing(a
     out = run_plan_sh(repo, head, [(base, "success")], tmp_path, GITHUB_EVENT_NAME=event, GITHUB_REF=ref)
     members = {m["name"]: m for m in json.loads(out["members"])}
     assert members["frontend"]["test"] and members["frontend"]["fast"] is not whole
-    assert ("suites" in out["repo"]) is (ref == "refs/heads/main")
+    assert out["repo"] == ('["suites"]' if ref == "refs/heads/main" else "")
     if ref != "refs/heads/main":
         assert out["ship"] == "false" and json.loads(out["ships"]) == []
 
@@ -2925,92 +2925,81 @@ def test_the_factory_self_test_is_not_run_again_on_a_tree_a_green_run_passed(app
     assert reuse(repo, tmp_path / "moved", head, "Render it") == "false"
 
 
-def digest(env: dict[str, str] = ENV) -> str:
-    return subprocess.run(
-        ["bash", "-c", f'. "{HERE}/lib.sh"; pipeline'], env=env, check=True, capture_output=True, text=True
-    ).stdout.strip()
-
-
-def swept_plan(
-    repo: Path,
-    base: str,
-    head: str,
-    green: str,
-    tmp: Path,
-    jobs: list[tuple[str, str, str, str]],
-    event: str = "workflow_dispatch",
-    **extra: str,
-) -> dict:
-    """plan.sh's outputs at head when the run at green, of `event`, has `jobs`: (name, conclusion,
-    step name, step conclusion), read through the real jq filters."""
-    repo_json = {"full_name": "o/sample-app"}
-    row = {"id": 200, "head_sha": green, "event": event, "head_repository": repo_json, "repository": repo_json}
-    listed = [{"name": f"change / {j}", "conclusion": c, "steps": [{"name": s, "conclusion": sc}]} for j, c, s, sc in jobs]
-    gh = f"""case "$*" in
-  *branch=main*) echo '100 {base} push success';;
-  *status=completed*) while [ "$1" != --jq ]; do shift; done; echo '{json.dumps({"workflow_runs": [row]})}' | jq -r "$2";;
-  *runs/200/jobs*) while [ "$1" != --jq ]; do shift; done; echo '{json.dumps({"jobs": listed})}' | jq -r "$2";;
-esac"""
-    tmp.mkdir(exist_ok=True)
-    return run_plan_sh(repo, head, [], tmp, gh=gh, **extra)
-
-
-def names(out: dict, key: str) -> list[str]:
-    return [m["name"] for m in json.loads(out[key])]
-
-
-def test_main_does_not_repeat_a_sweep_a_green_run_passed_on_this_very_tree(mono, tmp_path):
-    repo, base = mono
-    head = change(repo, {"packages/lib/lib.py": "x = 2\n", "packages/a/a.py": "x = 2\n"})
-    jobs = [
-        ("sweep lib", "success", f"swept lib with {digest()}", "success"),
-        ("test a", "success", "suite", "success"),
-        ("precommit", "success", "Run", "success"),
-    ]
-    out = swept_plan(repo, base, head, head, tmp_path, jobs)
-    assert names(out, "sweeps") == [] and names(out, "libraries") == ["lib"]
-    reasons = json.loads(out["plan"])["reasons"]
-    assert all("passed run 200" in reasons[k][-1] for k in ("sweep lib", "a", "precommit"))
-    # The digest takes uv's version, not the host's build of it.
-    shim = tmp_path / "shim" / "uv"
-    shim.parent.mkdir()
-    shim.write_text('#!/bin/sh\necho "uv $V"\n')
-    shim.chmod(0o755)
-    env = {**ENV, "PATH": f"{shim.parent}{os.pathsep}{ENV['PATH']}"}
-    x86, arm, newer = (
-        digest({**env, "V": v})
-        for v in ("1.2.3 (aaa x86_64-unknown-linux-gnu)", "1.2.3 (bbb aarch64-apple-darwin)", "1.2.4 (aaa x86_64-unknown-linux-gnu)")
-    )
-    assert x86 == arm != newer
+def with_root_tests(repo: Path) -> str:
+    return change(repo, {"tests/test_contract.py": "x = 1\n"})
 
 
 @pytest.mark.parametrize(
-    "case",
-    ["no marker", "marker skipped", "job red", "other pipeline", "pull request", "README.md", "uv.lock", ".python-version", "roll"],
+    "event, ref, swept",
+    [
+        ("push", "refs/heads/main", True),
+        ("workflow_dispatch", "refs/heads/x", False),
+        ("pull_request", "refs/pull/1/merge", False),
+    ],
 )
-def test_main_sweeps_what_no_green_run_has_swept_on_this_tree(mono, tmp_path, case):
-    repo, base = mono
-    head = green = change(repo, {"packages/lib/lib.py": "x = 2\n"})
-    moved = {"README.md": "moved\n", "uv.lock": (repo / "uv.lock").read_text() + "# moved\n", ".python-version": "3.13\n"}
-    if case in moved:
-        head = change(repo, {case: moved[case]})
-    mark = f"swept lib with {'0' * 16 if case == 'other pipeline' else digest()}"
-    job = (
-        "sweep lib",
-        "failure" if case == "job red" else "success",
-        "Run" if case == "no marker" else mark,
-        "skipped" if case == "marker skipped" else "success",
-    )
-    event = "pull_request" if case == "pull request" else "workflow_dispatch"
-    out = swept_plan(repo, base, head, green, tmp_path, [job], event, ROLL="all" if case == "roll" else "")
-    assert "lib" in names(out, "sweeps")
-
-
-@pytest.mark.parametrize("case", ["green", "mypy red", "contract red", "check leg", "dependent with a leg"])
-def test_a_sweep_marks_itself_only_when_all_of_it_passed(mono, tmp_path, case):
+def test_only_a_run_that_ships_sweeps(mono, tmp_path, event, ref, swept):
     repo, _ = mono
-    write(repo, {"mypy.ini": "[mypy]\n", "tests/test_contract.py": "x = 1\n"})
-    commit(repo)
+    base = with_root_tests(repo)
+    head = change(repo, {"packages/lib/lib.py": "x = 2\n"})
+    body = tmp_path / "event.json"
+    body.write_text(json.dumps({"pull_request": {"head": {"sha": head, "repo": {"full_name": "o/sample-app"}}, "base": {"sha": base}}}))
+    out = run_plan_sh(
+        repo, head, [(base, "success")], tmp_path, GITHUB_EVENT_NAME=event, GITHUB_REF=ref, GITHUB_EVENT_PATH=str(body)
+    )
+    assert [m["name"] for m in json.loads(out["libraries"])] == ["lib"]
+    assert [m["name"] for m in json.loads(out["sweeps"])] == (["lib"] if swept else [])
+
+
+@pytest.mark.parametrize(
+    "moved, tests_dir, row",
+    [
+        ((), True, (["a", "b"], "lib,a,b")),
+        (("packages/a/a.py",), True, (["b"], "lib,a,b")),  # a has its own leg
+        (("tools/x.py",), True, (["a", "b"], "a,b")),  # repo suites run it for the legs
+        (("tools/x.py", "packages/a/a.py"), True, (["b"], "b")),
+        (("tools/x.py", "packages/a/a.py", "packages/b/b.py"), True, None),
+        (("mypy.ini",), True, ([], "lib,a,b")),  # repo typecheck does every member
+        ((), False, (["a", "b"], "")),
+    ],
+)
+def test_a_sweep_does_only_what_no_other_leg_does(mono, tmp_path, moved, tests_dir, row):
+    repo, base = mono
+    if tests_dir:
+        base = with_root_tests(repo)
+    head = change(repo, {p: "x = 2\n" for p in ("packages/lib/lib.py", *moved)})
+    out = run_plan_sh(repo, head, [(base, "success")], tmp_path)
+    want = [] if row is None else [{"name": "lib", "path": "packages/lib", "check": row[0], "contract": row[1]}]
+    assert json.loads(out["sweeps"]) == want
+
+
+@pytest.mark.parametrize(
+    "conclusion, moved, legs",
+    [
+        ("success", False, ["suites"]),
+        ("failure", False, ["suites", "typecheck"]),
+        ("success", True, ["suites", "typecheck"]),
+    ],
+)
+def test_main_does_not_repeat_a_repo_typecheck_passed_on_this_very_tree(mono, tmp_path, conclusion, moved, legs):
+    repo, base = mono
+    branch = head = change(repo, {"mypy.ini": "[mypy]\n", "tools/x.py": "x = 2\n"})
+    if moved:
+        head = change(repo, {"README.md": "moved\n"})
+    jobs = [("repo suites", "success", []), ("repo typecheck", conclusion, [])]
+    out = jobs_plan(repo, base, head, tmp_path, (branch, jobs))
+    assert json.loads(out["repo"]) == legs
+    reasons = json.loads(out["plan"])["reasons"]["typecheck_all"]
+    assert ("passed run 200" in reasons[0]) is ("typecheck" not in legs)
+
+
+@pytest.mark.parametrize(
+    "red, check, contract",
+    [("", ["a", "b"], "lib,a"), ("mypy", ["b"], ""), ("contract", [], "a"), ("", [], "")],
+)
+def test_a_sweep_type_checks_its_args_and_runs_the_contract_suite_for_those_named(mono, tmp_path, red, check, contract):
+    repo, _ = mono
+    write(repo, {"mypy.ini": "[mypy]\n"})
+    with_root_tests(repo)
     top = os.path.realpath(repo)
     meta = {"workspace_root": top, "members": [{"name": n, "path": f"{top}/packages/{n}"} for n in ("lib", "a", "b")]}
     log = tmp_path / "log"
@@ -3018,37 +3007,30 @@ def test_a_sweep_marks_itself_only_when_all_of_it_passed(mono, tmp_path, case):
     shim.parent.mkdir()
     shim.write_text(f"""#!/bin/sh
 case "$*" in
-  --version) echo uv 0;;
   "workspace metadata"*) echo '{json.dumps(meta)}';;
-  sync*) mkdir -p .venv;;
+  sync*) mkdir -p .venv; echo sync >>"{log}";;
   *"import xdist"*) exit 1;;
   *"-m pytest"*) echo "pytest $CHANGED_MEMBERS" >>"{log}"; [ "$RED" != contract ];;
   *mypy*) for a; do :; done; echo "mypy $a" >>"{log}"; [ "$RED" != mypy ];;
 esac
 """)
     shim.chmod(0o755)
-    out = tmp_path / "out"
     env = {
         **ENV,
         "PATH": f"{shim.parent}{os.pathsep}{ENV['PATH']}",
         "HOME": str(tmp_path),
-        "GITHUB_OUTPUT": str(out),
         "GITHUB_STEP_SUMMARY": str(tmp_path / "sum"),
-        "RED": case.split()[0],
-        "CHANGE_FAST": "true" if case == "check leg" else "",
-        "CHANGED_MEMBERS": "lib,a" if case == "dependent with a leg" else "",
+        "RED": red,
+        "CHANGE_CONTRACT": contract,
     }
     r = subprocess.run(
-        [str(HERE / "library.sh"), "packages/lib", "a", "b"], cwd=repo, env=env, capture_output=True, text=True
+        [str(HERE / "library.sh"), "packages/lib", *check], cwd=repo, env=env, capture_output=True, text=True
     )
-    assert (r.returncode != 0) == case.endswith("red"), r.stdout + r.stderr
-    marked = out.read_text() if out.exists() else ""
-    passed = case in ("green", "dependent with a leg")
-    assert marked == (f"swept=swept lib with {digest(env)}\n" if passed else "")
+    assert (r.returncode != 0) == bool(red), r.stdout + r.stderr
     ran = sorted(log.read_text().splitlines())
-    checked = ["b"] if case == "dependent with a leg" else ["a", "b"]
-    assert [l for l in ran if l.startswith("mypy")] == [f"mypy packages/{n}" for n in checked]
-    assert [l for l in ran if l.startswith("pytest")] == ([] if case == "check leg" else ["pytest lib,a,b"])
+    assert "sync" in ran
+    assert [l for l in ran if l.startswith("mypy")] == [f"mypy packages/{n}" for n in check]
+    assert [l for l in ran if l.startswith("pytest")] == ([f"pytest {contract}"] if contract else [])
 
 
 def jobs_plan(repo: Path, base: str, head: str, tmp: Path, *runs: tuple[str, list]) -> dict:
@@ -3097,7 +3079,7 @@ def two(mono) -> tuple[Path, str, str]:
 
 def test_identical_inputs_skip_a_suite_though_the_run_around_it_went_red(two, tmp_path):
     repo, base, branch = two
-    jobs = [suite("a"), suite("b", "failure"), ("repo", "failure", [])]
+    jobs = [suite("a"), suite("b", "failure"), ("repo suites", "failure", [])]
     out = jobs_plan(repo, base, branch, tmp_path, (branch, jobs))
     assert suites(out) == {"b"}
     assert "passed run 200" in json.loads(out["plan"])["reasons"]["a"][-1]
