@@ -2,6 +2,18 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.4] - 2026-12-26
+
+Need: an answer lists only the sources it cites (consumer: every app that places the chat). Passages retrieved before the turn were all listed under an answer that cited none.
+
+### Changed
+
+- **An answer that cites nothing draws no sources row**, settled or still arriving. `citedSources` returns an empty list instead of every passage. What the turn's own calls read (`ToolWords.source`) and web pages are listed as before.
+
+### Consumer must change
+
+Nothing; take `2026.12.4`. A host numbering its own pane off `citedSources` may now get an empty list.
+
 ## [2026.12.3] - 2026-12-26
 
 Need: a reader checks a citation before opening its document (consumer: every app that places the chat).

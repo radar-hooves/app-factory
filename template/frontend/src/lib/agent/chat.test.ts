@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { setViewAs } from '#lib/api/index.js';
 
-import { chatTransport, type Persona } from './chat';
+import { chatTransport, costFormat, type Persona } from './chat';
 
 const persona = { id: 'guide', name: 'Ask Guide' } as Persona;
 
@@ -37,5 +37,14 @@ describe('the chat transport while an admin views as a colleague', () => {
 
 	it('sends none when nothing is narrowed', async () => {
 		expect(await sent()).toBeNull();
+	});
+});
+
+describe('costFormat', () => {
+	it('gives US dollars by default, the app its own words, and nothing where hidden', () => {
+		const own = () => 'A$1';
+		expect(costFormat({})?.(0.5)).toBe('about US$0.50');
+		expect(costFormat({ formatCost: own })).toBe(own);
+		expect(costFormat({ showCost: false, formatCost: own })).toBeUndefined();
 	});
 });
