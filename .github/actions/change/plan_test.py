@@ -947,6 +947,7 @@ case "${0##*/} $1 $2 $3" in
   "docker login"*) cat >/dev/null ;;
   "docker buildx build"*) [ -z "${CHANGE_SECRET_npmrc:-}" ] || printf %s "$CHANGE_SECRET_npmrc" >"$s/npmrc" ;;
   "docker buildx imagetools inspect")
+    echo 'WARNING: the registry is slow' >&2
     case $last in
       *:latest) d=$(cat "$s/latest") ;;
       *) d=d-${last##*:} ;;

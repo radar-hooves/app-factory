@@ -6,7 +6,11 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Fix: a warning Docker prints while the deploy reads the registry no longer fails the release. Consumer must change: nothing.
+
 Need: a user search finds what was typed (consumer: every stamped app). The admin page's search takes `%` and `_` as those characters, not as wildcards. Consumer must change: take the Copier update and regenerate `.template-parity.json`.
+
+Need: the Python kits' gate and tests pass on a Mac (consumer: agent lanes working this repo there). `agent-common` no longer raises `PermissionError` when it kills a CLI or an MCP server that has just exited, which macOS answers for a process group with nothing left to signal, and `sandbox.restrict` refuses off Linux before touching the kernel. Consumer must change: nothing.
 
 Need: an app calls the broker's own MCP server as itself (consumer: a household app, app-factory#244). `config.vend.broker_bearer()` returns the bearer the app attested. Consumer must change: take the Copier update, drop any parity exception held for its own copy of the function, and regenerate `.template-parity.json`.
 

@@ -3,9 +3,12 @@
 import asyncio
 import dataclasses
 import json
+import os
+import subprocess
 import time
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 from agent_common import cli, documents, persona
@@ -431,3 +434,31 @@ def test_a_page_of_unclosed_tags_is_read_in_one_pass() -> None:
 
 def test_only_the_first_heading_titles_a_page() -> None:
     assert describe(b"<h1>First</h1><h1>Second</h1>", "p", "text/html")["title"] == "First"
+
+
+# ── killing a CLI ────────────────────────────────────────────────────────
+
+
+def _unnoticed(pid: int) -> asyncio.subprocess.Process:
+    """A process asyncio has not yet seen end."""
+    return cast(asyncio.subprocess.Process, SimpleNamespace(pid=pid, returncode=None))
+
+
+def test_a_cli_that_has_exited_unreaped_is_killed_without_complaint() -> None:
+    gone = subprocess.Popen(["true"], start_new_session=True)
+    os.waitid(os.P_PID, gone.pid, os.WEXITED | os.WNOWAIT)
+
+    cli.kill(_unnoticed(gone.pid))
+
+    assert gone.wait() == 0
+
+
+def test_a_refusal_to_kill_a_live_cli_is_raised(monkeypatch: pytest.MonkeyPatch) -> None:
+    def refuse(pid: int, sig: int) -> None:
+        raise PermissionError(1, "Operation not permitted")
+
+    monkeypatch.setattr(os, "killpg", refuse)
+    monkeypatch.setattr(os, "kill", refuse)
+
+    with pytest.raises(PermissionError):
+        cli.kill(_unnoticed(os.getpid()))

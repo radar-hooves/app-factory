@@ -47,7 +47,6 @@ import json
 import os
 import re
 import shutil
-import signal
 import tempfile
 from collections.abc import AsyncIterator, Awaitable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -554,8 +553,7 @@ def kill(process: asyncio.subprocess.Process) -> None:
     process that is only waiting to be reaped changes nothing.
     """
     if process.returncode is None:
-        with contextlib.suppress(ProcessLookupError):
-            os.killpg(process.pid, signal.SIGKILL)
+        bridge.kill_group(process.pid)
 
 
 async def drain(stream: asyncio.StreamReader) -> bytes:

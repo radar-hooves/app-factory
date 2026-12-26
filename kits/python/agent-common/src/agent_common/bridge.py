@@ -80,6 +80,17 @@ while chunk := link.recv(65536):
 """
 
 
+def kill_group(pid: int) -> None:
+    """SIGKILL the process group `pid` leads, if anything is left of it."""
+    with contextlib.suppress(ProcessLookupError):
+        try:
+            os.killpg(pid, signal.SIGKILL)
+        except PermissionError:
+            # macOS says EPERM of a group with nothing left to signal. Its leader alone
+            # accepts if it has exited or is exiting, and still refuses if not ours.
+            os.kill(pid, signal.SIGKILL)
+
+
 class Bridge:
     """A session's relayed servers: the config its CLI reads, the port its relays reach."""
 
@@ -134,8 +145,7 @@ class Bridge:
             await asyncio.wait([asyncio.create_task(process.wait()) for process in running], timeout=_GRACE_SECONDS)
         for process in running:
             if process.returncode is None:
-                with contextlib.suppress(ProcessLookupError):
-                    os.killpg(process.pid, signal.SIGKILL)
+                kill_group(process.pid)
                 await process.wait()
 
     async def _accept(self) -> None:

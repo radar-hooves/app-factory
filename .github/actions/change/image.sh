@@ -315,12 +315,15 @@ else
 fi
 
 [ "$phase" != build ] || exit 0
-if out=$(docker buildx imagetools inspect --format '{{json .Manifest}}' "$ref:latest" 2>&1); then
+# Its warnings stay out of the reply: one on a busy host is not JSON.
+err=$(mktemp)
+if out=$(docker buildx imagetools inspect --format '{{json .Manifest}}' "$ref:latest" 2>"$err"); then
   prev=$(jq -r .digest <<<"$out")
 else
-  grep -q 'not found' <<<"$out" || die "cannot read $ref:latest: $out"
+  grep -q 'not found' "$err" || die "cannot read $ref:latest: $(<"$err")"
   prev=
 fi
+rm -f "$err"
 rows=$(running "$ref")
 taken=$(moved <<<"$rows")
 before=$(grep -c . <<<"$taken" || true)
