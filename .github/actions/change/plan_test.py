@@ -948,7 +948,9 @@ case "${0##*/} $1 $2 $3" in
     awk -F'\t' -v i="$STUB_REF:latest" 'BEGIN {OFS = FS} {print i, $2, "healthy", $1, 0, "img-" $2, $3, "/box-" $1, $4, $5 == "adhoc" ? "" : "app"}' "$s/boxes" ;;
   "docker image inspect"*) case $4 in *REVISION*) echo "${last##*:}" ;; *) echo "img-${last##*:}" ;; esac ;;
   "docker login"*) cat >/dev/null ;;
-  "docker buildx build"*) [ -z "${CHANGE_SECRET_npmrc:-}" ] || printf %s "$CHANGE_SECRET_npmrc" >"$s/npmrc" ;;
+  "docker buildx build"*)
+    cat >"$s/dockerfile"
+    [ -z "${CHANGE_SECRET_npmrc:-}" ] || printf %s "$CHANGE_SECRET_npmrc" >"$s/npmrc" ;;
   "docker buildx imagetools inspect")
     echo 'WARNING: the registry is slow' >&2
     case $last in
@@ -1033,6 +1035,62 @@ def test_image_publishes_and_leaves_a_source_run_container_to_its_host(host, lab
     assert after == [(old if lab else new, lab) for lab in labels]
     assert ("for this host to adopt in its 1" in r.stdout) == ("true" in labels)
     assert ("healthy on this host" in r.stdout) == ("" in labels)
+
+
+def build_of(calls: list[str]) -> str:
+    return next(c for c in calls if c.startswith("docker buildx build"))
+
+
+FIXED_TIMES = ("--build-arg SOURCE_DATE_EPOCH=1767225600", "--output type=image,rewrite-timestamp=true")
+
+
+def test_image_builds_at_a_fixed_time_and_declares_it_in_every_stage(host, tmp_path):
+    old, new, image = host
+    runs = [
+        "python3 - <<'PY'\nfrom os import sep\nPY\n",
+        "--mount=type=secret,id=netrc,required=false true\n",
+        "--mount=type=cache,target=/root/.cache \\\n    echo a \\\n    && echo RUN b\n",
+    ]
+    stage = "".join(f"RUN {run}" for run in runs)
+    (tmp_path / "app" / "Dockerfile").write_text(f"# syntax=docker/dockerfile:1\nFROM a AS b\n{stage}FROM b\n")
+    r, _, _, calls = image([(old, "")], old, new)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert all(flag in build_of(calls) for flag in FIXED_TIMES)
+    args = "ARG SOURCE_DATE_EPOCH\nARG UV_COMPILE_BYTECODE=1\n"
+    tmpfs = "--mount=type=tmpfs,target=/var/log --mount=type=tmpfs,target=/var/cache/ldconfig"
+    stage = "".join(f"RUN {tmpfs} {run}" for run in runs)
+    assert (tmp_path / "stub" / "dockerfile").read_text() == (
+        f"# syntax=docker/dockerfile:1\nFROM a AS b\n{args}{stage}FROM b\n{args}"
+    )
+    pulled = calls.index(f"docker pull -q {REF}:{new}")
+    assert calls[pulled + 1] == f"docker tag {REF}:{new} {REF}:{new}"
+
+
+MOUNTS = "from fastapi.staticfiles import StaticFiles\n"
+
+
+@pytest.mark.parametrize(
+    "files,fixed",
+    [
+        ({"src/main.py": MOUNTS}, False),
+        ({"src/main.py": "from starlette import staticfiles\n"}, False),
+        ({"src/main.py": MOUNTS + "content_etag\n"}, True),
+        ({"src/main.py": MOUNTS + "content_etag\n", "src/other.py": MOUNTS}, False),
+        ({"src/hooks.py": "# StaticFiles answers 404 first\n"}, True),
+        ({"tests/test_main.py": MOUNTS}, True),
+    ],
+    ids=["mtime-etag", "module-import", "content-etag", "one-of-two", "prose-only", "tests-only"],
+)
+def test_image_keeps_real_times_while_static_files_answer_from_them(host, tmp_path, files, fixed):
+    old, new, image = host
+    write(tmp_path / "app", files)
+    subprocess.run(["git", "-C", str(tmp_path / "app"), "add", "-A"], check=True, env=ENV)
+    r, _, _, calls = image([(old, "")], old, new)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert [flag in build_of(calls) for flag in FIXED_TIMES] == [fixed, fixed]
+    assert ("built with real file times" in r.stdout) != fixed
+    if not fixed:
+        assert (tmp_path / "stub" / "dockerfile").read_text() == "FROM scratch\n"
 
 
 def test_image_replaces_the_builder_when_its_config_moves_and_never_under_a_build(host, tmp_path):

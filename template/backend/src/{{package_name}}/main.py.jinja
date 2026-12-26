@@ -37,9 +37,11 @@ from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import Headers
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.responses import Response
 from starlette.routing import Match, Mount
+from starlette.staticfiles import NotModifiedResponse
 from starlette.types import Scope
 
 from {{ package_name }} import app_hooks
@@ -55,6 +57,7 @@ from {{ package_name }}.config import Settings, get_settings
 from {{ package_name }}.config.paths import frontend_build_dir
 from {{ package_name }}.db.session import get_engine
 from {{ package_name }}.elements import register_elements
+from {{ package_name }}.etag import TaggedFileResponse, content_etag
 from {{ package_name }}.exceptions import register_exception_handlers
 from {{ package_name }}.exchange import Exchange
 from {{ package_name }}.logging import app_version, configure_logging
@@ -89,10 +92,9 @@ _FRONTEND_BUILD: Path = frontend_build_dir()
 _IMMUTABLE_ASSET_PREFIX = "_app/"
 
 # The shell is revalidated at every load, so a deploy reaches a signed-in browser
-# the next time it opens the app: with no Cache-Control a browser caches it
-# heuristically off Last-Modified and keeps naming the last build's entry
-# (measured on caspo, 19/10/2026), and an edge's default browser TTL replaces a
-# bare `no-cache`. Only the content-hashed files under `_app/immutable/` are
+# the next time it opens the app: with no Cache-Control a browser may cache it
+# heuristically and keep naming the last build's entry, and an edge's default
+# browser TTL replaces a bare `no-cache`. Only the content-hashed files under `_app/immutable/` are
 # kept for good; `_app/version.json` keeps its name across builds and is not.
 _SHELL_CACHE_CONTROL = "no-cache, max-age=0, must-revalidate"
 _HASHED_ASSET_PREFIX = "_app/immutable/"
@@ -180,13 +182,23 @@ class _SPAStaticFiles(StaticFiles):
     def file_response(
         self, full_path: str | os.PathLike[str], stat_result: os.stat_result, scope: Scope, status_code: int = 200
     ) -> Response:
-        """Every file the mount serves, a 304 included: the shell revalidated, hashed assets kept."""
-        response = super().file_response(full_path, stat_result, scope, status_code)
+        """Every file the mount serves, a 304 included: the shell revalidated, hashed assets kept.
+
+        A file whose name does not change with its content is tagged by content (`etag.py`).
+        """
         served = Path(full_path).as_posix()
+        if f"/{_HASHED_ASSET_PREFIX}" in served:
+            response = super().file_response(full_path, stat_result, scope, status_code)
+            response.headers["Cache-Control"] = _HASHED_ASSET_CACHE_CONTROL
+            return response
+        # Built here, not by super(), which decides its 304 before the headers can be changed.
+        response = TaggedFileResponse(
+            full_path, etag=content_etag(full_path), stat_result=stat_result, status_code=status_code
+        )
         if served.endswith("/index.html"):
             response.headers["Cache-Control"] = _SHELL_CACHE_CONTROL
-        elif f"/{_HASHED_ASSET_PREFIX}" in served:
-            response.headers["Cache-Control"] = _HASHED_ASSET_CACHE_CONTROL
+        if self.is_not_modified(response.headers, Headers(scope=scope)):
+            return NotModifiedResponse(response.headers)
         return response
 
 

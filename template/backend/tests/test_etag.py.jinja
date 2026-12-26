@@ -1,8 +1,10 @@
-"""`etag_matches` (`etag.py`): a conditional GET answers 304 to a weak or strong tag alike."""
+"""`etag.py`: a file is tagged by its content, and a conditional GET answers 304 to a weak or strong tag alike."""
+
+import os
 
 import pytest
 
-from {{ package_name }}.etag import etag_matches
+from {{ package_name }}.etag import content_etag, etag_matches
 
 
 @pytest.mark.parametrize("header", ['"abc"', 'W/"abc"', '"zzz", W/"abc"', "*"])
@@ -14,3 +16,13 @@ def test_a_strong_or_weak_tag_naming_the_etag_matches(header):
 @pytest.mark.parametrize("header", [None, "", '"abd"', 'W/"abd", "x"'])
 def test_anything_else_does_not(header):
     assert not etag_matches(header, '"abc"')
+
+
+def test_a_files_tag_follows_its_bytes_and_not_its_date(tmp_path):
+    one, two = tmp_path / "one", tmp_path / "two"
+    one.write_bytes(b"aaaa")
+    two.write_bytes(b"bbbb")
+    assert content_etag(one) != content_etag(two)
+    before = content_etag(one)
+    os.utime(one, (0, 0))
+    assert content_etag(one) == before

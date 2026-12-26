@@ -6,6 +6,17 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: a rebuilt image's unchanged layers keep their digest, so a server fetches only what changed (consumer: a household's server configuration). The change pipeline builds every image at a fixed `SOURCE_DATE_EPOCH` with file times rewritten to it. It declares that and `UV_COMPILE_BYTECODE=1` in every stage, so `.pyc` files check their source's hash and none recompiles at start.
+
+- A stamped app's layers keep their digest across cold builds except its own package (uv records file times) and its SPA (SvelteKit stamps the build time).
+- Every `RUN` has a tmpfs on `/var/log` and `/var/cache/ldconfig`, where apt, dpkg and ldconfig write the clock time, so a Debian package layer keeps its digest.
+- An app that serves files through `StaticFiles` and does not use `content_etag` builds as before, and the run says so: Starlette makes an ETag of a file's time and size, so a browser would keep the last build's shell.
+- The shell, the element files and every other unhashed static file carry an ETag of their content and no `Last-Modified`.
+- The image's `Created` is 2026-01-01. A host that removes images by age must not read that as the build date.
+- Each export rewrites its layers, cached or not: about 8 s for a 118 MB image, more for a larger one. Every image is fetched whole once, after its first build this way.
+
+Consumer must change: take the Copier update and regenerate `.template-parity.json`. An app with its own `main.py` or `elements.py` takes the `content_etag` responses into it. A repo with its own Dockerfile changes nothing, unless a `RUN` of it removes `/var/log`, `/var/cache` or `/var/cache/*`, which fails as busy, or needs what an earlier `RUN` wrote under `/var/log` or `/var/cache/ldconfig`.
+
 Need: a reader checks a citation before opening its document (consumer: every stamped app with a chat persona). `@poodle64/librarian` 2026.12.3 previews a citation on hover, Tab or a long press: the title, the page, and the cited passage with the lines around it. Consumer must change: take the Copier update, or `pnpm update @poodle64/librarian`.
 
 Need: an owner makes a member an owner, or an owner a member, and a workspace never loses its last owner (consumer: a household app, app-factory#304). `PATCH /api/workspaces/{workspace_id}/members/{user_id}` takes `{"role": "owner"|"member"}` (`setWorkspaceMemberRole`), on an invitation too, and the Members page offers it to owners, confirmed. Demotion, removal and leaving now share one check under the workspace's lock, and a deactivated owner no longer counts as another; a removal racing a promotion could leave no owner. Consumer must change: take the Copier update, regenerate `.template-parity.json` and the API types (`cd frontend && pnpm generate:api`); an app with its own route at that path deletes it in the same commit.
