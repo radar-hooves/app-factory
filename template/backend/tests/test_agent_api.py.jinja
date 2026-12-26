@@ -1614,7 +1614,7 @@ async def test_a_service_that_cannot_be_reached_is_left_out_and_logged_without_a
     assert agent.run_env["LEDGER_URL"] == "https://ledger.test"
     assert "Persona 'helper' answers without 'roster'" in caplog.text
     assert ("invalid_target" if why == "refused" else roster + " is unset") in caplog.text
-    assert authentik.exchanged.count((APP, "roster")) == 0
+    assert authentik.exchanged.count((APP, "roster")) == (why == "refused")
     assert who["x-authentik-jwt"] not in caplog.text
     assert not any(token in caplog.text for token in (agent.run_env["ASKER_TOKEN"], agent.run_env["LEDGER_TOKEN"]))
 
