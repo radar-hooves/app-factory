@@ -19,7 +19,7 @@ The first line prints at the first start, and again after a restore. On every la
 
 ## In the app's lane
 
-1. **Mint the runtime credential, value-blind.** Through the portcullis MCP, beside `<app>-db`: `item(action="create", create={"name": "<app>-db-runtime", "collection_ids": [<app>-db's], "generate": [{"field": "password", "length": 48, "special": false}]})`, then a catalogue entry `<app>-db-runtime` reading that item's `password` (portcullis's consumer guide, §Writing a self-invented secret). Grant it in yggdrasil's `portcullis-identities.nix` to the app's identity and to the developer identity that vends `<app>-db`. Nobody sees the value. Portcullis is the broker and cannot vend from itself: its runtime password is a boot-lane file (`POSTGRES_RUNTIME_PASSWORD_FILE`) minted by the host, as its `POSTGRES_PASSWORD_FILE` is.
+1. **Mint the runtime credential, value-blind.** Through the secrets broker's MCP, beside `<App> (db)`: `item(action="create", create={"name": "<App> (db-runtime)", "collection_ids": [<App> (db)'s], "generate": [{"field": "password", "length": 48, "special": false}]})`, then a catalogue entry `<app>-db-runtime` reading that item's `password` (the broker's consumer guide, §Writing a self-invented secret). Grant it in the host's identity configuration to the app's identity and to the developer identity that vends `<app>-db`. Nobody sees the value. The broker cannot vend from itself: its runtime password is a boot-lane file (`POSTGRES_RUNTIME_PASSWORD_FILE`) minted by the host, as its `POSTGRES_PASSWORD_FILE` is.
 2. **Change the stack (yggdrasil), merged with the window.**
    - The app service drops `POSTGRES_USER: <bootstrap>`, since the stamped default names the owner role.
    - Its `portcullis exec` vends both passwords, in the repeatable form: `--vend POSTGRES_PASSWORD=<app>-db.password --vend POSTGRES_RUNTIME_PASSWORD=<app>-db-runtime.password`.
@@ -64,8 +64,8 @@ docker logs <app> 2>&1 | grep -E 'alembic.roles|Running upgrade'
 
 ## Rotating
 
-- **`<app>-db-runtime`:** regenerate it in the broker and restart the app; the start sets the role's password from it.
-- **`<app>-db`**, the owner's: regenerate it, restart `<app>-postgres` so its environment holds the new value, set the owner's password from it through the socket, then restart the app:
+- **`<App> (db-runtime)`:** regenerate it in the broker and restart the app; the start sets the role's password from it.
+- **`<App> (db)`**, the owner's: regenerate it, restart `<app>-postgres` so its environment holds the new value, set the owner's password from it through the socket, then restart the app:
 
   ```sh
   docker exec -i <app>-postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v pw="$POSTGRES_PASSWORD"' <<< "ALTER ROLE <app>_owner PASSWORD :'pw';"
