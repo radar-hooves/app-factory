@@ -20,11 +20,11 @@ import json
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
-from starlette.responses import FileResponse, HTMLResponse, RedirectResponse, Response
+from starlette.responses import HTMLResponse, RedirectResponse, Response
 
 from {{ package_name }}.config import Settings
 from {{ package_name }}.config.paths import frontend_build_dir
-from {{ package_name }}.etag import etag_matches
+from {{ package_name }}.etag import TaggedFileResponse, content_etag, etag_matches
 from {{ package_name }}.exceptions import NotFoundError
 
 # Short: the URL never changes across a release. Vary: Origin always, since the
@@ -38,19 +38,23 @@ _SIGNED_IN = "<!doctype html><title>Signed in</title><p>Signed in. You can close
 def register_elements(app: FastAPI, settings: Settings) -> None:
     """Add the element routes. HEAD is listed because FastAPI does not add it."""
 
-    def built(name: str, media_type: str) -> FileResponse:
+    def built(request: Request, name: str, media_type: str) -> Response:
         path = frontend_build_dir() / name
         if not path.is_file():
             raise NotFoundError("This app serves no elements.")
-        return FileResponse(path, media_type=media_type, headers={"Cache-Control": _CACHE_CONTROL, "Vary": _VARY})
+        etag = content_etag(path)
+        headers = {"Cache-Control": _CACHE_CONTROL, "Vary": _VARY}
+        if etag_matches(request.headers.get("if-none-match"), etag):
+            return Response(status_code=304, headers={**headers, "ETag": etag})
+        return TaggedFileResponse(path, etag=etag, media_type=media_type, headers=headers)
 
     @app.api_route("/elements.js", methods=["GET", "HEAD"], include_in_schema=False)
-    def elements_script() -> FileResponse:
-        return built("elements.js", "text/javascript")
+    def elements_script(request: Request) -> Response:
+        return built(request, "elements.js", "text/javascript")
 
     @app.api_route("/elements.d.ts", methods=["GET", "HEAD"], include_in_schema=False)
-    def elements_types() -> FileResponse:
-        return built("elements.d.ts", "text/plain")
+    def elements_types(request: Request) -> Response:
+        return built(request, "elements.d.ts", "text/plain")
 
     @app.get("/elements/session", include_in_schema=False)
     def elements_session(request: Request) -> Response:

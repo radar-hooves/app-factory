@@ -1,5 +1,6 @@
 """The element routes (`elements.py`): what an app serves to other apps' pages, and what its own pages place."""
 
+import os
 from pathlib import Path
 
 import pytest
@@ -104,3 +105,20 @@ async def test_the_built_elements_vary_on_origin_whatever_the_cors_middleware_do
             for headers in ({}, {"Origin": PLACER}):
                 response = await _get(app, path, headers=headers)
                 assert "origin" in response.headers["vary"].lower(), (path, headers)
+
+
+@pytest.mark.parametrize("name", ["elements.js", "elements.d.ts"])
+async def test_a_built_element_file_is_revalidated_by_its_content(build, name):
+    app, file = _app(), build / name
+    file.write_text("export const a = 1;")
+    os.utime(file, (0, 0))
+    first = await _get(app, f"/{name}")
+    assert "last-modified" not in first.headers
+    same = await _get(app, f"/{name}", headers={"if-none-match": first.headers["etag"]})
+    assert (same.status_code, same.headers["etag"]) == (304, first.headers["etag"])
+    assert (same.headers["cache-control"], same.headers["vary"]) == ("public, max-age=300", "Origin")
+    file.write_text("export const a = 2;")
+    os.utime(file, (0, 0))
+    changed = await _get(app, f"/{name}", headers={"if-none-match": first.headers["etag"]})
+    assert (changed.status_code, changed.text) == (200, "export const a = 2;")
+    assert "last-modified" not in changed.headers

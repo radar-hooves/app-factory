@@ -6,6 +6,17 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: a rebuilt image's unchanged layers keep their digest, so a server fetches only what changed (consumer: a household's server configuration). The change pipeline builds every image at a fixed `SOURCE_DATE_EPOCH` with file times rewritten to it. It declares that and `UV_COMPILE_BYTECODE=1` in every stage, so `.pyc` files check their source's hash and none recompiles at start.
+
+- A stamped app's layers keep their digest across cold builds except its own package (uv records file times) and its SPA (SvelteKit stamps the build time).
+- Every `RUN` has a tmpfs on `/var/log` and `/var/cache/ldconfig`, where apt, dpkg and ldconfig write the clock time, so a Debian package layer keeps its digest.
+- An app that serves files through `StaticFiles` and does not use `content_etag` builds as before, and the run says so: Starlette makes an ETag of a file's time and size, so a browser would keep the last build's shell.
+- The shell, the element files and every other unhashed static file carry an ETag of their content and no `Last-Modified`.
+- The image's `Created` is 2026-01-01. A host that removes images by age must not read that as the build date.
+- Each export rewrites its layers, cached or not: about 8 s for a 118 MB image, more for a larger one. Every image is fetched whole once, after its first build this way.
+
+Consumer must change: take the Copier update and regenerate `.template-parity.json`. An app with its own `main.py` or `elements.py` takes the `content_etag` responses into it. A repo with its own Dockerfile changes nothing, unless a `RUN` of it removes `/var/log`, `/var/cache` or `/var/cache/*`, which fails as busy, or needs what an earlier `RUN` wrote under `/var/log` or `/var/cache/ldconfig`.
+
 Fix: an image whose `app_hooks` reads the app's `config/` at import did not start: the environment stamp ran from `/app/backend`, where that folder is not found (consumer: a household app, app-factory#311). Consumer must change: take the Copier update, regenerate `.template-parity.json`, and drop its own `cd /app` in `backend/entrypoint.sh`.
 
 Fix: with `app_hooks.APP_TITLE` set, the served page's title and `application-name` were written into `app.html`'s own comment and reached no browser (consumer: a household app, app-factory#310). Consumer must change: take the Copier update, regenerate `.template-parity.json`, and drop any change made to `app.html` to get round it.
