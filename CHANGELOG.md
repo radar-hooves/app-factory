@@ -6,6 +6,12 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: a release that partly failed finishes with the least work (consumer: every app that calls the change pipeline). Consumer must change: nothing.
+
+- A member that a red or cancelled run on main already published is planned from that run's commit, so it ships again only if it changed since. The evidence is a green `publish <member>` job, or the new `shipped:` step of a group's leg. A member that is also an image, or shares a root image's name, is planned as before.
+- An upload the index answers with a 5xx or drops, and a login the credential broker does not give, are tried three times. A 409 is done and any other 4xx fails at once. The release onto the host is never repeated.
+- An image's build or deploy step has 90 minutes, was 55, and its job 145 or 165, so a loaded runner gets the time and the rollback keeps 20 minutes of its own.
+
 Fix: a warning Docker prints while the deploy reads the registry no longer fails the release. Consumer must change: nothing.
 
 Need: a user search finds what was typed (consumer: every stamped app). The admin page's search takes `%` and `_` as those characters, not as wildcards. Consumer must change: take the Copier update and regenerate `.template-parity.json`.

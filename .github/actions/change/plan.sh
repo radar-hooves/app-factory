@@ -29,7 +29,7 @@
 . "$(dirname "$0")/lib.sh"
 repo=$(cd "${1:-.}" && pwd) head=${2:-} base=${3:-}
 ev=${GITHUB_EVENT_NAME:-} event=${GITHUB_EVENT_PATH:-/dev/null} roll=${ROLL:-}
-bases=() whole=() fast=() history=''
+bases=() whole=() fast=() history='' partial_runs=() planned_from=()
 ship=false precommit_reused=false sweeps='[]'
 [ "${GITHUB_REF:-}" = refs/heads/main ] && [[ $ev =~ ^(push|workflow_dispatch)$ ]] && ship=true
 landing=false
@@ -39,8 +39,9 @@ none='{"members":[],"artefacts":[],"libraries":[],"repo_suites":false,"typecheck
 
 # The newest run of this workflow on main that went green and whose head is an ancestor of
 # this one: sets base, and history when main has any completed run at all. A run that did not
-# go green never shipped what it planned, whichever leg failed, so it is no base: the next
-# green run diffs from the last commit that shipped and takes the failed run's code with it.
+# go green may have left some of what it planned unshipped, so it is no base: the next run diffs
+# from the last green one and takes the failed run's code with it. partial_runs gets each red or
+# cancelled run since, as "id sha", newest first: what it did publish is planned from there.
 # A red run's code is carried once: when a second run since the last green one also went red,
 # the first was carried and failed again, so the base moves up to its head and the next run
 # carries only what the second added. A leg that keeps failing is fixed forward by a change to
@@ -68,8 +69,12 @@ walk() {
           note "base: run $id at ${sha:0:12}"
         fi
         return ;;
-      cancelled | skipped | startup_failure | stale | neutral | action_required) ;;
-      *) [ "$sha" = "$head" ] || [[ " ${reds[*]-} " == *" $sha "* ]] || reds+=("$sha") ;;
+      cancelled) partial_runs+=("$id $sha") ;;
+      skipped | startup_failure | stale | neutral | action_required) ;;
+      *)
+        partial_runs+=("$id $sha")
+        [ "$sha" = "$head" ] || [[ " ${reds[*]-} " == *" $sha "* ]] || reds+=("$sha")
+        ;;
     esac
   done <<<"$runs"
   [ -z "$history" ] || note "no green run among main's last 20: no base, so every member tests and none ships"
@@ -119,8 +124,36 @@ else
     else note "$img runs from source, but only a root image builds as one: it builds as before"
     fi
   done
+  # What a red or cancelled run newer than base published is not published again: that member is
+  # planned from the run's commit. Never an image's name: its deploy may have failed though its wheel
+  # published.
+  if [ "$ev" != pull_request ] && [ -n "$base" ]; then
+    names=$(jq -r '.members[].name' <<<"$known")
+    answered=$(printf '%s\n' "${images[@]}")
+    for run in "${partial_runs[@]}"; do
+      read -r id sha <<<"$run"
+      ! git -C "$repo" merge-base --is-ancestor "$sha" "$base" || continue
+      published=$(gh api --paginate "repos/$slug/actions/runs/$id/jobs?per_page=100" </dev/null \
+        --jq '.jobs[] | (.name | sub("^[^ ]+ / "; "")) as $job
+          | (select(.conclusion == "success" and ($job | startswith("publish "))) | $job | ltrimstr("publish ")),
+            (.steps[]? | select(.conclusion == "success" and (.name | startswith("shipped: ")))
+              | .name | ltrimstr("shipped: ") | split(" ")[])') ||
+        { note "run $id's jobs cannot be read: no older run answers for what was published"; break; }
+      while read -r n; do
+        grep -qxF -e "$n" <<<"$names" || continue
+        ! grep -qxF -e "$n" <<<"$answered" || continue
+        answered+=$'\n'$n
+        bases+=(--base "$n=$sha")
+        planned_from+=("$n")
+        note "$n: published by run $id at ${sha:0:12}, so it is planned from there"
+      done <<<"$published"
+    done
+  fi
   plan=$(python3 "$here/plan.py" --repo "$repo" --head "$head" ${base:+--base "$base"} "${bases[@]}" "${fast[@]}" "${whole[@]}" --roll "$roll")
   [ "$landing" = false ] || plan=$(jq -c 'if .repo_suites then .repo_suites = false | .reasons.repo_suites += ["main'"'"'s run runs them"] else . end' <<<"$plan")
+  # The repo suites check the contracts of changed_members: a published member's is among them.
+  [ "${#planned_from[@]}" -eq 0 ] || plan=$(jq -c 'if .repo_suites then
+    .changed_members |= (split(",") + $ARGS.positional | unique | join(",")) else . end' --args "${planned_from[@]}" <<<"$plan")
   # Before reuse drops a suite or the repo type-check. A library's `check` is its dependents with
   # no leg to type-check them (`repo typecheck` does every member); its `contract` is who the repo's
   # root tests/ runs for, less those `repo suites` runs it for.

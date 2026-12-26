@@ -17,11 +17,16 @@ timed() {  # <label> <cmd...>
 }
 
 # <url> <user> <var>: sets <var> to the password from the runner's keyring and masks it in Actions logs; an
-# unreachable broker, an undeclared host or an empty answer dies. It sets a variable, never prints: a command
+# unreachable broker, an undeclared host or an empty answer is asked again, 10 s then 30 s later, then
+# dies. It sets a variable, never prints: a command
 # substitution would capture the ::add-mask:: line with the secret, and the runner would never see it.
 keyring_password() {
-  local pw
-  pw=$(keyring get "$1" "$2") && [ -n "$pw" ] || die "keyring has no login for $1 as $2"
+  local pw pause
+  for pause in 10 30 ''; do
+    pw=$(keyring get "$1" "$2") && [ -n "$pw" ] && break
+    [ -n "$pause" ] || die "keyring has no login for $1 as $2"
+    sleep "$pause"
+  done
   [ -z "${GITHUB_ACTIONS:-}" ] || echo "::add-mask::$pw"
   printf -v "$3" %s "$pw"
 }
@@ -34,6 +39,27 @@ index_password() {
   else
     keyring_password "$CHANGE_INDEX_URL" "$CHANGE_INDEX_USER" TWINE_PASSWORD
   fi
+}
+
+# <wheel>: to the index (the caller exports TWINE_PASSWORD), up to three tries, 10 s then 30 s apart.
+# A 409 is done: the index holds it, a failed try's bytes included. Any other 4xx fails at once.
+upload() {
+  local log pause
+  for pause in 10 30 ''; do
+    if log=$(uvx --from 'twine==7.0.0' twine upload --non-interactive --disable-progress-bar \
+      --repository-url "$CHANGE_INDEX_URL" -u "$CHANGE_INDEX_USER" "$1" 2>&1); then
+      note "published $(basename "$1")"
+      return 0
+    fi
+    if grep -qE 'HTTPError: 409' <<<"$log"; then
+      note "$(basename "$1") is already on the index"
+      return 0
+    fi
+    printf '%s\n' "$log" >&2
+    ! grep -qE 'HTTPError: 4[0-9]{2}' <<<"$log" || return 1
+    [ -z "$pause" ] || sleep "$pause"
+  done
+  return 1
 }
 
 # <root> <uv sync args...>: uv sync --frozen into the root's venv, which a runner keeps between runs. uv

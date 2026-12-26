@@ -5,6 +5,8 @@ from __future__ import annotations
 import fcntl
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
 import time
@@ -980,7 +982,7 @@ def host(tmp_path: Path):
     bin_.mkdir()
     s.mkdir()
     cred.write_text("u:p\n")
-    for tool, script in (("docker", STUB), ("stack-up", STACK_UP)):
+    for tool, script in (("docker", STUB), ("stack-up", STACK_UP), ("sleep", "#!/bin/sh\n")):
         (bin_ / tool).write_text(script)
         (bin_ / tool).chmod(0o755)
     env = {
@@ -1129,6 +1131,8 @@ def test_the_index_password_comes_from_the_keyring_when_no_file_is_set(tmp_path)
     kr = tmp_path / "keyring"
     kr.write_text('#!/usr/bin/env bash\n[ "$1 $2 $3" = "get https://idx.test/ pub" ] && echo s3cret\n')
     kr.chmod(0o755)
+    (tmp_path / "sleep").write_text("#!/bin/sh\n")
+    (tmp_path / "sleep").chmod(0o755)
     env = {**ENV, "PATH": f"{tmp_path}{os.pathsep}{ENV['PATH']}", "CHANGE_INDEX_URL": "https://idx.test/", "CHANGE_INDEX_USER": "pub"}
     script = f'. {HERE}/lib.sh; index_password; printf %s "$TWINE_PASSWORD"'
     r = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
@@ -3035,9 +3039,10 @@ esac
     assert [l for l in ran if l.startswith("pytest")] == ([f"pytest {contract}"] if contract else [])
 
 
-def jobs_plan(repo: Path, base: str, head: str, tmp: Path, *runs: tuple[str, list]) -> dict:
+def jobs_plan(repo: Path, base: str, head: str, tmp: Path, *runs: tuple[str, list], red: bool = False, cancelled: str = "") -> dict:
     """plan.sh's outputs at head when the earlier runs (newest first: sha, jobs) are read through
-    the real jq filters; a job is (name, conclusion, [(step name, step conclusion)])."""
+    the real jq filters; a job is (name, conclusion, [(step name, step conclusion)]). `red`: they
+    are also main's runs since its green one at base, each gone red but the one at `cancelled`."""
     repo_json = {"full_name": "o/sample-app"}
     rows = [
         {"id": 200 + i, "head_sha": sha, "event": "push", "head_repository": repo_json, "repository": repo_json}
@@ -3052,8 +3057,10 @@ def jobs_plan(repo: Path, base: str, head: str, tmp: Path, *runs: tuple[str, lis
         if jobs is not None
     )
     cases += "".join(f"  *runs/{200 + i}/jobs*) exit 1;;\n" for i, (_, jobs) in enumerate(runs) if jobs is None)
+    ends = {cancelled: "cancelled"}
+    main = "".join(f"{r['id']} {r['head_sha']} push {ends.get(r['head_sha'], 'failure')}\\n" for r in rows if red)
     gh = f"""case "$*" in
-  *branch=main*) echo '100 {base} push success';;
+  *branch=main*) printf '{main}100 {base} push success\\n';;
   *status=completed*) while [ "$1" != --jq ]; do shift; done; echo '{json.dumps({"workflow_runs": rows})}' | jq -r "$2";;
 {cases}esac"""
     tmp.mkdir(exist_ok=True)
@@ -3205,3 +3212,168 @@ def test_an_unreadable_newer_run_lets_no_older_pass_answer(two, tmp_path):
     head = run(repo, "git", "rev-parse", "HEAD").strip()
     out = jobs_plan(repo, base, head, tmp_path, (head, None), (branch, [suite("a"), suite("b")]))
     assert {"a", "b"} <= suites(out)
+
+
+def deploying(out: dict) -> set[str]:
+    return set(shipped(json.loads(out["plan"])))
+
+
+def published(name: str, conclusion: str = "success") -> tuple:
+    return (f"publish {name}", conclusion, [])
+
+
+A_PUBLISHED = [published("a"), published("b", "failure")]
+
+
+@pytest.mark.parametrize(
+    "jobs, then, ships",
+    [
+        (A_PUBLISHED, {"docs/x.md": "x\n"}, {"b"}),
+        (A_PUBLISHED, {"packages/a/a.py": "x = 3\n"}, {"a", "b"}),
+        (A_PUBLISHED, None, {"b"}),  # the red run's own commit, dispatched again
+        (None, {"docs/x.md": "x\n"}, {"a", "b"}),  # jobs that cannot be read
+        ([published("a", "failure")], {"docs/x.md": "x\n"}, {"a", "b"}),
+        ([("test group-1", "failure", [("shipped: a", "success")])], {"docs/x.md": "x\n"}, {"b"}),
+    ],
+    ids=["doc", "changed-again", "same-commit", "unreadable", "red-publish", "group"],
+)
+def test_what_a_red_run_published_is_not_published_again(mono, tmp_path, jobs, then, ships):
+    repo, base = mono
+    code = change(repo, {"packages/a/a.py": "x = 2\n", "packages/b/b.py": "x = 2\n"})
+    head = change(repo, then) if then else code
+    out = jobs_plan(repo, base, head, tmp_path, (code, jobs), red=True)
+    assert deploying(out) == ships
+    assert out["base"] == base
+
+
+@pytest.mark.parametrize(
+    "then, ships", [({"docs/x.md": "x\n"}, set()), ({"packages/lib/lib.py": "x = 2\n"}, {"b", "lib"})], ids=["doc", "library"]
+)
+def test_a_published_pinned_member_still_ships_when_its_library_moves(mono, tmp_path, then, ships):
+    repo, _ = mono
+    root = ROOT.replace("CLIENTS", "") + '[tool.change]\npublish = "wheels"\npin = ["b"]\n'
+    base = change(repo, {"pyproject.toml": root}, delete=("packages/b/server_config.json",))
+    code = change(repo, {"packages/b/b.py": "x = 2\n"})
+    out = jobs_plan(repo, base, change(repo, then), tmp_path, (code, [published("b")]), red=True)
+    assert deploying(out) == ships
+
+
+def test_a_run_at_or_below_a_moved_base_answers_for_nothing(mono, tmp_path):
+    repo, base = mono
+    first = change(repo, {"packages/a/a.py": "x = 2\n"})  # red: published a
+    second = change(repo, {"packages/a/a.py": "x = 3\n"})  # red: the base moves here
+    third = change(repo, {"docs/x.md": "x\n"})  # red
+    head = change(repo, {"docs/x.md": "y\n"})
+    out = jobs_plan(repo, base, head, tmp_path, (third, []), (second, []), (first, [published("a")]), red=True)
+    assert (out["base"], deploying(out)) == (second, set())
+
+
+@pytest.mark.parametrize("newer", [[published("a")], None], ids=["read", "unreadable"])
+def test_a_revert_of_what_a_cancelled_run_may_have_published_ships(mono, tmp_path, newer):
+    repo, base = mono
+    v1 = change(repo, {"packages/a/a.py": "x = 2\n"})
+    v2 = change(repo, {"packages/a/a.py": "x = 3\n"})
+    head = change(repo, {"packages/a/a.py": "x = 2\n"})
+    runs = (v2, newer), (v1, [published("a")])
+    out = jobs_plan(repo, base, head, tmp_path, *runs, red=True, cancelled=v2)
+    assert deploying(out) == {"a"}
+
+
+@pytest.mark.parametrize("tool, changed", [({"tools/x.py": "x = 2\n"}, "a,b"), ({}, "b")], ids=["suites", "none"])
+def test_the_repo_suites_still_check_a_published_members_contract(mono, tmp_path, tool, changed):
+    repo, base = mono
+    code = change(repo, {"packages/a/a.py": "x = 2\n", "packages/b/b.py": "x = 2\n", **tool})
+    jobs = [published("a"), ("repo suites", "failure", [])]
+    out = jobs_plan(repo, base, change(repo, {"docs/x.md": "x\n"}), tmp_path, (code, jobs), red=True)
+    assert out["changed"] == changed
+
+
+def test_an_image_whose_wheel_alone_published_still_deploys(mono, tmp_path):
+    repo, _ = mono
+    base = change(repo, {"packages/a/Dockerfile": "FROM scratch\n"})
+    code = change(repo, {"packages/a/a.py": "x = 2\n"})
+    jobs = [published("a"), ("deploy a", "failure", [])]
+    out = jobs_plan(repo, base, change(repo, {"docs/x.md": "x\n"}), tmp_path, (code, jobs), red=True)
+    assert [(d["kind"], d["name"]) for d in json.loads(out["deploys"])] == [("image", "a")]
+
+
+def test_a_wheel_sharing_the_root_images_name_leaves_the_image_to_build(server, tmp_path):
+    repo, _ = server
+    base = change(repo, {"pyproject.toml": project("srv", "dep", extra='[tool.change]\nimage = "srv"\n')})
+    code = change(repo, {"src/app.py": "x = 2\n"})
+    out = jobs_plan(repo, base, change(repo, {"docs/x.md": "x\n"}), tmp_path, (code, [published("srv")]), red=True)
+    assert ("image", "srv") in [(d["kind"], d["name"]) for d in json.loads(out["deploys"])]
+
+
+def test_a_group_names_as_shipped_only_the_members_whose_deploy_succeeded(tmp_path):
+    action = tmp_path / "action"
+    shutil.copytree(HERE, action, ignore=shutil.ignore_patterns("__pycache__"))
+    (action / "wheel.sh").write_text('#!/bin/sh\n[ "$2" != b ]\n')
+    repo = tmp_path / "g"
+    init(repo, {f"{d}/x": "1\n" for d in "abc"})
+    members = [
+        {"name": d, "path": d, "toolchain": "command", "test": False, "fast": False, "deploy": "wheel",
+         "deploy_now": True, "workers": 2, "waits": [], "pwaits": []}
+        for d in "abc"
+    ]  # fmt: skip
+    env = tmp_path / "env"
+    r = subprocess.run(
+        ["bash", str(action / "group.sh")], cwd=repo,
+        env={**ENV, "MEMBERS": json.dumps(members), "HEAD_SHA": "x", "SHIP": "true", "GITHUB_ENV": str(env)},
+        capture_output=True, text=True,
+    )  # fmt: skip
+    assert r.returncode == 1, r.stderr
+    assert env.read_text().splitlines()[-1] == "SHIPPED=a c"
+
+
+def lib_sh(tmp: Path, script: str, stubs: dict[str, str]) -> subprocess.CompletedProcess:
+    """script after sourcing lib.sh, its PATH led by these stubs and a `sleep` that only records."""
+    for tool, body in {"sleep": 'echo "$1" >>"$T/pauses"', **stubs}.items():
+        (tmp / tool).write_text(f"#!/bin/sh\n{body}\n")
+        (tmp / tool).chmod(0o755)
+    env = {**ENV, "PATH": f"{tmp}{os.pathsep}{ENV['PATH']}", "T": str(tmp), "CHANGE_INDEX_URL": "u", "CHANGE_INDEX_USER": "p"}
+    return subprocess.run(["bash", "-c", f". {HERE}/lib.sh; {script}"], env=env, capture_output=True, text=True)
+
+
+# Answers the n-th call with the n-th word of $T/answers: `ok`, an HTTP status, or a dropped connection.
+ANSWERS = """echo >>"$T/calls"
+a=$(cut -d' ' -f"$(wc -l <"$T/calls")" "$T/answers")
+case $a in ok) echo s3cret ;; conn) echo ConnectionError; exit 1 ;; *) echo "HTTPError: $a x"; exit 1 ;; esac"""
+
+
+@pytest.mark.parametrize(
+    "answers, rc, calls",
+    [
+        ("500 ok", 0, 2),
+        ("conn ok", 0, 2),
+        ("409", 0, 1),
+        ("500 409", 0, 2),
+        ("403 ok", 1, 1),
+        ("500 500 500 ok", 1, 3),
+    ],
+)
+def test_an_upload_tries_again_unless_the_index_refuses_it(tmp_path, answers, rc, calls):
+    (tmp_path / "answers").write_text(answers + "\n")
+    r = lib_sh(tmp_path, "upload a.whl || exit 1", {"uvx": ANSWERS})
+    assert r.returncode == rc, r.stdout + r.stderr
+    assert len((tmp_path / "calls").read_text().splitlines()) == calls
+    pauses = tmp_path / "pauses"
+    assert (pauses.read_text().split() if pauses.exists() else []) == ["10", "30"][: calls - 1]
+
+
+@pytest.mark.parametrize("answers, rc", [("conn ok", 0), ("conn conn conn ok", 1)])
+def test_the_keyring_is_asked_three_times(tmp_path, answers, rc):
+    (tmp_path / "answers").write_text(answers + "\n")
+    r = lib_sh(tmp_path, 'keyring_password u p got; printf %s "$got"', {"keyring": ANSWERS})
+    assert r.returncode == rc, r.stdout + r.stderr
+    assert r.stdout == ("s3cret" if rc == 0 else "")
+    assert rc == 0 or "keyring has no login" in r.stderr
+
+
+@pytest.mark.parametrize("name", ["build", "deploy"])
+def test_an_image_jobs_limit_holds_every_step_at_its_own(name):
+    text = (HERE.parents[1] / "workflows" / "change.yaml").read_text()
+    job = re.split(r"\n  (?=[\w-]+:\n)", text.split(f"\n  {name}:\n")[1])[0]
+    (limit,) = map(int, re.findall(r"^    timeout-minutes: (\d+)", job, re.M))
+    steps = map(int, re.findall(r"^      (?:- |  )timeout-minutes: (\d+)", job, re.M))
+    assert limit >= sum(steps) + 25

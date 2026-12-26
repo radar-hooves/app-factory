@@ -240,6 +240,10 @@ jobs:
       - if: always() && env.SUITE_FAILED != ''
         name: 'suite failed: ${{ env.SUITE_FAILED }}'
         run: 'true'
+      # What a red run published is not published again (plan.sh).
+      - if: always() && env.SHIPPED != ''
+        name: 'shipped: ${{ env.SHIPPED }}'
+        run: 'true'
 
   library:
     needs: plan
@@ -445,7 +449,7 @@ jobs:
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.ship == 'true' && needs.plan.outputs.builds != '[]' }}
     name: build ${{ matrix.deploy.name }}
     runs-on: ${{ matrix.deploy.build_on }}
-    timeout-minutes: 90
+    timeout-minutes: 145
     permissions:
       contents: read
       actions: read
@@ -490,7 +494,7 @@ jobs:
           args: ${{ join(matrix.deploy.markers, ' ') }}
         env:
           GH_TOKEN: ${{ github.token }}
-      - timeout-minutes: 55
+      - timeout-minutes: 90
         uses: radar-hooves/app-factory/.github/actions/change@main
         with:
           step: image
@@ -503,7 +507,8 @@ jobs:
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.build.result != 'failure' && needs.plan.outputs.ship == 'true' && needs.plan.outputs.deploys != '[]' }}
     name: deploy ${{ matrix.deploy.name }}
     runs-on: ${{ matrix.deploy.deploy_on }}
-    timeout-minutes: 90
+    # Checkout 29 + wait 26 + image step 90 + rollback 20; `build` has no rollback.
+    timeout-minutes: 165
     permissions:
       contents: read
       actions: read
@@ -550,8 +555,7 @@ jobs:
           args: ${{ join(matrix.deploy.markers, ' ') }}
         env:
           GH_TOKEN: ${{ github.token }}
-      # supacrawl's 9 GB image takes about 35 minutes to build, smoke and push.
-      - timeout-minutes: 55
+      - timeout-minutes: 90
         uses: radar-hooves/app-factory/.github/actions/change@main
         with:
           step: ${{ matrix.deploy.kind }}
@@ -562,6 +566,7 @@ jobs:
       # A cancel or a timeout signals only the step's own shell, so image.sh lives on with
       # :latest moved and its trap unfired; this finishes the rollback from its state file.
       - if: (cancelled() || failure()) && matrix.deploy.kind == 'image' && (steps.checkout.outcome == 'success' || steps.checkout_retry.outcome == 'success')
+        timeout-minutes: 20
         uses: radar-hooves/app-factory/.github/actions/change@main
         with:
           step: image

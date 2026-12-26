@@ -50,11 +50,4 @@ if [ -f "$out/pins" ]; then
 fi
 export TWINE_PASSWORD
 index_password
-if log=$(uvx --from 'twine==7.0.0' twine upload --non-interactive --disable-progress-bar \
-  --repository-url "$CHANGE_INDEX_URL" -u "$CHANGE_INDEX_USER" "$whl" 2>&1); then
-  printf '%s\n' "$log"
-elif grep -qE 'HTTPError: 409' <<<"$log"; then
-  note "$name $version is already on the index"
-else
-  printf '%s\n' "$log" >&2 && exit 1
-fi
+upload "$whl"

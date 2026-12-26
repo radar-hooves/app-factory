@@ -62,12 +62,11 @@ if [ "$phase" != release ]; then
   for id in "${!secret_env[@]}"; do
     if [ "$id" = netrc ] && [ -z "${NETRC:-}" ] && [ -z "$(jq -r '.secrets.netrc // empty' <<<"$cfg")" ]; then
       need UV_INDEX_GODSWOOD_USERNAME UV_INDEX_GODSWOOD_URL
-      index=$UV_INDEX_GODSWOOD_URL
-      pw=$(keyring get "$index" "$UV_INDEX_GODSWOOD_USERNAME") && [ -n "$pw" ] || die "keyring has no login for $index as $UV_INDEX_GODSWOOD_USERNAME"
-      [ -z "${GITHUB_ACTIONS:-}" ] || echo "::add-mask::$pw"
+      index=$UV_INDEX_GODSWOOD_URL netrc_pw=
+      keyring_password "$index" "$UV_INDEX_GODSWOOD_USERNAME" netrc_pw
       host=${index#*://} host=${host%%/*}
-      export CHANGE_NETRC_SECRET="machine $host login $UV_INDEX_GODSWOOD_USERNAME password $pw"
-      unset pw
+      export CHANGE_NETRC_SECRET="machine $host login $UV_INDEX_GODSWOOD_USERNAME password $netrc_pw"
+      unset netrc_pw
       secrets+=(--secret "id=netrc,env=CHANGE_NETRC_SECRET")
       continue
     fi

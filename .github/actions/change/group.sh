@@ -8,7 +8,7 @@
 # Usage: group.sh   (env: MEMBERS the group's plan rows as JSON, HEAD_SHA, SHIP, CHANGE_*)
 . "$(dirname "$0")/lib.sh"
 need MEMBERS HEAD_SHA
-ship=${SHIP:-false} failed=() green=() red=()
+ship=${SHIP:-false} failed=() green=() red=() shipped=()
 CHANGE_FLAKE_ROOTS=$(mktemp -d) GRADLE_PASSED=$(mktemp)
 export CHANGE_FLAKE_ROOTS GRADLE_PASSED
 trap 'rm -rf "$CHANGE_FLAKE_ROOTS" "$GRADLE_PASSED"' EXIT
@@ -50,7 +50,12 @@ while IFS=$'\t' read -r name path toolchain test deploy now workers base fast se
   if [ "$rc" = 0 ] && [ "$ship" = true ] && [ "$now" = true ] && [[ $deploy =~ ^(wheel|mcp)$ ]]; then
     # Per member, as the single leg's steps are: 26 minutes to wait, 20 to deploy.
     [ -z "$waits" ] || timeout 1560 "$here/wait.sh" "$path" $waits || rc=1
-    [ "$rc" = 1 ] || timeout 1200 "$here/$deploy.sh" "$path" "$name" "$HEAD_SHA" || rc=1
+    if [ "$rc" = 1 ]; then :
+    elif timeout 1200 "$here/$deploy.sh" "$path" "$name" "$HEAD_SHA"; then
+      shipped+=("$name")
+      echo "SHIPPED=${shipped[*]}" >>"${GITHUB_ENV:-/dev/null}"
+    else rc=1
+    fi
   fi
   echo "::endgroup::"
   [ "$rc" = 0 ] || failed+=("$name")

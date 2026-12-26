@@ -104,12 +104,5 @@ note "releasing $server: $name $version on $(uname -n)"
 "$CHANGE_MCP_RELEASE" "$server" "$out"/dist/*.whl || die "$server did not release here, so nothing was published"
 
 for w in "$out"/dist/*.whl; do
-  if log=$(uvx --from 'twine==7.0.0' twine upload \
-    --non-interactive --disable-progress-bar --repository-url "$CHANGE_INDEX_URL" -u "$CHANGE_INDEX_USER" "$w" 2>&1); then
-    note "published $(basename "$w")"
-  elif grep -qE 'HTTPError: 409' <<<"$log"; then
-    note "$(basename "$w") is already on the index"
-  else
-    printf '%s\n' "$log" >&2 && die "$server is live here but $(basename "$w") did not publish"
-  fi
+  upload "$w" || die "$server is live here but $(basename "$w") did not publish"
 done
