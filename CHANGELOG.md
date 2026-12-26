@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: a user search finds what was typed (consumer: every stamped app). The admin page's search takes `%` and `_` as those characters, not as wildcards. Consumer must change: take the Copier update and regenerate `.template-parity.json`.
+
 Need: an app calls the broker's own MCP server as itself (consumer: a household app, app-factory#244). `config.vend.broker_bearer()` returns the bearer the app attested. Consumer must change: take the Copier update, drop any parity exception held for its own copy of the function, and regenerate `.template-parity.json`.
 
 Need: a landing waits only for what decides it (consumer: every app that calls the change pipeline). Runs now do each piece of work once:

@@ -133,6 +133,18 @@ async def test_search_matches_the_synced_display_fields(client: AsyncClient) -> 
     assert [user["display_name"] for user in found["users"]] == ["Some One"]
 
 
+async def test_search_takes_wildcard_characters_literally(client: AsyncClient) -> None:
+    """A typed ``%`` or ``_`` matches only that character, still ignoring case."""
+    for uid in ("Under_Score", "per%cent", "plain"):
+        await _sign_in(client, uid)
+
+    for search, expected in (("_", ["Under_Score"]), ("%", ["per%cent"]), ("under_s", ["Under_Score"])):
+        found = (
+            await client.get(f"{API}/admin/users", params={"search": search}, headers=_headers("the-admin", "admin"))
+        ).json()
+        assert [user["username"] for user in found["users"]] == expected, search
+
+
 # ── The active flag, end to end ──────────────────────────────────────────────
 
 

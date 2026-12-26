@@ -31,11 +31,10 @@ def list_users(
     count_query = select(func.count(User.id))
 
     if search:
-        pattern = f"%{search}%"
         condition = or_(
-            User.username.ilike(pattern),
-            User.display_name.ilike(pattern),
-            User.email.ilike(pattern),
+            User.username.icontains(search, autoescape=True),
+            User.display_name.icontains(search, autoescape=True),
+            User.email.icontains(search, autoescape=True),
         )
         query = query.where(condition)
         count_query = count_query.where(condition)
