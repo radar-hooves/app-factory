@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: the Python kits' gate and tests pass on a Mac (consumer: agent lanes working this repo there). `agent-common` no longer raises `PermissionError` when it kills a CLI or an MCP server that has just exited, which macOS answers for a process group with nothing left to signal, and `sandbox.restrict` refuses off Linux before touching the kernel. Consumer must change: nothing.
+
 Need: an app calls the broker's own MCP server as itself (consumer: a household app, app-factory#244). `config.vend.broker_bearer()` returns the bearer the app attested. Consumer must change: take the Copier update, drop any parity exception held for its own copy of the function, and regenerate `.template-parity.json`.
 
 Need: one Find for a list's heavy pages as well as its simple ones (consumer: a household app). `@poodle64/ui` 2026.12.36 adds views, many-valued fields, applied filters, page-drawn conditions, and saved searches that rename, mark the one showing and ask before deletion. A search box alone or with chips needs no new prop. Consumer must change: `pnpm update @poodle64/ui`; with `onsave`, overwrite the search named by its second argument; drop an app's own delete question.

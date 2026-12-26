@@ -117,6 +117,8 @@ def restrict(read: Sequence[str], write: Sequence[str], connect: Sequence[int]) 
     Raises:
         OSError: the kernel refused a step, or offers no TCP restriction.
     """
+    if sys.platform != "linux":
+        raise OSError("Landlock is Linux-only")
     libc = ctypes.CDLL(None, use_errno=True)
     libc.syscall.restype = ctypes.c_long
 
