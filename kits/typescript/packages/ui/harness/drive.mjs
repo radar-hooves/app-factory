@@ -4818,6 +4818,25 @@ for (const density of ['comfortable', 'compact']) {
 	check('Ledger at 390px: no page error', errors.length === 0, JSON.stringify(errors));
 	await context.close();
 
+	// A touch phone: a row's own controls are above its open button, 44px of them for the paperclip.
+	{
+		const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+		const page = await context.newPage();
+		await page.goto(`http://127.0.0.1:${PORT}/index.html?surface=ledger`, { waitUntil: 'load' });
+		await page.waitForSelector('[data-slot="ledger-attachment"]');
+		const hit = await page.evaluate(() =>
+			['ledger-attachment', 'ledger-not-printed'].map((slot) => {
+				const el = document.querySelector(`[data-slot="${slot}"]`);
+				el.scrollIntoView({ block: 'center' });
+				const r = el.getBoundingClientRect();
+				const reach = slot === 'ledger-attachment' ? 21 : r.height / 2 - 1;
+				return [-reach, 0, reach].every((dy) => el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2 + dy)));
+			})
+		);
+		check('Ledger on a touch phone: the paperclip and the badge take their own taps', hit.every(Boolean), JSON.stringify(hit));
+		await context.close();
+	}
+
 	// The operator's desk: the wide tracks, and the head still on the rows.
 	({ context, page, errors } = await open('surface=ledger&balance=1', { width: 3360, height: 1400 }, 'dark'));
 	await page.addStyleTag({ content: SETTLE });
@@ -5127,6 +5146,18 @@ for (const density of ['comfortable', 'compact']) {
 		const s = getComputedStyle(t);
 		return { border: s.borderTopWidth, chevronInside: !!t.querySelector('svg') && t.querySelector('svg').getBoundingClientRect().right <= t.getBoundingClientRect().right };
 	});
+	const step = await page.evaluate(() => {
+		const box = (s) => document.querySelector(s).getBoundingClientRect();
+		const crumb = box('[data-testid="ds-shell-title"] li:last-child > span');
+		const mark = box('[data-slot="record-switcher-separator"]');
+		const picker = box('[data-slot="record-switcher-trigger"]');
+		return { chevron: !!document.querySelector('[data-slot="record-switcher-separator"] svg'), before: mark.left - crumb.right, after: picker.left - mark.right };
+	});
+	check(
+		'RecordSwitcher in the bar: the breadcrumbs’ chevron, spaced as theirs, directly after the trail',
+		step.chevron && Math.abs(step.before - 6) < 1 && Math.abs(step.after - 6) < 1,
+		JSON.stringify(step)
+	);
 	await page.getByRole('button', { name: '4. Banksia: switch to another property' }).click();
 	await page.waitForSelector('[data-slot="record-switcher-item"]');
 	const menu = await page.evaluate(() => ({
@@ -5164,7 +5195,7 @@ for (const density of ['comfortable', 'compact']) {
 		const trigger = row.querySelector('[data-slot="record-switcher-trigger"]').getBoundingClientRect();
 		return {
 			title: !!title && vis(title) && title.getBoundingClientRect().right <= innerWidth && title.getBoundingClientRect().top < row.getBoundingClientRect().top && getComputedStyle(title).textOverflow === 'ellipsis',
-			slash: [...row.querySelectorAll('[aria-hidden="true"]')].some((c) => c.textContent === '/' && vis(c)),
+			separator: vis(row.querySelector('[data-slot="record-switcher-separator"]')),
 			scrolls: nav.scrollWidth > nav.clientWidth,
 			lastInRow: l.right <= r.right + 1 && l.left >= r.left,
 			triggerInRow: trigger.right <= r.right + 1,
@@ -5173,7 +5204,7 @@ for (const density of ['comfortable', 'compact']) {
 	});
 	check(
 		'RecordSwitcher at 390px: the title leads the bar in the first row, no breadcrumb, the tabs scroll in the second row and the last page is reachable',
-		phone.title && !phone.slash && phone.scrolls && phone.lastInRow && phone.triggerInRow && phone.pageOverflow <= 0,
+		phone.title && !phone.separator && phone.scrolls && phone.lastInRow && phone.triggerInRow && phone.pageOverflow <= 0,
 		JSON.stringify(phone)
 	);
 	// A tab out of sight is never silent: the strip fades the edge that has more, and the fade follows the scroll.

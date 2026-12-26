@@ -540,7 +540,9 @@
 		<button
 			type="button"
 			class={cn(
-				'text-muted-foreground hover:text-foreground pointer-events-auto -m-0.5 ml-1 inline-grid size-5 flex-none place-items-center rounded-sm align-middle',
+				// Positioned, or the row's own button paints over it and takes the tap.
+				'text-muted-foreground hover:text-foreground pointer-events-auto relative -m-0.5 ml-1 inline-grid size-5 flex-none place-items-center rounded-sm align-middle',
+				'pointer-coarse:after:absolute pointer-coarse:after:-inset-3',
 				RING
 			)}
 			title={r.attachment}
@@ -568,7 +570,8 @@
 	<button
 		type="button"
 		class={cn(
-			'text-2xs pointer-events-auto inline-flex h-4.5 flex-none items-center gap-1 rounded-sm border pr-1 pl-1.5 font-medium whitespace-nowrap',
+			'text-2xs pointer-events-auto relative inline-flex h-4.5 flex-none items-center gap-1 rounded-sm border pr-1 pl-1.5 font-medium whitespace-nowrap',
+			'pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-1.5',
 			RING,
 			on
 				? 'border-border-strong bg-surface-3 text-foreground'

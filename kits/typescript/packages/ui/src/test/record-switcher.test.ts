@@ -52,12 +52,12 @@ describe('RecordSwitcher', () => {
 		const trigger = screen.getByRole('button', { name: '4. Banksia: switch to another property' });
 		expect(trigger).toHaveTextContent('4. Banksia');
 		expect(trigger.querySelector('svg')).not.toBeNull();
-		expect(container.textContent?.trim().startsWith('/')).toBe(true);
+		expect(container.querySelector('[data-slot="record-switcher-separator"] svg')).not.toBeNull();
 	});
 
 	it('drops the separator where it is not in the bar', () => {
 		const { container } = mount({ separator: false });
-		expect(container.textContent?.includes('/')).toBe(false);
+		expect(container.querySelector('[data-slot="record-switcher-separator"]')).toBeNull();
 	});
 
 	it('lists every record as a link under its heading, a thumbnail each, the open one marked', async () => {

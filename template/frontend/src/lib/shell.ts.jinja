@@ -40,6 +40,7 @@
  */
 import type { ShellData } from '@poodle64/ui/app-shell';
 import House from '@poodle64/ui/icons/house';
+import { appName } from '#lib/app-name.js';
 import type { auth } from '#lib/auth.svelte.js';
 
 export const shell: ShellData<typeof auth> = {
@@ -47,7 +48,8 @@ export const shell: ShellData<typeof auth> = {
 	// the factory's members page and its workspace chooser
 	// (rules-library/platform/tenancy.md).
 	workspaceLabel: 'Workspace',
-	brand: { title: '{% endraw %}{{ project_title }}{% raw %}' },
+	// The name everywhere a person sees it.
+	brand: { title: appName },
 	nav: [{ items: [{ label: 'Home', href: '/', icon: House }] }]
 };
 {% endraw -%}
