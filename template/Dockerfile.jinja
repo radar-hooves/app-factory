@@ -115,8 +115,7 @@ RUN ln -snf /usr/share/zoneinfo/$TZ /etc/localtime && echo $TZ > /etc/timezone
 # built before Debian shipped a fix for as long as the base digest held; the
 # debian-archive mount keys it on the archive too, so it reruns when Debian
 # publishes and only then. The cmp refuses a layer built from an archive other
-# than the one its key names, which a publish landing mid-build would give. The
-# logs and ldconfig's cache go with the lists: they hold the build's clock time.
+# than the one its key names, which a publish landing mid-build would give.
 COPY --chown=1000:1000 backend/system-packages.txt ./backend/system-packages.txt
 RUN --mount=type=bind,from=debian-archive,target=/run/debian-archive \
     packages="$(sed -e 's/#.*//' -e '/^[[:space:]]*$/d' ./backend/system-packages.txt | tr '\n' ' ')" \
@@ -127,7 +126,7 @@ RUN --mount=type=bind,from=debian-archive,target=/run/debian-archive \
        done \
     && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends curl ca-certificates $packages \
-    && rm -rf /var/lib/apt/lists/* /var/log/apt/* /var/log/dpkg.log /var/cache/ldconfig/aux-cache
+    && rm -rf /var/lib/apt/lists/*
 
 # Strip the base image's system pip and setuptools. The app runs entirely from
 # the self-contained venv copied below, so the base interpreter's own pip and

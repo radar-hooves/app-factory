@@ -19,6 +19,8 @@
 # imports records that time, and the rewrite would leave it stale. Starlette's StaticFiles builds an
 # ETag from time and size, so a member using it without `content_etag` keeps real times, or browsers
 # would hold stale pages.
+# Every RUN gets a tmpfs on /var/log and /var/cache/ldconfig, where apt, dpkg and ldconfig write the
+# clock time; what a RUN writes there is dropped, and removing either directory's parent fails.
 # A phase splits the work across two runners: `build` builds and pushes :<sha> from BuildKit, then pulls and smokes it;
 # `release` (on the host that runs it) points :latest at that :<sha> and goes live. Without
 # one, a single runner does both.
@@ -305,7 +307,8 @@ if [ "$phase" != release ]; then
   if [ -n "$stale" ]; then
     note "$name: built with real file times, as ${stale//$'\n'/ } serves StaticFiles without content_etag; take the Copier update"
   else
-    dockerfile=$(sed '/^FROM [^\\]*$/a ARG SOURCE_DATE_EPOCH\nARG UV_COMPILE_BYTECODE=1' <<<"$dockerfile")
+    dockerfile=$(sed -e '/^FROM [^\\]*$/a ARG SOURCE_DATE_EPOCH\nARG UV_COMPILE_BYTECODE=1' \
+      -e 's|^RUN |RUN --mount=type=tmpfs,target=/var/log --mount=type=tmpfs,target=/var/cache/ldconfig |' <<<"$dockerfile")
     times=(--output "type=image,rewrite-timestamp=true" --build-arg SOURCE_DATE_EPOCH=1767225600)
   fi
   timed "image build+push" docker buildx build --builder household --push --provenance=false --sbom=false --pull --build-arg "GIT_SHA=$sha" \
