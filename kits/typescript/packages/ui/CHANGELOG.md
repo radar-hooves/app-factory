@@ -2,7 +2,7 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
-## [Unreleased]
+## [2026.12.37] - 2026-12-26
 
 Need: a record picker in the bar reads as the trail's last step, and a phone ledger row's own controls can be tapped (consumer: a household app).
 
