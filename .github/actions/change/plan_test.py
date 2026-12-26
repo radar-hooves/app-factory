@@ -320,6 +320,7 @@ def test_a_members_markdown_is_runtime_but_docs_are_not(mono):
                 ".claude/rules/x.md": "c\n",
                 "packages/b/README.md": "r\n",
                 "HANDOFF.html": "<li>h</li>\n",
+                "HANDOFF.md": "- h\n",
                 "changelog.d/b-fix.md": "Fixed\n- **b**: x\n",
             },
         ),
