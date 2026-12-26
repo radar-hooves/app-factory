@@ -8,6 +8,7 @@
 	import { Segmented, type SegmentedOption } from '@poodle64/ui/segmented';
 	import { api, describeApiError } from '#lib/api/index.js';
 	import { auth } from '#lib/auth.svelte.js';
+	import { shell } from '#lib/shell.js';
 
 	let status = $state<string | null>(null);
 
@@ -42,7 +43,7 @@
      pre-wrapped form collapsed back onto one. Ignoring the tag is the only form
      stable at every length. -->
 <!-- prettier-ignore -->
-<PageLead title="{% endraw %}{{ project_title }}{% raw %}" byline="{% endraw %}{{ description }}{% raw %}" />
+<PageLead title={shell.brand.title} byline="{% endraw %}{{ description }}{% raw %}" />
 
 <ShellControls>
 	<Segmented bind:value={view} options={VIEW_OPTIONS} label="View" size="sm" />

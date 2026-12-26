@@ -25,8 +25,11 @@ interchangeable (rules-library/platform/canonical-app-shape.md):
 
 import asyncio
 import contextlib
+import html
+import json
 import logging
 import os
+import re
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -78,6 +81,11 @@ _log = logging.getLogger(__name__)
 # short one got a single line, and main.py stopped being byte-identical for the
 # length of a sentence. A lone string assignment is never wrapped, at any length.
 _COPIER_DESCRIPTION = "{{ description }}"
+
+# The name a person sees. `app_hooks.APP_TITLE` overrides the stamped one, for an
+# app that learns its name at start: the served page and manifest then carry it.
+_COPIER_TITLE = "{{ project_title }}"
+_APP_TITLE: str = getattr(app_hooks, "APP_TITLE", "") or _COPIER_TITLE
 
 # Resolved from the source tree, not the working directory: uvicorn is launched
 # from backend/ in dev (.envrc, .vscode/launch.json) and from the repo root in a
@@ -134,6 +142,18 @@ _API_PREFIXES = tuple(f"/{prefix.strip('/')}" for prefix in (_API_PREFIX, "/mcp"
 _DOCUMENT_ROUTES = ("openapi.json", "docs", "redoc")
 
 
+def _named(path: Path, media_type: str | None, status_code: int) -> Response:
+    """The shell or manifest under this app's name. No validators: the file's would not change with the name."""
+    text = path.read_text(encoding="utf-8")
+    if path.suffix == ".webmanifest":
+        text = json.dumps(json.loads(text) | {"name": _APP_TITLE, "short_name": _APP_TITLE})
+    else:
+        name = html.escape(_APP_TITLE)
+        text = re.sub(r"<title>.*?</title>", lambda _: f"<title>{name}</title>", text, count=1, flags=re.S)
+        text = re.sub(r'(<meta name="application-name" content=")[^"]*', lambda m: m[1] + name, text, count=1)
+    return Response(text, status_code, media_type=media_type, headers={"Cache-Control": _SHELL_CACHE_CONTROL})
+
+
 class _SPAStaticFiles(StaticFiles):
     """Serve the built SPA, falling back to index.html for client-side routes.
 
@@ -183,6 +203,8 @@ class _SPAStaticFiles(StaticFiles):
         """Every file the mount serves, a 304 included: the shell revalidated, hashed assets kept."""
         response = super().file_response(full_path, stat_result, scope, status_code)
         served = Path(full_path).as_posix()
+        if _APP_TITLE != _COPIER_TITLE and served.endswith(("/index.html", "/manifest.webmanifest")):
+            response = _named(Path(full_path), response.media_type, status_code)
         if served.endswith("/index.html"):
             response.headers["Cache-Control"] = _SHELL_CACHE_CONTROL
         elif f"/{_HASHED_ASSET_PREFIX}" in served:
@@ -382,7 +404,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 _log.exception("Failed to close the exchange's client")
 
     app = FastAPI(
-        title="{{ project_title }}",
+        title=_APP_TITLE,
         # app_hooks supplies the long form once this app has enough surface to
         # want one; the one-line copier description is the default.
         description=API_DESCRIPTION or _COPIER_DESCRIPTION,

@@ -123,6 +123,6 @@
      /api/feedback/, and the SPA's static mount at / answers the slashless POST
      with a 405 before any redirect could add the slash (master-project#335). -->
 {#if auth.user}
-	<ReportWidget fetch={apiFetch} endpoint="/api/feedback/" team="{% endraw %}{{ project_title }}{% raw %}" />
+	<ReportWidget fetch={apiFetch} endpoint="/api/feedback/" team={shell.brand.title} />
 {/if}
 {% endraw %}{% endif -%}

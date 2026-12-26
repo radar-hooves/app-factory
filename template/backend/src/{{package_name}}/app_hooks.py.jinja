@@ -16,6 +16,9 @@ app writes them, looked up by name and skipped when they are not there. Each is
 a seam a factory file already had to reach for, so a stamped app that defines
 none of them behaves exactly as it does today.
 
+  - `APP_TITLE: str` — the app's name where a person sees it, for an app that learns
+    it at start: the served page, the manifest and the frontend's
+    `shell.brand.title` default (`lib/app-name.ts`) carry it. Unset, the stamped name.
   - `API_PREFIX: str` — where `main.py` mounts every vertical slice, "/api"
     otherwise. For an app whose consumer contract predates the factory and
     cannot be relocated.
