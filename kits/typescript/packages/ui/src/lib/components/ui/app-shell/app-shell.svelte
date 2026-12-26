@@ -904,7 +904,9 @@
 			{#if trail.length > 0 || context || controls.content}
 				<div
 					class={cn(
-						'flex min-w-0 items-center gap-2 max-sm:order-last max-sm:basis-full max-sm:flex-wrap sm:gap-3',
+						'group/location flex min-w-0 items-center gap-2 max-sm:order-last max-sm:basis-full max-sm:flex-wrap sm:gap-3',
+						// A record switcher is the trail's last step, spaced as one.
+						'sm:has-[[data-slot=record-switcher-separator]]:gap-1.5',
 						controls.content && 'sm:order-last sm:basis-full xl:order-none xl:basis-auto'
 					)}
 					data-testid="ds-shell-location"
@@ -916,7 +918,8 @@
 							data-testid="ds-shell-title"
 						/>
 					{/if}
-					{#if context}<div class="min-w-0">{@render context()}</div>{/if}
+					<!-- A context that renders nothing takes no gap; beside a record switcher it follows the page's tabs. -->
+					{#if context}<div class="min-w-0 empty:hidden sm:group-has-[[data-slot=record-switcher-separator]]/location:order-last sm:group-has-[[data-slot=record-switcher-separator]]/location:ml-1.5">{@render context()}</div>{/if}
 					{#if controls.content}
 						<div
 							class="flex min-w-0 flex-wrap items-center gap-2 max-sm:order-last max-sm:basis-full sm:gap-3"

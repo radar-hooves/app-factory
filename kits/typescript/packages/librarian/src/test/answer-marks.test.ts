@@ -159,11 +159,20 @@ describe('the count of sources an answer shows', () => {
 		]);
 	});
 
-	it('lists them all when the prose cites none by number', () => {
+	it('is the one the prose cites', () => {
 		answer({
 			citations: seven,
-			blocks: [{ kind: 'text', index: 0, text: 'Twenty days a year.' }]
+			blocks: [{ kind: 'text', index: 0, text: 'Twenty days a year [3].' }]
 		});
-		expect(screen.getByRole('button', { name: /7 sources/ })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: /1 source\b/ })).toBeInTheDocument();
+	});
+
+	it.each([false, true])('draws no sources row for an answer citing none (running: %s)', (running) => {
+		answer({
+			citations: seven,
+			blocks: [{ kind: 'text', index: 0, text: 'Twenty days a year.' }],
+			running
+		});
+		expect(screen.queryByRole('button', { name: /source/ })).not.toBeInTheDocument();
 	});
 });

@@ -14,6 +14,11 @@ import type { NavSource } from '@poodle64/ui/app-shell';
  * A function rather than a constant, so a group can read the auth store
  * (`auth.can('billing')`) and follow it. Empty is the correct state until the
  * app has a setting of its own.
+ *
+ * A setting that belongs beside the members list is not a group: export
+ * `MembersPanel`, a component taking `MembersPanelProps`
+ * (`#lib/workspaces/workspace-members.svelte`), and the Members page draws it
+ * under the list.
  */
 export function appSettingsSections(): NavSource {
 	return [];

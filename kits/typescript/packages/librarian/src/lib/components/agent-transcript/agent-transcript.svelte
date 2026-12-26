@@ -226,8 +226,9 @@
 
 	// What the fold lists: the sources the answer cites, so its count and the
 	// numbers on its rows match the chips in the prose.
+	// The calls' own list is what they read, so it needs no marker.
 	const cited = $derived(
-		running ? sources : citedSources(sources, citationMarkers(answer), split.citations)
+		sources === read ? read : citedSources(sources, citationMarkers(answer), split.citations)
 	);
 
 	// Only a number the prose actually marks becomes a chip; a source list may
@@ -477,7 +478,7 @@
 			/>
 		{/each}
 
-		{#if !isArtefact && (sources.length > 0 || web.length > 0)}
+		{#if !isArtefact && (cited.length > 0 || web.length > 0)}
 			<SourceFold library={cited} {web} {words} {oncite} {readWhen} />
 		{/if}
 

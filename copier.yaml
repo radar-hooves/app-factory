@@ -190,6 +190,7 @@ _exclude:
   - "{% if not factory_selftest %}frontend/src/test/chat{% endif %}"
   - "{% if not factory_selftest %}frontend/src/test/art{% endif %}"
   - "{% if not factory_selftest %}frontend/src/test/chores{% endif %}"
+  - "{% if not factory_selftest %}frontend/src/test/members{% endif %}"
   - "{% if not factory_selftest %}frontend/tests/e2e/chat.spec.ts{% endif %}"
   - "{% if not factory_selftest %}frontend/tests/e2e/chat{% endif %}"
   - "{% if not factory_selftest %}frontend/src/routes/(protected)/layout.test.ts{% endif %}"

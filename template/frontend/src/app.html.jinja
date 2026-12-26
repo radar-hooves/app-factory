@@ -16,6 +16,7 @@
          before any page component hydrates, so without this the tab is untitled
          on first paint. A page's own <svelte:head><title> overrides it. -->
 		<title>{{ project_title }}</title>
+		<meta name="application-name" content="{{ project_title }}" />
 {%- if dark_first %}
 		<!-- Dark-first: this app's resting state is dark (the `dark_first` copier
 		     answer). A fresh browser must never paint light, and mode-watcher's

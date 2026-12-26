@@ -107,9 +107,11 @@ def provision() -> str:
     )
     provider.property_mappings.set([*standard, mapping])
     provider.jwt_federation_providers.set(federated)
-    # Hidden: it launches nothing. No policy binding of its own: the subject token
-    # proves the sign-in app admitted the person, the mapping holds a machine's own
-    # grant to that app's policy, and a service cuts by entitlement.
+    # Hidden: it launches nothing. The subject token proves the sign-in app admitted
+    # the person, the mapping holds a machine's own grant to that app's policy, and a
+    # service cuts by entitlement, so it adds no policy. Where the tenant refuses an
+    # application with no binding (`AppAccessWithoutBindings` off), bind it to the
+    # groups the sign-in app admits, or it admits nobody.
     Application.objects.update_or_create(
         slug=f"{app}-exchange",
         defaults={"name": name, "provider": provider, "meta_launch_url": "blank://blank"},

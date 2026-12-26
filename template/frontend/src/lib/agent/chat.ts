@@ -109,6 +109,9 @@ export interface ChatExtensions {
 	/** What an answer cost, in this app's own currency and words ("about
 	 *  A$0.34"), from US dollars; absent, the plain US dollar figure. */
 	formatCost?: (usd: number) => string;
+	/** False where people pay a plan, not per answer: no surface shows what one
+	 *  cost. Absent, they do. */
+	showCost?: boolean;
 	/** Renderers for a fenced block's language, added to the package's own
 	 *  (`chart`, `timeline`, `card`) or replacing one: `{ component, parse }`,
 	 *  where `parse` turns the block's text into the `value` the component draws
@@ -118,6 +121,13 @@ export interface ChatExtensions {
 	/** Drawn in place of the package's own "working" line while an answer has
 	 *  shown nothing yet; `label` and `since` are that line's own. */
 	Thinking?: Component<{ persona: Persona; label?: string; since?: number }>;
+}
+
+/** The `formatCost` every surface that shows an answer passes on: none where
+ *  the app shows no cost. */
+export function costFormat({ showCost, formatCost }: ChatExtensions) {
+	if (showCost === false) return undefined;
+	return formatCost ?? ((usd: number) => `about US$${usd.toFixed(2)}`);
 }
 
 const BASE = import.meta.env.VITE_API_URL ?? '';

@@ -527,6 +527,8 @@
 	</AppShell>
 {:else}
 	<AppShell {nav} currentPath="#/property/4" brandTitle="Godswood" title="Property" onSearch={() => {}} texture="grid" pageType="tool">
+		<!-- As a stamped app mounts it: a workspace switch that renders nothing for one workspace. -->
+		{#snippet context()}{/snippet}
 		<ShellControls>
 			<RecordSwitcher
 				name="4. Banksia"

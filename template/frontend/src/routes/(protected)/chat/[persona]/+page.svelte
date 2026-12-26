@@ -47,6 +47,7 @@
 		BRIEFING,
 		chatTransport,
 		collectionsOf,
+		costFormat,
 		documentsTo,
 		personaDocuments,
 		personasOf,
@@ -58,10 +59,7 @@
 	const extensions: ChatExtensions = app;
 	const visuals = { ...defaultVisuals, ...extensions.visuals };
 
-	// Currency and rate are this app's own, declared in #lib/agent/app.ts;
-	// without one, the plain USD figure, which is always correct, merely
-	// unconverted.
-	const formatCost = extensions.formatCost ?? ((usd: number) => `about US$${usd.toFixed(2)}`);
+	const formatCost = costFormat(extensions);
 
 	let persona = $state<Persona | null>(null);
 	let chat = $state<Chat | null>(null);

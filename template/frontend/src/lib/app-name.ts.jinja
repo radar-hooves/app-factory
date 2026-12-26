@@ -1,0 +1,8 @@
+/**
+ * The app's name as served: the backend writes `app_hooks.APP_TITLE` into the
+ * page where the app sets one, so it is known before the first paint.
+ */
+export const appName =
+	(typeof document !== 'undefined' &&
+		document.querySelector<HTMLMetaElement>('meta[name="application-name"]')?.content) ||
+	'{{ project_title }}';
