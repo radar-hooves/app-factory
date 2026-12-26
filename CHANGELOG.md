@@ -6,7 +6,7 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
-Need: an owner makes a member an owner, or an owner a member, and a workspace never loses its last owner (consumer: a household app, app-factory#304). `PATCH /api/workspaces/{workspace_id}/members/{user_id}` takes `{"role": "owner"|"member"}` (`setWorkspaceMemberRole`), on an invitation too, and the Members page offers it to owners, confirmed. Demotion, removal and leaving now share one check under the workspace's lock, and a deactivated owner no longer counts as another; a removal racing a promotion could leave no owner. Consumer must change: take the Copier update and regenerate `.template-parity.json`; an app with its own route at that path deletes it in the same commit.
+Need: an owner makes a member an owner, or an owner a member, and a workspace never loses its last owner (consumer: a household app, app-factory#304). `PATCH /api/workspaces/{workspace_id}/members/{user_id}` takes `{"role": "owner"|"member"}` (`setWorkspaceMemberRole`), on an invitation too, and the Members page offers it to owners, confirmed. Demotion, removal and leaving now share one check under the workspace's lock, and a deactivated owner no longer counts as another; a removal racing a promotion could leave no owner. Consumer must change: take the Copier update, regenerate `.template-parity.json` and the API types (`cd frontend && pnpm generate:api`); an app with its own route at that path deletes it in the same commit.
 
 Fix: a contract test over every member goes red on the branch, before the change lands (consumer: a household uv monorepo, whose library change passed its branch and turned main red). Consumer must change: nothing.
 
