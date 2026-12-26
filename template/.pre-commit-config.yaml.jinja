@@ -76,6 +76,17 @@ repos:
         files: '(^docs/|\.md$)'
         pass_filenames: false
 
+      # A repo's first commit is the bare stamp: there the check prints what the app still owes (its own
+      # .claude/, docs/ and HANDOFF.html) and refuses nothing. Every later commit must pass.
+      - id: canonical-shape
+        name: 'governance - The app keeps the canonical shape'
+        entry: |-
+          sh -c '[ -e /etc/household/dev-homes.json ] || { echo "this machine is not a household host, so this gate did not run"; exit 0; }; "$0" "$@" || ! git rev-parse -q --verify HEAD >/dev/null' household-precommit-canonical-shape .
+        language: system
+        verbose: true
+        pass_filenames: false
+        always_run: true
+
       - id: check-handoff-closed-trailer
         name: 'governance - Handoff removals name their ids'
         entry: |-

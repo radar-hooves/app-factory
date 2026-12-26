@@ -8,6 +8,18 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 Need: an app calls the broker's own MCP server as itself (consumer: a household app, app-factory#244). `config.vend.broker_bearer()` returns the bearer the app attested. Consumer must change: take the Copier update, drop any parity exception held for its own copy of the function, and regenerate `.template-parity.json`.
 
+Need: a landing waits only for what decides it (consumer: every app that calls the change pipeline). Runs now do each piece of work once:
+
+- A library's `sweep` runs on main's shipping run only. It gates nothing, yet on a branch it kept the run open for up to 36 minutes after `change` had concluded.
+- A sweep type-checks no dependent that `repo typecheck` or its own leg type-checks, and runs the contract suite for no member that `repo suites` runs it for. With nothing left, no sweep job starts.
+- `repo` is two jobs side by side, `repo suites` and `repo typecheck`, and main skips the type-check when its branch passed it on the same tree.
+
+Consumer must change: nothing. A branch protection that names the `repo` job names the two instead; `change` is the one it needs.
+
+Need: a stamped app's commit runs the canonical-shape check (consumer: every stamped app). The `canonical-shape` hook runs `household-precommit-canonical-shape .` on a household host; elsewhere it says it did not run and passes. A repo's first commit is the bare stamp, so there it prints what the app still owes and refuses nothing. Consumer must change: take the Copier update and regenerate `.template-parity.json`. Run the command first: an app that fails it cannot commit until it fixes the row or records a dated line in `.canonical-exceptions`.
+
+Need: the weekly lock maintenance of this repo is not held by a lock it cannot resolve (consumer: this repo). Renovate leaves the root `uv.lock` alone, since it names a placeholder index; `tools/house-index.sh uv lock --upgrade` moves it. Consumer must change: nothing.
+
 Need: one Find for a list's heavy pages as well as its simple ones (consumer: a household app). `@poodle64/ui` 2026.12.36 adds views, many-valued fields, applied filters, page-drawn conditions, and saved searches that rename, mark the one showing and ask before deletion. A search box alone or with chips needs no new prop. Consumer must change: `pnpm update @poodle64/ui`; with `onsave`, overwrite the search named by its second argument; drop an app's own delete question.
 
 Need: an image that installs its packages from the repo's root `uv.lock` is rebuilt when they move there (consumer: a consumer repo, whose workspace-excluded image kept an old library after a lock-only change on a green run). An excluded image member whose Dockerfile takes `uv.lock` from its `[tool.change] context`, and which names no `[tool.change] group`, ships on every change to that lock, and the plan's reason says no group is named. With a group it ships only when that group's packages move, as before. Consumer must change: nothing. To stop rebuilding on unrelated lock changes, set `group` in the member's `[tool.change]` to a root dependency group holding exactly what the Dockerfile installs.
