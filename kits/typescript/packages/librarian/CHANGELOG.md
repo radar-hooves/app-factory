@@ -2,6 +2,18 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.3] - 2026-12-26
+
+Need: a reader checks a citation before opening its document (consumer: every app that places the chat).
+
+### Added
+
+- **A citation previews** on hover, keyboard focus (Tab) or a long press, from its `[n]` mark or its source row: the document's title, section and page, and the cited passage with the lines around it. Escape closes it; a click or tap opens the document as before. It reads the document once through `loadDocument`, and shows the citation's own snippet where there is none, the read fails or the passage is not in it.
+
+### Consumer must change
+
+Nothing; take `2026.12.3`. A host using `AgentTranscript` without `Conversation` gets no preview. New copy key: `sourcePage`.
+
 ## [2026.12.2] - 2026-12-24
 
 Need: a web search step shows what it found (consumer: every stamped app with a chat persona). The search tool answers with its pages under `data`; the transcript read `results`, so the count and the page cards were missing.

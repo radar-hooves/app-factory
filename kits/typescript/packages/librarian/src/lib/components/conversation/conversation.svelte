@@ -36,6 +36,8 @@
 	import ArtefactPane from '../artefact-pane/artefact-pane.svelte';
 	import type { Visual } from '../../visuals';
 	import DocumentPane from '../document-pane/document-pane.svelte';
+	import CitationPreview from '../citation-preview/citation-preview.svelte';
+	import { providePreviews } from '../citation-preview/previews.svelte';
 	import ScopeStatement from '../scope-statement/scope-statement.svelte';
 
 	/** What the reading column holds — a cited document, a study artefact or a
@@ -283,6 +285,8 @@
 		viewport.scrollTo({ top: viewport.scrollHeight, behavior: 'smooth' });
 	}
 
+	const previews = providePreviews(() => loadDocument);
+
 	function cite(citation: Citation) {
 		if (oncite) return oncite(citation);
 		// A citation derived from the prose has no id to read, so its chip is
@@ -456,6 +460,8 @@
 			{/if}
 		</div>
 	</div>
+
+	<CitationPreview {previews} {words} />
 
 	{#if column?.kind === 'document' && loadDocument}
 		<DocumentPane

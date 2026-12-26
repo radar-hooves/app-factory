@@ -4,7 +4,7 @@ import { svelte } from '@sveltejs/vite-plugin-svelte';
 
 export default defineConfig({
 	plugins: [svelte()],
-	ssr: { noExternal: ['formsnap', 'sveltekit-superforms', 'bits-ui'] },
+	ssr: { noExternal: ['formsnap', 'sveltekit-superforms', 'bits-ui', 'runed', 'svelte-toolbelt'] },
 	test: {
 		globals: true,
 		environment: 'jsdom',

@@ -9,6 +9,7 @@
 <script lang="ts">
 	import { trustMark, type Citation } from '../../citations';
 	import type { ChatCopy } from '../../copy';
+	import { usePreviews } from '../citation-preview/previews.svelte';
 
 	interface Props {
 		sources: Citation[];
@@ -22,9 +23,13 @@
 	}
 
 	let { sources, words, oncite, level = 2, heading = words.sources }: Props = $props();
+
+	const peek = usePreviews()?.on('[data-source]', (row) =>
+		sources.find((c) => c.n === Number(row.dataset.source))
+	);
 </script>
 
-<section class="ds-lib-sources">
+<section class="ds-lib-sources" {@attach peek}>
 	{#if level === 2}
 		<h2 class="ds-lib-sources-heading">{heading}</h2>
 	{:else}
@@ -33,7 +38,7 @@
 	<ol class="ds-lib-sources-list">
 		{#each sources as source (source.n)}
 			{@const mark = trustMark(source, words)}
-			<li>
+			<li data-source={source.n}>
 				<button
 					type="button"
 					class="ds-lib-source"
@@ -81,6 +86,9 @@
 	}
 
 	.ds-lib-source {
+		/* A long press previews the source rather than selecting its words. */
+		-webkit-touch-callout: none;
+		user-select: none;
 		display: flex;
 		width: 100%;
 		align-items: baseline;

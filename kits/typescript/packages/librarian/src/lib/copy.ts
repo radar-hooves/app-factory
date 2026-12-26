@@ -77,6 +77,8 @@ export interface ChatCopy {
 	copiedAnswer: string;
 	askAgain: string;
 	jumpToLatest: string;
+	/** The page a citation's preview names. */
+	sourcePage: string;
 	closeSource: string;
 	documentUnavailable: string;
 	/** An artefact card's action, and the same action while it is open. */
@@ -284,6 +286,7 @@ export function copyFor(name: string = DEFAULT_PERSONA): ChatCopy {
 		copiedAnswer: 'Copied',
 		askAgain: 'Ask again',
 		jumpToLatest: 'Jump to latest',
+		sourcePage: 'Page {n}',
 		closeSource: 'Close source',
 		documentUnavailable: "That document can't be opened right now.",
 		openArtefact: 'Open',
