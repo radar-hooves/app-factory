@@ -6,6 +6,10 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: an answer lists only the sources it cites (consumer: every stamped app with a chat persona). `@poodle64/librarian` 2026.12.4 draws no sources row under an answer that cites nothing. Consumer must change: take the Copier update, or `pnpm update @poodle64/librarian`.
+
+Need: an app whose people pay a plan shows no cost per answer (consumer: a household app). `export const showCost = false` in `src/lib/agent/app.ts`; the default is unchanged. Consumer must change: nothing unless it wants that; then take the Copier update, regenerate `.template-parity.json`, add the export, and pass `costFormat(app)` wherever its own surfaces pass `formatCost`.
+
 Need: a persona works with further household services as the person asking, without a patched stamped file (consumer: every stamped app with a chat persona). A persona's row in `config/chat.yaml` takes `services` (audience to URL, `${VAR}` accepted); each turn carries `<AUDIENCE>_URL` and a fresh `<AUDIENCE>_TOKEN` for the persona's `.mcp.json`. The library is the same mechanism's first entry. A service with no URL, or whose exchange refuses, is left out and logged, and the persona answers. A malformed `services` row, or a reserved audience, refuses start; the only setting is a URL variable the app chooses to reference. Consumer must change: take the Copier update and regenerate `.template-parity.json`, dropping any patch to `api/agent/chat.py`. To declare a service: the row and the `.mcp.json` entry ([`exchange.md`](docs/design/exchange.md) §Adopting it), and the service re-runs `authentik/exchange.py` with the app in `EXCHANGE_CONSUMERS`. An app that declares none changes nothing else.
 
 Need: a reader checks a citation before opening its document (consumer: every stamped app with a chat persona). `@poodle64/librarian` 2026.12.3 previews a citation on hover, Tab or a long press: the title, the page, and the cited passage with the lines around it. Consumer must change: take the Copier update, or `pnpm update @poodle64/librarian`.

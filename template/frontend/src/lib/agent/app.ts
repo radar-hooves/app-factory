@@ -11,7 +11,8 @@
  * briefing control asks, and the card it reads as) and `scope` (what the
  * chat page says a persona answers from, or nothing) and
  * `formatCost` (an answer's cost in this app's own currency and words, from
- * US dollars, "about A$0.34") and `visuals` (a renderer for a
+ * US dollars, "about A$0.34") and `showCost` (`false` where people pay a plan: no
+ * cost is shown; another surface of this app passes `costFormat(app)`) and `visuals` (a renderer for a
  * fence's language beside the package's own, `{ openui: { component, parse } }`)
  * and `Thinking` (a component drawn in place of the "working" line before an
  * answer shows anything). The factory's copy

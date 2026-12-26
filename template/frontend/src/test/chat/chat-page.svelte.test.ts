@@ -41,6 +41,7 @@ vi.mock('#lib/agent/app.js', async () => ({
 	describeTool: undefined,
 	copy: undefined,
 	formatCost: undefined,
+	showCost: undefined,
 	visuals: undefined,
 	...(await import('./app')),
 	// The page reads it on each render, so a test sets it before rendering.
