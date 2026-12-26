@@ -34,7 +34,7 @@ defect.
 
 A question of exactly `__mcp_probe__` does something else again: it reads
 the `--mcp-config` file this process was handed, expands `${VAR}` in the one
-server entry's `headers` from this process's environment, runs its
+server entry's `url` and `headers` from this process's environment, runs its
 `headersHelper` command exactly as the real CLI's own
 (Zod-validated) `headersHelper` field is described -- a shell command whose
 stdout is a JSON object of header key/value strings -- and makes one real
@@ -169,7 +169,7 @@ def _probe_mcp(argv: list[str]) -> dict[str, object]:
         completed = subprocess.run(helper, shell=True, capture_output=True, text=True, check=True)
         headers.update(json.loads(completed.stdout))
 
-    response = httpx.get(server["url"], headers=headers, timeout=5.0)
+    response = httpx.get(os.path.expandvars(server["url"]), headers=headers, timeout=5.0)
     return {"server": name, "status_code": response.status_code, "body": response.text}
 
 

@@ -1548,6 +1548,125 @@ async def test_the_session_tokens_for_the_app_and_the_library_are_minted_at_the_
     assert sorted(started, key=str) == [None, "library"]
 
 
+def _declare(agent_settings: AgentSettings, services: str) -> chat.Persona:
+    agent_settings.chat_file.write_text(f"helper:\n  name: Helper\n  services:\n{services}")
+    return chat.get(agent_settings, "helper")
+
+
+def _asker(app: FastAPI, who: dict[str, str]) -> Asking:
+    return Asking(app.state.exchange, who["x-authentik-jwt"], who["x-authentik-uid"])
+
+
+async def test_a_declared_service_reaches_the_turn_with_a_token_naming_the_person(
+    client: AsyncClient,
+    personas_dir: Path,
+    agent_settings: AgentSettings,
+    authentik: fake_authentik.FakeAuthentik,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The persona's `.mcp.json` presents it from the session's environment, minted for that audience alone."""
+    authentik.provider("ledger-book", federates=(APP,))
+    presented: list[str] = []
+    server = HTTPServer(("127.0.0.1", 0), type("_Recorder", (_Recording,), {"presented": presented}))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        monkeypatch.setenv("LEDGER_AT", f"http://127.0.0.1:{server.server_port}")
+        _declare(agent_settings, "    ledger-book: ${LEDGER_AT}\n")
+        headers = {"Authorization": "Bearer ${LEDGER_BOOK_TOKEN}"}
+        mcp = {"ledger": {"type": "http", "url": "${LEDGER_BOOK_URL}/mcp/", "headers": headers}}
+        (personas_dir / "helper" / ".mcp.json").write_text(json.dumps({"mcpServers": mcp}))
+        who = _person("chat-helper")
+        answered = _said(_events((await _ask(client, "helper", fake_agent_cli.MCP_PROBE_TRIGGER, who)).text))
+        assert json.loads(answered)["status_code"] == 200
+    finally:
+        server.shutdown()
+    [bearer] = presented
+    claims = jwt.decode(
+        bearer.removeprefix("Bearer "),
+        authentik.key.public_key(),
+        algorithms=["RS256"],
+        audience="ledger-book",
+        issuer=authentik.issuer("ledger-book"),
+    )
+    assert (claims["sub"], claims["client_id"]) == (who["x-authentik-uid"], APP)
+
+
+@pytest.mark.parametrize("why", ["refused", "unset"])
+async def test_a_service_that_cannot_be_reached_is_left_out_and_logged_without_a_token(
+    app: FastAPI,
+    agent_settings: AgentSettings,
+    authentik: fake_authentik.FakeAuthentik,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    why: str,
+) -> None:
+    authentik.provider("ledger", federates=(APP,))
+    authentik.provider("roster", federates=() if why == "refused" else (APP,))
+    monkeypatch.delenv("ROSTER_AT", raising=False)
+    roster = "https://roster.test" if why == "refused" else "${ROSTER_AT}"
+    persona = _declare(agent_settings, f"    ledger: ${{LEDGER_AT:-https://ledger.test}}\n    roster: {roster}\n")
+    who = _person("chat-helper")
+
+    agent, collections = await chat.for_turn(agent_settings, persona, _asker(app, who))
+
+    assert collections is None
+    assert set(agent.run_env) == {"ASKER_TOKEN", "LEDGER_URL", "LEDGER_TOKEN"}
+    assert agent.run_env["LEDGER_URL"] == "https://ledger.test"
+    assert "Persona 'helper' answers without 'roster'" in caplog.text
+    assert ("invalid_target" if why == "refused" else "${ROSTER_AT} is unset") in caplog.text
+    assert who["x-authentik-jwt"] not in caplog.text
+    assert not any(token in caplog.text for token in (agent.run_env["ASKER_TOKEN"], agent.run_env["LEDGER_TOKEN"]))
+
+
+async def test_with_no_exchange_a_declared_service_is_left_out_and_the_persona_answers(
+    client: AsyncClient, app: FastAPI, agent_settings: AgentSettings
+) -> None:
+    _declare(agent_settings, "    ledger: https://ledger.test\n")
+    configured, app.state.exchange = app.state.exchange, Exchange(ExchangeSettings())
+    try:
+        said = _said(_events((await _ask(client, "helper", "hello", _person("chat-helper"))).text))
+        assert "question=hello" in said
+    finally:
+        await app.state.exchange.aclose()
+        app.state.exchange = configured
+
+
+async def test_a_turn_mints_a_declared_services_token_afresh_and_a_library_persona_keeps_both(
+    app: FastAPI, agent_settings: AgentSettings, authentik: fake_authentik.FakeAuthentik
+) -> None:
+    authentik.provider("ledger", federates=(APP,))
+    agent_settings.chat_file.write_text(
+        "manual:\n  name: Manual\n  collections: true\n  services:\n    ledger: https://ledger.test\n"
+    )
+    who = _person("chat-manual")
+    uid = who["x-authentik-uid"]
+    held = authentik.mint("ledger", uid, asked_by=APP, lifetime=70)
+    app.state.exchange.keep(uid, "ledger", Issued(held, time.monotonic() + 70))
+
+    agent, collections = await chat.for_turn(agent_settings, chat.get(agent_settings, "manual"), _asker(app, who))
+
+    assert collections is not None
+    assert set(agent.run_env) == {"ASKER_TOKEN", "LIBRARY_URL", "LIBRARY_TOKEN", "LEDGER_URL", "LEDGER_TOKEN"}
+    assert agent.run_env["LEDGER_TOKEN"] != held
+
+
+@pytest.mark.parametrize(
+    "services",
+    [
+        "    - ledger\n",
+        "    ledger:\n",
+        "    Ledger: https://ledger.test\n",
+        "    3d: https://ledger.test\n",
+        "    library: https://ledger.test\n",
+        "    asker: https://ledger.test\n",
+        "    anthropic-base: https://ledger.test\n",
+    ],
+)
+def test_a_service_row_the_session_could_not_carry_is_refused(agent_settings: AgentSettings, services: str) -> None:
+    with pytest.raises(chat.ChatInvalid, match="services"):
+        _declare(agent_settings, services)
+
+
 async def test_a_persona_with_visuals_lists_them_and_is_told_their_format(
     client: AsyncClient, agent_settings: AgentSettings, personas_dir: Path
 ) -> None:
