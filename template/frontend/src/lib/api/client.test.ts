@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { api, setViewAs } from './client';
+import { api, apiFetch, setActiveWorkspaceId, setViewAs } from './client';
 import { SLOW_PATHS } from './slow-paths';
 
 /**
@@ -189,6 +189,33 @@ describe('the API client middleware stack', () => {
 		} finally {
 			delete SLOW_PATHS['/api/users/me'];
 		}
+	});
+});
+
+describe('apiFetch', () => {
+	afterEach(() => {
+		setActiveWorkspaceId(null);
+		setViewAs(null);
+		vi.unstubAllGlobals();
+	});
+
+	it("sends the scope headers `api` sends, beside the caller's own", async () => {
+		const sent = vi.fn().mockResolvedValue(new Response());
+		vi.stubGlobal('fetch', sent);
+		setActiveWorkspaceId('w-1');
+		setViewAs(['reports']);
+
+		await apiFetch('/api/agent/helper/ask', { headers: { 'Content-Type': 'application/json' } });
+		const through = vi.fn().mockResolvedValue(new Response('{}'));
+		await api.GET('/api/users/me', { baseUrl: BASE_URL, fetch: through });
+
+		const asked = sent.mock.calls[0]?.[1].headers as Headers;
+		const called = (through.mock.calls[0]?.[0] as Request).headers;
+		for (const name of ['X-Workspace-Id', 'X-View-As']) {
+			expect(asked.get(name)).toBe(called.get(name));
+		}
+		expect(asked.get('X-Workspace-Id')).toBe('w-1');
+		expect(asked.get('Content-Type')).toBe('application/json');
 	});
 });
 

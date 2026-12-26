@@ -6,6 +6,9 @@ nobody had changed the line — so this file pins them, and pins the
 `create_app(settings=...)` seam that lets a test drive them at all.
 """
 
+from html.parser import HTMLParser
+from pathlib import Path
+
 from fastapi.middleware.cors import CORSMiddleware
 from httpx import ASGITransport, AsyncClient
 
@@ -90,9 +93,47 @@ async def test_a_deploy_reaches_the_next_load_and_hashed_assets_are_kept(monkeyp
         assert "immutable" not in version.headers.get("cache-control", "")
 
 
+class _Head(HTMLParser):
+    """The titles and `application-name`s a browser would read."""
+
+    def __init__(self, page: str) -> None:
+        super().__init__()
+        self.titles: list[str] = []
+        self.names: list[str | None] = []
+        self._in_title = False
+        self.feed(page)
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "title":
+            self._in_title = True
+            self.titles.append("")
+        elif tag == "meta" and ("name", "application-name") in attrs:
+            self.names.append(dict(attrs)["content"])
+
+    def handle_endtag(self, tag):
+        if tag == "title":
+            self._in_title = False
+
+    def handle_data(self, data):
+        if self._in_title:
+            self.titles[-1] += data
+
+
+def _built_page() -> str:
+    """`app.html` as SvelteKit's build fills it, comments and all, with a script that spells out both tags."""
+    script = """<script>const t = '<title>a</title><meta name="application-name" content="a" />';</script>"""
+    source = (Path(__file__).parents[2] / "frontend" / "src" / "app.html").read_text(encoding="utf-8")
+    return (
+        source.replace("%sveltekit.assets%", "")
+        .replace("<head>", f'<head><!-- <title> --><!-- <meta name="application-name" content="b" /> -->{script}')
+        .replace("%sveltekit.head%", script)
+        .replace("%sveltekit.body%", script)
+    )
+
+
 async def test_an_app_that_names_itself_is_served_under_that_name(monkeypatch, tmp_path):
     """The page and manifest carry `app_hooks.APP_TITLE` before any script runs; unset, the build's files as built."""
-    page = f'<title>{main._COPIER_TITLE}</title><meta name="application-name" content="{main._COPIER_TITLE}" />'
+    page = _built_page()
     (tmp_path / "index.html").write_text(page)
     (tmp_path / "manifest.webmanifest").write_text('{"name": "Built", "short_name": "Built", "display": "standalone"}')
     monkeypatch.setattr(main, "_FRONTEND_BUILD", tmp_path)
@@ -101,7 +142,11 @@ async def test_an_app_that_names_itself_is_served_under_that_name(monkeypatch, t
         assert (await client.get("/a/client/route")).text == page
         monkeypatch.setattr(main, "_APP_TITLE", "Other & Co")
         served = await client.get("/a/client/route")
-        assert served.text == '<title>Other &amp; Co</title><meta name="application-name" content="Other &amp; Co" />'
+        head = _Head(served.text)
+        assert (head.titles, head.names) == (["Other & Co"], ["Other & Co"])
+        # Nothing but those two moved: every comment and script is as built.
+        assert served.text.count("<!--") == page.count("<!--")
+        assert served.text.count("<title>a</title>") == 3
         assert served.headers["cache-control"] == "no-cache, max-age=0, must-revalidate"
         manifest = (await client.get("/manifest.webmanifest")).json()
         assert manifest == {"name": "Other & Co", "short_name": "Other & Co", "display": "standalone"}

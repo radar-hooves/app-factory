@@ -36,17 +36,6 @@ export function getActiveWorkspaceId(): string | null {
 	return activeWorkspaceId;
 }
 
-// Sent on every request rather than threaded through call sites: scoping is not
-// a parameter any one caller should be able to forget or fake.
-const workspaceMiddleware: Middleware = {
-	async onRequest({ request }) {
-		if (activeWorkspaceId !== null) {
-			request.headers.set('X-Workspace-Id', activeWorkspaceId);
-		}
-		return request;
-	}
-};
-
 // The entitlements an admin has chosen to keep while previewing the app as a
 // colleague sees it. null sends no header (the ordinary case). An empty list is
 // sent as an empty header and means "keep nothing". The backend honours it only
@@ -62,24 +51,35 @@ export function getViewAs(): string[] | null {
 	return viewAs;
 }
 
-const viewAsMiddleware: Middleware = {
+// What a request says about where this browser stands, decided here for `api` and
+// `apiFetch` alike: scoping is not a parameter any one caller should be able to
+// forget or fake.
+function scopeHeaders(): [string, string][] {
+	const scope: [string, string][] = [];
+	if (activeWorkspaceId !== null) scope.push(['X-Workspace-Id', activeWorkspaceId]);
+	if (viewAs !== null) scope.push(['X-View-As', viewAs.join('|')]);
+	return scope;
+}
+
+const scopeMiddleware: Middleware = {
 	async onRequest({ request }) {
-		if (viewAs !== null) request.headers.set('X-View-As', viewAs.join('|'));
+		for (const [name, value] of scopeHeaders()) request.headers.set(name, value);
 		return request;
 	}
 };
 
 /**
- * `fetch` with the View as colleague header while it is set, for every caller
- * that cannot go through `api`: the librarian `Chat`'s ask, and the kit's
+ * `fetch` with the workspace and View as colleague headers `api` sends, for every
+ * caller that cannot go through `api`: the librarian `Chat`'s ask, and the kit's
  * settings page, report widget and alert bell (each takes a `fetch` prop).
  */
 export const apiFetch: typeof fetch = (input, init) => {
-	if (viewAs === null) return fetch(input, init);
+	const scope = scopeHeaders();
+	if (scope.length === 0) return fetch(input, init);
 	const headers = new Headers(
 		init?.headers ?? (input instanceof Request ? input.headers : undefined)
 	);
-	headers.set('X-View-As', viewAs.join('|'));
+	for (const [name, value] of scope) headers.set(name, value);
 	return fetch(input, { ...init, headers });
 };
 
@@ -218,8 +218,7 @@ const authMiddleware: Middleware = {
 	}
 };
 
-api.use(workspaceMiddleware);
-api.use(viewAsMiddleware);
+api.use(scopeMiddleware);
 api.use(timeoutMiddleware);
 api.use(authMiddleware);
 api.use(unreadableReplyMiddleware);

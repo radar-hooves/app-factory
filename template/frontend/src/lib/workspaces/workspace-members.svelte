@@ -18,7 +18,19 @@
 	anyone but the invitee and a stranger's read; this surface only hides what the
 	caller's role says cannot succeed.
 -->
+<script lang="ts" module>
+	export type Person = { id: string; username: string; display_name: string | null };
+	export type Member = { user: Person; role: 'owner' | 'member'; status: 'pending' | 'accepted' };
+
+	/** What the app's own `MembersPanel` is given: the list as it now stands. */
+	export interface MembersPanelProps {
+		members: Member[];
+	}
+</script>
+
 <script lang="ts">
+	import type { Component } from 'svelte';
+	import * as app from '#lib/settings/app.js';
 	import Crown from '@poodle64/ui/icons/crown-simple';
 	import Envelope from '@poodle64/ui/icons/envelope-simple';
 	import Pencil from '@poodle64/ui/icons/pencil-simple';
@@ -51,9 +63,8 @@
 	let { label = 'Workspace' }: { label?: string } = $props();
 	const noun = $derived(label.toLowerCase());
 	const instanceId = $props.id();
+	const { MembersPanel } = app as { MembersPanel?: Component<MembersPanelProps> };
 
-	type Person = { id: string; username: string; display_name: string | null };
-	type Member = { user: Person; role: 'owner' | 'member'; status: 'pending' | 'accepted' };
 	type Invitation = { workspace: { id: string; name: string }; role: 'owner' | 'member' };
 
 	let members = $state<Member[]>([]);
@@ -341,6 +352,10 @@
 			{/each}
 		</ul>
 	</Panel>
+
+	{#if MembersPanel}
+		<div class="mt-6"><MembersPanel {members} /></div>
+	{/if}
 
 	<PageAside label="This {noun}" icon={Users} body={membersAside} />
 	{#snippet membersAside(aside: PageColumnState)}

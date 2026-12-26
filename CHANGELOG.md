@@ -6,6 +6,12 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Fix: with `app_hooks.APP_TITLE` set, the served page's title and `application-name` were written into `app.html`'s own comment and reached no browser (consumer: a household app, app-factory#310). Consumer must change: take the Copier update, regenerate `.template-parity.json`, and drop any change made to `app.html` to get round it.
+
+Fix: a question asked from the chat page names the workspace on screen: `apiFetch` sends `X-Workspace-Id` as `api` does (consumer: a household app, app-factory#307). Consumer must change: take the Copier update, regenerate `.template-parity.json`, and drop its own copy of the header in `lib/api/client.ts`.
+
+Need: an app adds a setting beside the members list without editing the factory's page (consumer: a household app, app-factory#309). `MembersPanel`, exported by `src/lib/settings/app.ts`, is drawn under the list and given `members` as it stands. Consumer must change: nothing unless it wants that; then take the Copier update, regenerate `.template-parity.json`, move its own content from `settings/members/+page.svelte` into the panel and restore that page.
+
 Need: one image runs as two differently named apps (consumer: a household app). `app_hooks.APP_TITLE` names the app: the served page's title, the manifest and the API's title carry it before the first paint, and `shell.brand.title` defaults to it through `#lib/app-name.js`. The root layout's titles, the report widget's team and a fresh stamp's landing heading read `shell.brand.title`. An app that sets nothing looks as before. Consumer must change: take the Copier update and regenerate `.template-parity.json`. To name it at start: set `APP_TITLE` in `app_hooks.py`, set `brand: { title: appName }` in `src/lib/shell.ts`, and use `shell.brand.title` wherever the app's own pages print the name.
 
 Need: an answer lists only the sources it cites (consumer: every stamped app with a chat persona). `@poodle64/librarian` 2026.12.4 draws no sources row under an answer that cites nothing. Consumer must change: take the Copier update, or `pnpm update @poodle64/librarian`.

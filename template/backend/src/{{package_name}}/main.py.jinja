@@ -32,6 +32,7 @@ import os
 import re
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 
@@ -142,15 +143,54 @@ _API_PREFIXES = tuple(f"/{prefix.strip('/')}" for prefix in (_API_PREFIX, "/mcp"
 _DOCUMENT_ROUTES = ("openapi.json", "docs", "redoc")
 
 
+class _ShellName(HTMLParser):
+    """Where the shell's `<title>` text and `application-name` tag are.
+
+    Parsed, not searched for: a comment or a script that mentions either is
+    neither.
+    """
+
+    def __init__(self, page: str) -> None:
+        super().__init__()
+        self._lines = [0, *(found.end() for found in re.finditer("\n", page))]
+        self._title_from: int | None = None
+        self.title: tuple[int, int] | None = None
+        self.meta: tuple[int, int] | None = None
+        self.feed(page)
+
+    def _at(self) -> int:
+        line, column = self.getpos()
+        return self._lines[line - 1] + column
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        end = self._at() + len(self.get_starttag_text() or "")
+        if tag == "title" and self._title_from is None:
+            self._title_from = end
+        elif tag == "meta" and self.meta is None and ("name", "application-name") in attrs:
+            self.meta = (self._at(), end)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "title" and self.title is None and self._title_from is not None:
+            self.title = (self._title_from, self._at())
+
+
+def _renamed(page: str, name: str) -> str:
+    """The shell with its title and `application-name` saying `name`, already escaped."""
+    found = _ShellName(page)
+    edits = [(found.title, name), (found.meta, f'<meta name="application-name" content="{name}" />')]
+    # Back to front, so an edit moves no span still to be made.
+    for (start, end), new in sorted(((span, new) for span, new in edits if span), reverse=True):
+        page = page[:start] + new + page[end:]
+    return page
+
+
 def _named(path: Path, media_type: str | None, status_code: int) -> Response:
     """The shell or manifest under this app's name. No validators: the file's would not change with the name."""
     text = path.read_text(encoding="utf-8")
     if path.suffix == ".webmanifest":
         text = json.dumps(json.loads(text) | {"name": _APP_TITLE, "short_name": _APP_TITLE})
     else:
-        name = html.escape(_APP_TITLE)
-        text = re.sub(r"<title>.*?</title>", lambda _: f"<title>{name}</title>", text, count=1, flags=re.S)
-        text = re.sub(r'(<meta name="application-name" content=")[^"]*', lambda m: m[1] + name, text, count=1)
+        text = _renamed(text, html.escape(_APP_TITLE))
     return Response(text, status_code, media_type=media_type, headers={"Cache-Control": _SHELL_CACHE_CONTROL})
 
 
