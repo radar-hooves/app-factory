@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: one image runs as two differently named apps (consumer: a household app). `app_hooks.APP_TITLE` names the app: the served page's title, the manifest and the API's title carry it before the first paint, and `shell.brand.title` defaults to it through `#lib/app-name.js`. The root layout's titles, the report widget's team and a fresh stamp's landing heading read `shell.brand.title`. An app that sets nothing looks as before. Consumer must change: take the Copier update and regenerate `.template-parity.json`. To name it at start: set `APP_TITLE` in `app_hooks.py`, set `brand: { title: appName }` in `src/lib/shell.ts`, and use `shell.brand.title` wherever the app's own pages print the name.
+
 Need: an answer lists only the sources it cites (consumer: every stamped app with a chat persona). `@poodle64/librarian` 2026.12.4 draws no sources row under an answer that cites nothing. Consumer must change: take the Copier update, or `pnpm update @poodle64/librarian`.
 
 Need: an app whose people pay a plan shows no cost per answer (consumer: a household app). `export const showCost = false` in `src/lib/agent/app.ts`; the default is unchanged. Consumer must change: nothing unless it wants that; then take the Copier update, regenerate `.template-parity.json`, add the export, and pass `costFormat(app)` wherever its own surfaces pass `formatCost`.

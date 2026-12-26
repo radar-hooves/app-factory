@@ -1,11 +1,12 @@
 <script lang="ts">
 	/**
 	 * The open record's whole name as the top bar's control: a raised button
-	 * with its chevron inside, after the section's name. Its menu finds a
+	 * with its chevron inside, after the section's name and the breadcrumbs'
+	 * own separator. Its menu finds a
 	 * record by name, lists them under their headings (owned, then sold) with
 	 * a thumbnail each, and ends with the way to all of them, so it still
 	 * works at fifty. The record's own pages follow as tabs. On a phone the
-	 * breadcrumb (the section's name and the "/") gives way, and the tabs scroll
+	 * breadcrumb (the section's name and its separator) gives way, and the tabs scroll
 	 * sideways inside the row, so every page stays reachable. The open page is
 	 * scrolled into view, and a strip with more beyond an edge fades that edge,
 	 * so a hidden tab is never silent.
@@ -20,6 +21,7 @@
 	 *     </ShellControls>
 	 */
 	import { Command as CommandPrimitive, computeCommandScore } from 'bits-ui';
+	import Separator from '../breadcrumbs/separator.svelte';
 	import Check from '#lib/icons/check.svelte';
 	import ChevronDown from '#lib/icons/caret-down.svelte';
 	import { buttonVariants } from '../button/index.js';
@@ -57,7 +59,7 @@
 		all?: { label: string; href: string };
 		/** The open record's own pages, as tabs after its name. */
 		pages?: readonly RecordPage[];
-		/** The "/" after the section's name. Off where it is not in the bar. */
+		/** The separator after the section's name. Off where it is not in the bar. */
 		separator?: boolean;
 		open?: boolean;
 		class?: string;
@@ -112,70 +114,72 @@
 </script>
 
 <div class={cn('flex min-w-0 items-center gap-2 sm:gap-3', className)} data-slot="record-switcher">
-	{#if separator}<span class="text-shell-muted-foreground flex-none max-sm:hidden" aria-hidden="true">/</span>{/if}
-	<Popover.Root bind:open onOpenChange={(o) => o && (highlighted = here())}>
-		<Popover.Trigger
-			class={cn(
-				buttonVariants({ variant: 'outline', size: 'sm' }),
-				'bg-card min-w-0 shrink gap-1.5 text-sm font-semibold'
-			)}
-			aria-label="{name}: switch to another {noun}"
-			data-slot="record-switcher-trigger"
-		>
-			<span class="truncate">{name}</span>
-			<ChevronDown class="text-muted-foreground" />
-		</Popover.Trigger>
-		<Popover.Content align="start" class="w-[min(24rem,calc(100vw-2rem))] p-0">
-			<Command.Root class="rounded-md!" label={placeholder} {filter} loop bind:value={highlighted}>
-				<Command.Input {placeholder} />
-				<Command.List class="max-h-[min(28rem,60vh)] px-1 pt-1">
-					<Command.Empty class="text-muted-foreground py-5">No {noun} by that name</Command.Empty>
-					{#each groups as g, gi (g.label ?? gi)}
-						<CommandPrimitive.Group class="pb-1" value={g.label ?? `group-${gi}`}>
-							{#if g.label}
-								<CommandPrimitive.GroupHeading class={cn(eyebrow, 'px-2 pt-2 pb-1.5')}>
-									{g.label}
-								</CommandPrimitive.GroupHeading>
-							{/if}
-							<CommandPrimitive.GroupItems>
-								{#each g.items as item (item.id)}
-									{@const on = item.id === current}
-									<Command.LinkItem
-										href={item.href}
-										value={valueOf(item)}
-										onSelect={() => (open = false)}
-										onclick={() => (open = false)}
-										aria-current={on ? 'page' : undefined}
-										class={cn('gap-3 rounded-md py-1.5', on && 'bg-primary/10')}
-										data-slot="record-switcher-item"
-									>
-										{#if thumbs}<Thumbnail src={item.image} {icon} class="size-10" />{/if}
-										<span class="flex min-w-0 flex-1 flex-col">
-											<span class="text-foreground truncate font-medium">{item.label}</span>
-											{#if item.note}
-												<span class="text-muted-foreground truncate text-xs">{item.note}</span>
-											{/if}
-										</span>
-										{#if on}<Check class="text-primary size-4" /><span class="sr-only">, open now</span>{/if}
-									</Command.LinkItem>
-								{/each}
-							</CommandPrimitive.GroupItems>
-						</CommandPrimitive.Group>
-					{/each}
-				</Command.List>
-				{#if all}
-					<div class="border-border border-t p-1">
-						<a
-							href={all.href}
-							class="text-foreground hover:bg-accent focus-visible:ring-ring/50 block rounded-md px-2 py-2 text-sm underline underline-offset-4 focus-visible:ring-3 focus-visible:outline-none"
-							onclick={() => (open = false)}
-							data-slot="record-switcher-all">{all.label}</a
-						>
-					</div>
-				{/if}
-			</Command.Root>
-		</Popover.Content>
-	</Popover.Root>
+	<div class="contents min-w-0 items-center gap-1.5 sm:flex">
+		{#if separator}<Separator class="text-muted-foreground max-sm:hidden" data-slot="record-switcher-separator" />{/if}
+		<Popover.Root bind:open onOpenChange={(o) => o && (highlighted = here())}>
+			<Popover.Trigger
+				class={cn(
+					buttonVariants({ variant: 'outline', size: 'sm' }),
+					'bg-card min-w-0 shrink gap-1.5 text-sm font-semibold'
+				)}
+				aria-label="{name}: switch to another {noun}"
+				data-slot="record-switcher-trigger"
+			>
+				<span class="truncate">{name}</span>
+				<ChevronDown class="text-muted-foreground" />
+			</Popover.Trigger>
+			<Popover.Content align="start" class="w-[min(24rem,calc(100vw-2rem))] p-0">
+				<Command.Root class="rounded-md!" label={placeholder} {filter} loop bind:value={highlighted}>
+					<Command.Input {placeholder} />
+					<Command.List class="max-h-[min(28rem,60vh)] px-1 pt-1">
+						<Command.Empty class="text-muted-foreground py-5">No {noun} by that name</Command.Empty>
+						{#each groups as g, gi (g.label ?? gi)}
+							<CommandPrimitive.Group class="pb-1" value={g.label ?? `group-${gi}`}>
+								{#if g.label}
+									<CommandPrimitive.GroupHeading class={cn(eyebrow, 'px-2 pt-2 pb-1.5')}>
+										{g.label}
+									</CommandPrimitive.GroupHeading>
+								{/if}
+								<CommandPrimitive.GroupItems>
+									{#each g.items as item (item.id)}
+										{@const on = item.id === current}
+										<Command.LinkItem
+											href={item.href}
+											value={valueOf(item)}
+											onSelect={() => (open = false)}
+											onclick={() => (open = false)}
+											aria-current={on ? 'page' : undefined}
+											class={cn('gap-3 rounded-md py-1.5', on && 'bg-primary/10')}
+											data-slot="record-switcher-item"
+										>
+											{#if thumbs}<Thumbnail src={item.image} {icon} class="size-10" />{/if}
+											<span class="flex min-w-0 flex-1 flex-col">
+												<span class="text-foreground truncate font-medium">{item.label}</span>
+												{#if item.note}
+													<span class="text-muted-foreground truncate text-xs">{item.note}</span>
+												{/if}
+											</span>
+											{#if on}<Check class="text-primary size-4" /><span class="sr-only">, open now</span>{/if}
+										</Command.LinkItem>
+									{/each}
+								</CommandPrimitive.GroupItems>
+							</CommandPrimitive.Group>
+						{/each}
+					</Command.List>
+					{#if all}
+						<div class="border-border border-t p-1">
+							<a
+								href={all.href}
+								class="text-foreground hover:bg-accent focus-visible:ring-ring/50 block rounded-md px-2 py-2 text-sm underline underline-offset-4 focus-visible:ring-3 focus-visible:outline-none"
+								onclick={() => (open = false)}
+								data-slot="record-switcher-all">{all.label}</a
+							>
+						</div>
+					{/if}
+				</Command.Root>
+			</Popover.Content>
+		</Popover.Root>
+	</div>
 
 	{#if pages.length}
 		<nav

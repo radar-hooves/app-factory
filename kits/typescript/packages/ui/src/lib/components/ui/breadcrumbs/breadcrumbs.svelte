@@ -23,7 +23,7 @@
 	 * as wide as its content, so 40% of it would truncate at any width.
 	 */
 	import type { HTMLAttributes } from 'svelte/elements';
-	import ChevronRight from '#lib/icons/caret-right.svelte';
+	import Separator from './separator.svelte';
 	import { cn, type WithElementRef } from '#lib/utils.js';
 
 	let {
@@ -55,9 +55,7 @@
 				i < items.length - 2 && 'max-sm:hidden'
 			)}>
 				{#if i > 0}
-					<span class={i === items.length - 2 ? 'max-sm:hidden' : undefined} aria-hidden="true">
-						<ChevronRight class="size-3.5 shrink-0 opacity-60" aria-hidden="true" />
-					</span>
+					<Separator class={i === items.length - 2 ? 'max-sm:hidden' : undefined} />
 				{/if}
 				{#if item.href}
 					<a

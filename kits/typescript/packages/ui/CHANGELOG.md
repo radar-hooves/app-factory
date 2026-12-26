@@ -2,6 +2,23 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [Unreleased]
+
+Need: a record picker in the bar reads as the trail's last step, and a phone ledger row's own controls can be tapped (consumer: a household app).
+
+### Changed
+
+- **`RecordSwitcher` takes the breadcrumbs' separator** and their spacing, and sits directly after the trail. In the bar, a `context` control follows its tabs.
+- **A `context` snippet that renders nothing takes no gap** in the shell bar.
+
+### Fixed
+
+- **`Ledger` on a phone:** the paperclip and "Not as printed" are above the row's own button, and at a coarse pointer the paperclip takes a 44px tap.
+
+### Consumer must change
+
+- Nothing beyond taking the version.
+
 ## [2026.12.36] - 2026-12-25
 
 Need: one Find for a list's heavy pages as well as its simple ones (consumer: a household app).
