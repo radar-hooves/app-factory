@@ -435,6 +435,8 @@
 		text-align: center;
 		vertical-align: 0.35em;
 		cursor: pointer;
+		-webkit-touch-callout: none;
+		user-select: none;
 	}
 
 	.agent-prose :global(sup.ds-cite:hover) {

@@ -110,7 +110,7 @@ export const CITATIONS: Citation[] = [
 		document_id: 'pacman-division-2',
 		title: 'PACMAN Division 2',
 		section: 'Part 5 — Recreation leave',
-		anchor: 'part-5',
+		anchor: 'page-012--part-5',
 		snippet: 'A permanent member accrues 20 days of recreation leave a year.',
 		verified_at: '2026-06-23'
 	},
@@ -119,7 +119,7 @@ export const CITATIONS: Citation[] = [
 		document_id: 'pacman-division-2',
 		title: 'PACMAN Division 2',
 		section: 'Part 5.2 — Accrual and crediting',
-		anchor: 'part-5-2',
+		anchor: 'page-013--part-5-2',
 		snippet: 'Leave is credited monthly in arrears.',
 		verified_at: '2026-06-23'
 	},
@@ -152,12 +152,12 @@ const DOCUMENTS: Record<string, LoadedDocument> = {
 				text: 'This Division applies to a permanent member of the ADF and to a Reserve member on continuous full-time service.'
 			},
 			{
-				anchor: 'part-5',
+				anchor: 'page-012--part-5',
 				heading: 'Part 5 — Recreation leave',
 				text: 'A permanent member accrues **20 days** of recreation leave a year. A Reserve member on continuous full-time service accrues at the same rate for the period of that service, calculated pro rata.'
 			},
 			{
-				anchor: 'part-5-2',
+				anchor: 'page-013--part-5-2',
 				heading: 'Part 5.2 — Accrual and crediting',
 				text: 'Leave is credited monthly in arrears, on the first day of the month following the month in which it was earned. A member on leave without pay does not accrue recreation leave for that period.'
 			},

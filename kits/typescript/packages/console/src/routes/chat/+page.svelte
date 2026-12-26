@@ -104,6 +104,15 @@
 	let live = $state(false);
 	const chat = new Chat(labChat(), { pollMs: 1500 });
 
+	// `?read=refused` and `?read=cut` are a document the reader may not open,
+	// and one whose read stops short of the cited passage.
+	async function readDocument(id: string) {
+		const read = page.url.searchParams.get('read');
+		if (read === 'refused') throw new Error('403 forbidden');
+		const found = await loadDocument(id);
+		return read === 'cut' ? { ...found, sections: found.sections.slice(0, 1) } : found;
+	}
+
 	// Re-seeding on the query parameter rather than on a click keeps the driver
 	// and the eye on exactly the same code path.
 	$effect(() => {
@@ -219,7 +228,7 @@
 				onexample={(question) => (chat.draft = question)}
 				onregenerate={() => void chat.again()}
 				onmark={(turn, verdict) => chat.mark(turn, verdict)}
-				{loadDocument}
+				loadDocument={readDocument}
 				toolbar={bar}
 			>
 				{#snippet composer()}
@@ -272,7 +281,7 @@
 				running = true;
 				version = ++bump;
 			}}
-			{loadDocument}
+			loadDocument={readDocument}
 			formatCost={requested === 'cost' ? formatCost : undefined}
 			toolbar={past ? bar : undefined}
 		>

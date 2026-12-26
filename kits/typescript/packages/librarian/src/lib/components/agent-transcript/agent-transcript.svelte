@@ -49,6 +49,7 @@
 	import ArtefactCard from '../artefact-card/artefact-card.svelte';
 	import Markdown from '../markdown/markdown.svelte';
 	import SourceFold from '../source-fold/source-fold.svelte';
+	import { usePreviews } from '../citation-preview/previews.svelte';
 	import WrittenCard from '../written-card/written-card.svelte';
 
 	/** Everything one turn renders from: what `Conversation` hands a host's
@@ -167,6 +168,10 @@
 	const isArtefact = $derived(artefact?.isAnswer === true && written.length === 0);
 
 	const words = $derived(resolveCopy(copy, name));
+	// A web page's chip is a link out, with no passage to preview.
+	const peek = usePreviews()?.on('[data-cite]:not([data-web])', (chip) =>
+		sources.find((c) => c.n === Number(chip.dataset.cite))
+	);
 	const who = $derived(personaName(name));
 
 	const asked = $derived(readerQuestion(question));
@@ -411,7 +416,7 @@
 		</div>
 	{/if}
 
-	<div class="ds-lib-answer">
+	<div class="ds-lib-answer" {@attach peek}>
 		<header class="ds-lib-answer-head">
 			<span class="ds-lib-avatar" aria-hidden="true">{who.slice(0, 1)}</span>
 			<span class="ds-lib-who">{who}</span>
