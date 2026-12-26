@@ -77,7 +77,7 @@ app.gate -> ak: "JWKS" {style.stroke-dash: 3}
 5. Take the release: `copier update` to 2026.10.47 or later (.44 to .46 vend the secret under a catalogue name the broker refuses, and fail a fresh stamp's stylelint), add `"pyjwt>=2.13.0"` to `backend/pyproject.toml`, and regenerate `.template-parity.json`. Drop `<APP>_AGENT_LIBRARY_TOKEN`.
 6. A persona that uses the app's tools: `"headers": {"Authorization": "Bearer ${ASKER_TOKEN}"}` on the app's own server in its `.mcp.json`. Each write tool checks `current_asker()`'s entitlements.
 
-**A further service** for a persona. The service runs its exchange and lists the app in its `EXCHANGE_CONSUMERS` (**A service**, step 1). The app names it in the persona's own files; no new secret, setting or nginx line:
+**A further service** for a persona. The service runs its exchange and lists the app in its `EXCHANGE_CONSUMERS` (**A service**, step 1). The app names it in the persona's own files; no new secret or nginx line:
 
 ```yaml
 # config/chat.yaml, on the persona's row

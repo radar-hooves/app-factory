@@ -84,14 +84,22 @@ RETRIEVAL_SECONDS = 15.0
 #: How long a person's collection listing is reused. The library cuts every search to what the person may read, so a stale listing cannot widen access; it can only show a change late.
 LISTING_SECONDS = 300.0
 
-#: The variables a turn's session reads the library by, as the person asking.
-LIBRARY_URL = "LIBRARY_URL"
-LIBRARY_TOKEN = "LIBRARY_TOKEN"
+
+
+def _variables(audience: str) -> tuple[str, str]:
+    """The names a turn's session reads a service's URL and token by."""
+    prefix = audience.upper().replace("-", "_")
+    return f"{prefix}_URL", f"{prefix}_TOKEN"
+
+
+#: The library's pair, the first of the services a turn reaches as the person asking.
+LIBRARY_URL, LIBRARY_TOKEN = _variables("library")
 
 #: An audience in `services`, which names its variables, so it starts with a letter.
 _AUDIENCE = re.compile(r"\A[a-z][a-z0-9-]{0,62}\Z")
-#: Audiences whose variables are the library's, this app's own `ASKER_TOKEN`, or the driver's.
-_TAKEN = ("library", "asker", "anthropic", "claude", "otel")
+#: Audiences whose variables are the library's or this app's own `ASKER_TOKEN`, and the prefixes of the driver's.
+_TAKEN = ("library", "asker")
+_DRIVERS = ("anthropic-", "claude-code-")
 _REFERENCE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}")
 
 #: Under a persona's directory, the brand its documents are rendered in (`agent_common.documents`).
@@ -299,9 +307,8 @@ async def for_turn(
     reached += [(audience, *pair) for audience, task in further if (pair := task.result())]
     if reached:
         run_env = dict(base.run_env)
-        for name, url, token in reached:
-            prefix = name.upper().replace("-", "_")
-            run_env |= {f"{prefix}_URL": url, f"{prefix}_TOKEN": token}
+        for audience, url, token in reached:
+            run_env |= dict(zip(_variables(audience), (url, token), strict=True))
         base = dataclasses.replace(base, run_env=run_env)
     reader = _reader(settings, cached or library.result(), asking.uid) if library else None
     return _engine(base, entitlements), reader
@@ -311,7 +318,8 @@ async def _service(persona: Persona, asking: Asking, audience: str, url: str) ->
     """A further service's URL and a token minted now for it; None, logged, when the turn goes without it."""
     extra: dict[str, Any] = {"persona": persona.id, "audience": audience}
     resolved = _REFERENCE.sub(lambda match: os.environ.get(match[1]) or match[2] or "", url)
-    if not resolved:
+    unset = any(not (os.environ.get(match[1]) or match[2]) for match in _REFERENCE.finditer(url))
+    if unset or not resolved:
         logger.warning("Persona %r answers without %r: %s is unset", persona.id, audience, url, extra=extra)
         return None
     try:
@@ -468,10 +476,11 @@ def _persona(persona_id: str, body: object, directories: set[str], personas_dir:
     if not isinstance(services, dict) or not all(isinstance(url, str) and url for url in services.values()):
         raise refuse("services maps an audience to its URL")
     for audience in services:
-        if not _AUDIENCE.match(str(audience)) or str(audience).startswith(_TAKEN):
+        name = str(audience)
+        if not _AUDIENCE.match(name) or name in _TAKEN or name.startswith(_DRIVERS):
             raise refuse(
-                f"services: {audience!r} is not an audience: lowercase letters, digits and hyphens, "
-                f"starting with a letter and with none of {', '.join(_TAKEN)}"
+                f"services: {audience!r} is not an audience: lowercase letters, digits and hyphens starting "
+                f"with a letter, not {' or '.join(_TAKEN)}, and not starting {' or '.join(_DRIVERS)}"
             )
     for fence in fences:
         try:

@@ -1591,7 +1591,7 @@ async def test_a_declared_service_reaches_the_turn_with_a_token_naming_the_perso
     assert (claims["sub"], claims["client_id"]) == (who["x-authentik-uid"], APP)
 
 
-@pytest.mark.parametrize("why", ["refused", "unset"])
+@pytest.mark.parametrize("why", ["refused", "unset", "part unset"])
 async def test_a_service_that_cannot_be_reached_is_left_out_and_logged_without_a_token(
     app: FastAPI,
     agent_settings: AgentSettings,
@@ -1603,7 +1603,7 @@ async def test_a_service_that_cannot_be_reached_is_left_out_and_logged_without_a
     authentik.provider("ledger", federates=(APP,))
     authentik.provider("roster", federates=() if why == "refused" else (APP,))
     monkeypatch.delenv("ROSTER_AT", raising=False)
-    roster = "https://roster.test" if why == "refused" else "${ROSTER_AT}"
+    roster = {"refused": "https://roster.test", "unset": "${ROSTER_AT}", "part unset": "${ROSTER_AT}/api"}[why]
     persona = _declare(agent_settings, "    ledger: ${LEDGER_AT:-https://ledger.test}\n    roster: " + roster + "\n")
     who = _person("chat-helper")
 
@@ -1613,7 +1613,8 @@ async def test_a_service_that_cannot_be_reached_is_left_out_and_logged_without_a
     assert set(agent.run_env) == {"ASKER_TOKEN", "LEDGER_URL", "LEDGER_TOKEN"}
     assert agent.run_env["LEDGER_URL"] == "https://ledger.test"
     assert "Persona 'helper' answers without 'roster'" in caplog.text
-    assert ("invalid_target" if why == "refused" else "${ROSTER_AT} is unset") in caplog.text
+    assert ("invalid_target" if why == "refused" else roster + " is unset") in caplog.text
+    assert authentik.exchanged.count((APP, "roster")) == 0
     assert who["x-authentik-jwt"] not in caplog.text
     assert not any(token in caplog.text for token in (agent.run_env["ASKER_TOKEN"], agent.run_env["LEDGER_TOKEN"]))
 
@@ -1665,6 +1666,11 @@ async def test_a_turn_mints_a_declared_services_token_afresh_and_a_library_perso
 def test_a_service_row_the_session_could_not_carry_is_refused(agent_settings: AgentSettings, services: str) -> None:
     with pytest.raises(chat.ChatInvalid, match="services"):
         _declare(agent_settings, services)
+
+
+def test_an_audience_that_only_begins_like_a_taken_name_is_accepted(agent_settings: AgentSettings) -> None:
+    persona = _declare(agent_settings, "    library-archive: https://a.test\n    claude-notes: https://b.test\n")
+    assert [audience for audience, _ in persona.services] == ["library-archive", "claude-notes"]
 
 
 async def test_a_persona_with_visuals_lists_them_and_is_told_their_format(
