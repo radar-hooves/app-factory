@@ -16,6 +16,7 @@ from {{ package_name }}.api.workspaces.schemas import (
     InvitationRead,
     MemberAdd,
     MemberRead,
+    MemberRoleChange,
     MembershipRead,
     WorkspaceCreate,
     WorkspaceRead,
@@ -123,6 +124,21 @@ def decline_invitation(workspace_id: uuid.UUID, session: SessionDep, identity: C
 def leave_workspace(workspace_id: uuid.UUID, session: SessionDep, identity: CurrentIdentity) -> None:
     """Leave a workspace. Any member; never the last owner, never the caller's last workspace."""
     service.leave_workspace(session, workspace_id=workspace_id, user_id=identity.user.id)
+
+
+@router.patch("/{workspace_id}/members/{user_id}", response_model=MemberRead, operation_id="setWorkspaceMemberRole")
+def set_member_role(
+    workspace_id: uuid.UUID,
+    user_id: uuid.UUID,
+    data: MemberRoleChange,
+    session: SessionDep,
+    identity: CurrentIdentity,
+) -> MemberRead:
+    """Make a member an owner, or an owner a member. Owner only; the last owner stays one."""
+    membership = service.set_member_role(
+        session, workspace_id=workspace_id, actor_id=identity.user.id, user_id=user_id, role=data.role
+    )
+    return MemberRead.model_validate(membership)
 
 
 @router.delete(

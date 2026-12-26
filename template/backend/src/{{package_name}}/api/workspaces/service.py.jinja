@@ -103,7 +103,8 @@ def get_membership(
     )
     if status is not None:
         stmt = stmt.where(WorkspaceMembership.status == status)
-    return session.execute(stmt).scalar_one_or_none()
+    # Read the row as it is now: a role checked under ``_lock_owners`` must not come from the identity map.
+    return session.execute(stmt.execution_options(populate_existing=True)).scalar_one_or_none()
 
 
 def get_workspace(session: Session, workspace_id: uuid.UUID) -> Workspace:
@@ -299,6 +300,71 @@ def decline_invitation(session: Session, *, workspace_id: uuid.UUID, user_id: uu
     logger.info("Declined a workspace invitation", extra={"workspace_id": workspace_id, "member_user_id": user_id})
 
 
+def _lock_owners(session: Session, workspace_id: uuid.UUID) -> None:
+    """Serialise changes to who owns a workspace, on its row, until the transaction ends.
+
+    Two owners demoting or removing each other at once would otherwise each count the other and both pass.
+    Taken before any role is read.
+    """
+    session.execute(select(Workspace.id).where(Workspace.id == workspace_id).with_for_update())
+
+
+def _keep_an_owner(session: Session, membership: WorkspaceMembership) -> None:
+    """Refuse to take ownership from the last owner, which would leave a workspace nobody can administer.
+
+    Only accepted, active owners count: an invited or deactivated one administers nothing.
+
+    Raises:
+        ConflictError: when no other such owner would remain.
+    """
+    if membership.role is not WorkspaceRole.OWNER or membership.status is not MembershipStatus.ACCEPTED:
+        return
+    another = session.execute(
+        select(WorkspaceMembership.id)
+        .join(WorkspaceMembership.user)
+        .where(
+            WorkspaceMembership.workspace_id == membership.workspace_id,
+            WorkspaceMembership.id != membership.id,
+            WorkspaceMembership.role == WorkspaceRole.OWNER,
+            WorkspaceMembership.status == MembershipStatus.ACCEPTED,
+            User.is_active,
+        )
+        .limit(1)
+    )
+    if another.first() is None:
+        raise ConflictError("A workspace must keep at least one owner")
+
+
+def set_member_role(
+    session: Session, *, workspace_id: uuid.UUID, actor_id: uuid.UUID, user_id: uuid.UUID, role: WorkspaceRole
+) -> WorkspaceMembership:
+    """Make a member an owner, or an owner a member; on a pending invitation, change the role offered.
+
+    The actor's ownership is checked under the lock, so an owner demoted a moment ago changes nothing.
+
+    Commits its own write, for the reason ``remove_member`` gives.
+
+    Raises:
+        ForbiddenError: when the actor is not an owner.
+        NotFoundError: when the user is neither a member nor invited.
+        ConflictError: when they are the last owner and would stop being one.
+    """
+    _lock_owners(session, workspace_id)
+    require_owner(session, workspace_id=workspace_id, user_id=actor_id)
+    membership = get_membership(session, workspace_id=workspace_id, user_id=user_id, status=None)
+    if membership is None:
+        raise NotFoundError("That user is not a member of this workspace")
+    if role is not WorkspaceRole.OWNER:
+        _keep_an_owner(session, membership)
+    membership.role = role
+    session.commit()
+    logger.info(
+        "Changed a workspace role",
+        extra={"workspace_id": workspace_id, "member_user_id": user_id, "role": role.value},
+    )
+    return membership
+
+
 def leave_workspace(session: Session, *, workspace_id: uuid.UUID, user_id: uuid.UUID) -> None:
     """A member walks out of a workspace, whatever their role.
 
@@ -320,31 +386,17 @@ def remove_member(session: Session, *, workspace_id: uuid.UUID, user_id: uuid.UU
     """Retract someone's membership, or withdraw their pending invitation.
 
     Their rows stay with the workspace and their attribution stays on them; only
-    the grant goes. Refuses to remove the last owner, which would leave a
-    workspace nobody can administer. Only ACCEPTED owners count: an owner who
-    has merely been invited administers nothing yet.
+    the grant goes. Refuses to remove the last owner (``_keep_an_owner``).
 
     Commits its own write. The remove endpoint hands the 2xx to the client in
     the same stream, so a retraction that waited for the request's own commit
     would still be usable by the removed member's very next request.
     """
+    _lock_owners(session, workspace_id)
     membership = get_membership(session, workspace_id=workspace_id, user_id=user_id, status=None)
     if membership is None:
         raise NotFoundError("That user is not a member of this workspace")
-
-    if membership.role is WorkspaceRole.OWNER and membership.status is MembershipStatus.ACCEPTED:
-        # Serialise on the workspace row: two owners leaving at once would each
-        # count the other and both pass, leaving a workspace nobody administers.
-        session.execute(select(Workspace.id).where(Workspace.id == workspace_id).with_for_update())
-        owners = session.execute(
-            select(WorkspaceMembership).where(
-                WorkspaceMembership.workspace_id == workspace_id,
-                WorkspaceMembership.role == WorkspaceRole.OWNER,
-                WorkspaceMembership.status == MembershipStatus.ACCEPTED,
-            )
-        ).scalars()
-        if len(list(owners)) == 1:
-            raise ConflictError("A workspace must keep at least one owner")
+    _keep_an_owner(session, membership)
 
     session.delete(membership)
     session.commit()

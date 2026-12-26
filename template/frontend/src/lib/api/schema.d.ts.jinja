@@ -252,7 +252,11 @@ export interface paths {
         delete: operations["removeWorkspaceMember"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Set Member Role
+         * @description Make a member an owner, or an owner a member. Owner only; the last owner stays one.
+         */
+        patch: operations["setWorkspaceMemberRole"];
         trace?: never;
     };
     "/api/admin/users": {
@@ -1930,6 +1934,13 @@ export interface components {
             status: components["schemas"]["MembershipStatus"];
         };
         /**
+         * MemberRoleChange
+         * @description Request body for changing a member's role. Owner only.
+         */
+        MemberRoleChange: {
+            role: components["schemas"]["WorkspaceRole"];
+        };
+        /**
          * MemberUserRead
          * @description The person a membership belongs to, as the members list shows them.
          *
@@ -2593,6 +2604,42 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    setWorkspaceMemberRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberRoleChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberRead"];
+                };
             };
             /** @description Validation Error */
             422: {

@@ -2,8 +2,8 @@
 	Who shares the active workspace's data: the members list in the page, and
 	in its aside what supports it. The workspace's name and the caller's role
 	(an owner renames it), for an owner the form that invites someone, and the
-	invitations waiting on the caller, to accept or decline. A row retracts a
-	membership or invitation (owner) or, on the caller's own, leaves.
+	invitations waiting on the caller, to accept or decline. A row changes a role
+	or retracts a membership or invitation (owner) or, on the caller's own, leaves.
 
 	This is the screen the tenancy design recorded as not existing. Without it
 	the only way to make the grant the whole primitive exists for was an API
@@ -14,7 +14,7 @@
 	that picks from people the app already knows, a remove per row, confirmed.
 
 	Nothing here decides authorisation. The backend refuses a non-owner's invitation,
-	a re-invitation, a removal or departure of the last owner, an acceptance by
+	a re-invitation, a demotion, removal or departure of the last owner, an acceptance by
 	anyone but the invitee and a stranger's read; this surface only hides what the
 	caller's role says cannot succeed.
 -->
@@ -161,6 +161,33 @@
 		await load();
 	}
 
+	// ── Change a role ──────────────────────────────────────────────────────
+	let changing = $state<Member | null>(null);
+	const newRole = $derived(changing?.role === 'owner' ? 'member' : 'owner');
+	// The only owner who has accepted stays one, so their row offers no change.
+	const soleOwner = $derived(members.filter((m) => m.role === 'owner' && m.status === 'accepted'));
+
+	async function changeRole() {
+		if (!workspace || !changing) return;
+		const target = changing;
+		const role = newRole;
+		changing = null;
+		const { error } = await api.PATCH('/api/workspaces/{workspace_id}/members/{user_id}', {
+			params: { path: { workspace_id: workspace.id, user_id: target.user.id } },
+			body: { role }
+		});
+		if (error) {
+			toastApiError(error, 'Could not change the role');
+			return;
+		}
+		toast.success('Role changed', {
+			description: `${displayName(target.user)} is now ${aRole(role)}.`
+		});
+		// The caller's own role may be what changed.
+		await auth.refreshWorkspaces();
+		await load();
+	}
+
 	// ── Answer an invitation, or leave ─────────────────────────────────────
 	let leaving = $state(false);
 
@@ -280,6 +307,16 @@
 						<!-- Your own row offers Leave (any role; the backend keeps the last
 				     owner and your last workspace); another's offers Remove, to an
 				     owner, which on an invited row withdraws the invitation. -->
+						{#if isOwner && !(soleOwner.length === 1 && soleOwner[0]?.user.id === member.user.id)}
+							<Button
+								variant="outline"
+								size="sm"
+								onclick={() => (changing = member)}
+								data-testid="workspace-change-role"
+							>
+								Make {member.role === 'owner' ? 'member' : 'owner'}
+							</Button>
+						{/if}
 						{#if member.user.id === auth.user?.id}
 							<Button
 								variant="destructive"
@@ -383,8 +420,8 @@
 								</Form.Control>
 								<Form.FieldErrors />
 								<p class="text-muted-foreground max-w-prose text-xs text-pretty">
-									An owner may invite and remove members and rename the {noun}; that is all the role
-									decides.
+									An owner may invite and remove members, change roles and rename the {noun}; that
+									is all the role decides.
 								</p>
 							</Form.Field>
 							<Button type="submit" disabled={adding} data-testid="workspace-add-member">
@@ -478,6 +515,35 @@
 				data-testid="workspace-leave-confirm"
 			>
 				Leave
+			</AlertDialog.Action>
+		</AlertDialog.Footer>
+	</AlertDialog.Content>
+</AlertDialog.Root>
+
+<AlertDialog.Root
+	open={changing !== null}
+	onOpenChange={(open) => {
+		if (!open) changing = null;
+	}}
+>
+	<AlertDialog.Content>
+		<AlertDialog.Header>
+			<AlertDialog.Title>
+				Make {changing ? displayName(changing.user) : ''}
+				{aRole(newRole)}?
+			</AlertDialog.Title>
+			<AlertDialog.Description>
+				{#if newRole === 'owner'}
+					They will be able to invite and remove members, change roles and rename the {noun}.
+				{:else}
+					They will no longer be able to invite or remove members, change roles or rename the {noun}.
+				{/if}
+			</AlertDialog.Description>
+		</AlertDialog.Header>
+		<AlertDialog.Footer>
+			<AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
+			<AlertDialog.Action onclick={changeRole} data-testid="workspace-change-role-confirm">
+				{newRole === 'owner' ? 'Make owner' : 'Make member'}
 			</AlertDialog.Action>
 		</AlertDialog.Footer>
 	</AlertDialog.Content>

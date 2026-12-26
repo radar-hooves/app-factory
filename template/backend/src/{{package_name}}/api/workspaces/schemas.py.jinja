@@ -92,3 +92,9 @@ class MemberAdd(BaseModel):
 
     user_id: uuid.UUID
     role: WorkspaceRole = WorkspaceRole.MEMBER
+
+
+class MemberRoleChange(BaseModel):
+    """Request body for changing a member's role. Owner only."""
+
+    role: WorkspaceRole

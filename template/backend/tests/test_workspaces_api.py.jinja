@@ -13,9 +13,12 @@ carry its test.
 """
 
 import asyncio
+import contextlib
 import logging
 import threading
 import uuid
+from collections.abc import Coroutine
+from typing import Any
 
 import pytest
 from fastapi import FastAPI
@@ -25,7 +28,8 @@ from sqlalchemy.orm import Session
 
 from {{ package_name }}.api.users import service as users_service
 from {{ package_name }}.api.users.models import User
-from {{ package_name }}.api.workspaces.models import Workspace, WorkspaceMembership
+from {{ package_name }}.api.workspaces import service as workspaces_service
+from {{ package_name }}.api.workspaces.models import Workspace, WorkspaceMembership, WorkspaceRole
 from {{ package_name }}.db.session import get_session, get_session_factory
 
 from tests.support.api import API
@@ -324,6 +328,177 @@ async def test_an_owner_can_withdraw_a_pending_invitation(client: AsyncClient, s
 
     assert withdrawn.status_code == 204
     assert (await client.get(f"{API}/workspaces/invitations", headers=_identity("target"))).json() == []
+
+
+# ── Changing a role ─────────────────────────────────────────────────────────
+
+
+async def _set_role(client: AsyncClient, actor: str, workspace_id: str, user_id: str, role: str) -> Response:
+    return await client.patch(
+        f"{API}/workspaces/{workspace_id}/members/{user_id}", json={"role": role}, headers=_identity(actor)
+    )
+
+
+async def _shared_workspace(client: AsyncClient, session: Session) -> tuple[str, str, str]:
+    """``owner``'s workspace with ``guest`` as an accepted member: its id, the owner's id, the guest's."""
+    owner_id = await _user_id(client, session, "owner")
+    guest_id = await _user_id(client, session, "guest")
+    workspace_id = await _workspace_of(client, "owner")
+    await _invite(client, "owner", workspace_id, guest_id)
+    await _accept(client, "guest", workspace_id)
+    return workspace_id, owner_id, guest_id
+
+
+async def test_an_owner_promotes_and_demotes_and_the_change_is_logged(
+    client: AsyncClient, session: Session, caplog: pytest.LogCaptureFixture
+) -> None:
+    workspace_id, owner_id, guest_id = await _shared_workspace(client, session)
+    caplog.set_level(logging.INFO, logger=workspaces_service.__name__)
+
+    promoted = await _set_role(client, "owner", workspace_id, guest_id, "owner")
+    assert (promoted.status_code, promoted.json()["role"]) == (200, "owner")
+    # With two owners either may step down, or be stepped down by the other.
+    assert (await _set_role(client, "guest", workspace_id, owner_id, "member")).status_code == 200
+    assert (await _set_role(client, "owner", workspace_id, guest_id, "member")).status_code == 403
+
+    changes = [r for r in caplog.records if r.getMessage() == "Changed a workspace role"]
+    assert [(str(r.__dict__["member_user_id"]), r.__dict__["role"]) for r in changes] == [
+        (guest_id, "owner"),
+        (owner_id, "member"),
+    ]
+
+
+async def test_a_member_or_a_stranger_changes_no_role(client: AsyncClient, session: Session) -> None:
+    workspace_id, owner_id, guest_id = await _shared_workspace(client, session)
+
+    for actor in ("guest", "stranger"):
+        for target, role in ((guest_id, "owner"), (owner_id, "member")):
+            assert (await _set_role(client, actor, workspace_id, target, role)).status_code == 403
+    members = await client.get(f"{API}/workspaces/{workspace_id}/members", headers=_identity("owner"))
+    assert [m["role"] for m in members.json()] == ["owner", "member"]
+
+
+async def test_the_last_owner_is_never_demoted_removed_or_gone(client: AsyncClient, session: Session) -> None:
+    """Neither an invited owner nor a deactivated one counts as another."""
+    workspace_id, owner_id, guest_id = await _shared_workspace(client, session)
+    invited = await _user_id(client, session, "invited")
+    await _invite(client, "owner", workspace_id, invited, role="owner")
+    await client.post(f"{API}/workspaces/", json={"name": "second"}, headers=_identity("owner"))
+
+    async def refused() -> list[int]:
+        return [
+            (await _set_role(client, "owner", workspace_id, owner_id, "member")).status_code,
+            (
+                await client.delete(f"{API}/workspaces/{workspace_id}/members/{owner_id}", headers=_identity("owner"))
+            ).status_code,
+            (await client.post(f"{API}/workspaces/{workspace_id}/leave", headers=_identity("owner"))).status_code,
+        ]
+
+    assert await refused() == [409, 409, 409]
+    assert (await _set_role(client, "owner", workspace_id, guest_id, "owner")).status_code == 200
+    guest = session.execute(select(User).where(User.authentik_uid == "guest")).scalar_one()
+    guest.is_active = False
+    session.flush()
+    assert await refused() == [409, 409, 409]
+
+
+async def test_an_owner_changes_the_role_an_invitation_offers(client: AsyncClient, session: Session) -> None:
+    workspace_id, _, _ = await _shared_workspace(client, session)
+    invited = await _user_id(client, session, "invited")
+    await _invite(client, "owner", workspace_id, invited, role="owner")
+
+    changed = await _set_role(client, "owner", workspace_id, invited, "member")
+
+    assert (changed.json()["role"], changed.json()["status"]) == ("member", "pending")
+    assert (await _accept(client, "invited", workspace_id)).json()["role"] == "member"
+    nobody = await _set_role(client, "owner", workspace_id, str(uuid.uuid4()), "owner")
+    assert nobody.status_code == 404
+
+
+async def test_a_machine_changes_roles_only_as_the_user_it_is_linked_to(client: AsyncClient, session: Session) -> None:
+    """A machine is its linked user and no more: a member's machine is refused, an unlinked one has no user."""
+    workspace_id, owner_id, _ = await _shared_workspace(client, session)
+
+    for uid, expected in (("guest", 403), ("unlinked-machine", 401)):
+        response = await client.patch(
+            f"{API}/workspaces/{workspace_id}/members/{owner_id}",
+            json={"role": "member"},
+            headers={**_identity(uid), "x-authentik-user-type": "service_account"},
+        )
+        assert response.status_code == expected
+
+
+# Each pair is the two requests two owners send at the same moment, as (actor, target).
+@pytest.mark.parametrize(
+    "first, second",
+    [
+        (("patch", "a", "b"), ("patch", "b", "a")),
+        (("patch", "a", "a"), ("patch", "b", "b")),
+        (("patch", "a", "b"), ("delete", "b", "a")),
+    ],
+    ids=["demote-each-other", "both-step-down", "demote-versus-remove"],
+)
+async def test_two_owners_at_once_never_leave_none(
+    app: FastAPI, monkeypatch: pytest.MonkeyPatch, first: tuple[str, str, str], second: tuple[str, str, str]
+) -> None:
+    """Real requests on real sessions, committing: the `client` fixture's one session would serialise them.
+
+    Each is held after it has read who may act until the other has too, or for long enough that the other is
+    provably waiting on the workspace's lock.
+    """
+    assert get_session not in app.dependency_overrides
+    uids = {name: f"{name}-{uuid.uuid4()}" for name in ("a", "b")}
+    real_get = workspaces_service.get_membership
+    both_have_read = threading.Barrier(2, timeout=1)
+    this_request = threading.local()
+    racing = threading.Event()
+
+    def get_then_wait(db: Session, **kwargs: Any) -> WorkspaceMembership | None:
+        membership = real_get(db, **kwargs)
+        if racing.is_set() and not getattr(this_request, "waited", False):
+            this_request.waited = True
+            with contextlib.suppress(threading.BrokenBarrierError):
+                both_have_read.wait()
+        return membership
+
+    monkeypatch.setattr(workspaces_service, "get_membership", get_then_wait)
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app, raise_app_exceptions=False), base_url="http://test"
+        ) as client:
+            ids = {
+                name: (await client.get(f"{API}/users/me", headers=_identity(uid))).json()["id"]
+                for name, uid in uids.items()
+            }
+            shared = await client.post(f"{API}/workspaces/", json={"name": "raced"}, headers=_identity(uids["a"]))
+            workspace_id = shared.json()["workspace"]["id"]
+            await _invite(client, uids["a"], workspace_id, ids["b"], role="owner")
+            await _accept(client, uids["b"], workspace_id)
+
+            def send(method: str, actor: str, target: str) -> Coroutine[Any, Any, Response]:
+                body = {"json": {"role": "member"}} if method == "patch" else {}
+                url = f"{API}/workspaces/{workspace_id}/members/{ids[target]}"
+                return client.request(method.upper(), url, headers=_identity(uids[actor]), **body)
+
+            racing.set()
+            responses = await asyncio.gather(send(*first), send(*second))
+
+        assert sorted(r.status_code < 300 for r in responses) == [False, True], [r.text for r in responses]
+        with get_session_factory()() as db:
+            owners = db.execute(
+                select(WorkspaceMembership).where(
+                    WorkspaceMembership.workspace_id == uuid.UUID(workspace_id),
+                    WorkspaceMembership.role == WorkspaceRole.OWNER,
+                )
+            )
+            assert len(owners.scalars().all()) == 1
+    finally:
+        with get_session_factory()() as db, db.begin():
+            users = select(User.id).where(User.authentik_uid.in_(uids.values()))
+            held = select(WorkspaceMembership.workspace_id).where(WorkspaceMembership.user_id.in_(users))
+            workspace_ids = db.execute(held).scalars().all()
+            db.execute(delete(Workspace).where(Workspace.id.in_(workspace_ids)))
+            db.execute(delete(User).where(User.authentik_uid.in_(uids.values())))
 
 
 # ── First sight is race-safe ────────────────────────────────────────────────

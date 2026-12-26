@@ -184,6 +184,37 @@ test('a person granted a seat chooses the shared workspace, and every request ca
 	await ok(partner.post(`/api/workspaces/${own.id}/invitation/accept`));
 	expect((await memberships(partner)).map((m) => m.workspace.id)).toContain(own.id);
 
+	// The only owner is offered no change of their own role. The partner is promoted
+	// and demoted again, each confirmed, and their own view agrees. The list reloads
+	// first, so it shows the acceptance.
+	await page.reload();
+	await expect(page.getByTestId('workspace-member-pending')).toHaveCount(0);
+	await expect(rows.getByTestId('workspace-change-role')).toHaveCount(1);
+	const partnerRow = rows.filter({ hasText: 'e2e-partner' });
+	const partnerRole = async () =>
+		(await memberships(partner)).find((m) => m.workspace.id === own.id)?.role;
+	for (const role of ['owner', 'member'] as const) {
+		await partnerRow.getByTestId('workspace-change-role').click();
+		await page.getByTestId('workspace-change-role-confirm').click();
+		await expect(partnerRow).toContainText(role === 'owner' ? 'Owner' : 'Member');
+		expect(await partnerRole()).toBe(role);
+		if (role === 'owner') {
+			// With two owners either may step down, and both fit the narrowest screen.
+			await expect(rows.getByTestId('workspace-change-role')).toHaveCount(2);
+			const desktop = page.viewportSize()!;
+			for (const [name, size] of [
+				['desktop', desktop],
+				['phone', { width: 390, height: 844 }]
+			] as const) {
+				await page.setViewportSize(size);
+				await expect(partnerRow.getByTestId('workspace-change-role')).toBeInViewport();
+				await expect(partnerRow.getByTestId('workspace-remove-member')).toBeInViewport();
+				await page.screenshot({ path: test.info().outputPath(`members-${name}.png`) });
+			}
+			await page.setViewportSize(desktop);
+		}
+	}
+
 	// And retracted, confirmed. The partner's own view agrees.
 	if ((await showAside.isVisible()) && (await showAside.getAttribute('aria-expanded')) === 'true') {
 		await page.keyboard.press('Escape');
