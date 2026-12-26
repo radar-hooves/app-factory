@@ -6,6 +6,12 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Fix: a contract test over every member goes red on the branch, before the change lands (consumer: a household uv monorepo, whose library change passed its branch and turned main red). Consumer must change: nothing.
+
+- A landing dispatch runs the `repo suites` its plan names. It left them to main.
+- A changed library makes the `repo suites` due on the branch and on main, over the library and every member that uses it, where the repo has a root `tests/` and its root is no uv member. The library's `sweep` there only type-checks: a member's own leg type-checks it before it ships, and no member's leg runs the contract suite.
+- Main skips the `repo suites` its branch passed on the same tree. A pull request's run still leaves them to main.
+
 Need: a release that partly failed finishes with the least work (consumer: every app that calls the change pipeline). Consumer must change: nothing.
 
 - A member that a red or cancelled run on main already published is planned from that run's commit, so it ships again only if it changed since. The evidence is a green `publish <member>` job, or the new `shipped:` step of a group's leg. A member that is also an image, or shares a root image's name, is planned as before.

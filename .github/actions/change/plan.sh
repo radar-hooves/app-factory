@@ -9,16 +9,18 @@
 # A tag plans nothing either: it releases through the repo's own release workflow.
 # A member whose own suite a non-pull-request run of this workflow passed, on a tree where
 # nothing it reads differs from this push's, skips its test leg and ships on that test, whatever
-# else that run did. The repo's pre-commit job and `repo typecheck` leg skip on a run that passed
-# them on this very tree (lib.sh tested). Each reuse is in the plan's reasons.
-# Only a run that ships sweeps its libraries, each for what no other leg of the run does.
+# else that run did. The repo's pre-commit job and its `repo typecheck` and `repo suites` legs skip on
+# a run that passed them on this very tree (lib.sh tested). Each reuse is in the plan's reasons.
+# Only a run that ships sweeps its libraries, each for what no other leg of the run does. On a run
+# that ships or lands, a changed library makes the repo suites due, over it and its dependents,
+# unless the repo root is a uv member.
 # A pull request, or any other run that ships nothing, checks (plan.py --fast): its legs are
 # named `check <member>` and pass no tree on, so main's own run tests the member whole. A uv
 # member tests the files its change reaches (src/ or a flat layout); one it can select none for
 # (a lock, a migration, a composing module) tests whole. The landing gate, a dispatch on a
 # branch that foreman fast-forwards onto main when it goes green, tests its members whole, its
-# legs named `test <member>`, so main's run at the same commit skips them (above); it runs no repo
-# suite (main's does) and ships nothing. A root image that runs from source goes live at landing, so its
+# legs named `test <member>`, so main's run at the same commit skips them (above), and ships
+# nothing. A root image that runs from source goes live at landing, so its
 # members test whole before it unless its host puts back a commit main's run turns red (its
 # containers' household.puts-back-red=true).
 # More than CHANGE_GROUPS members of one runner class share that many group legs (group.sh),
@@ -150,30 +152,39 @@ else
     done
   fi
   plan=$(python3 "$here/plan.py" --repo "$repo" --head "$head" ${base:+--base "$base"} "${bases[@]}" "${fast[@]}" "${whole[@]}" --roll "$roll")
-  [ "$landing" = false ] || plan=$(jq -c 'if .repo_suites then .repo_suites = false | .reasons.repo_suites += ["main'"'"'s run runs them"] else . end' <<<"$plan")
+  # Root tests/ are the gate on a library's dependents, unless the root is a uv member, whose own leg
+  # runs them. A library a red run published counts too, so a suite it failed runs again.
+  suite=false
+  ! git -C "$repo" cat-file -e "$head:tests" 2>/dev/null || suite=true
+  gate=$suite
+  ! jq -e 'any(.members[]; .path == "" and .toolchain == "uv")' <<<"$known" >/dev/null || gate=false
+  due=false
+  [ "${#fast[@]}" -gt 0 ] || due=$gate
   # The repo suites check the contracts of changed_members: a published member's is among them.
-  [ "${#planned_from[@]}" -eq 0 ] || plan=$(jq -c 'if .repo_suites then
-    .changed_members |= (split(",") + $ARGS.positional | unique | join(",")) else . end' --args "${planned_from[@]}" <<<"$plan")
+  plan=$(jq -c --argjson due "$due" '.libraries as $l
+    | [.members[] | select($due and ((.test and (.name | IN($l[]))) or (.library and (.name | IN($ARGS.positional[])))))] as $libs
+    | if $libs != [] then .repo_suites = true | .reasons.repo_suites += [$libs[] | "library " + .name] else . end
+    | if .repo_suites then .changed_members |= (split(",") + $ARGS.positional + [$libs[] | .name, .dependents[]] | unique | join(",")) else . end' \
+    --args "${planned_from[@]}" <<<"$plan")
   # Before reuse drops a suite or the repo type-check. A library's `check` is its dependents with
   # no leg to type-check them (`repo typecheck` does every member); its `contract` is who the repo's
   # root tests/ runs for, less those `repo suites` runs it for.
   if [ "$ship" = true ]; then
-    suite=false
-    ! git -C "$repo" cat-file -e "$head:tests" 2>/dev/null || suite=true
-    sweeps=$(jq -c --argjson suite "$suite" '. as $p | [.libraries[] as $n | $p.members[] | select(.name == $n and .test)
+    sweeps=$(jq -c --argjson suite "$suite" --argjson gate "$gate" '. as $p | [.libraries[] as $n | $p.members[] | select(.name == $n and .test)
       | {name, path, check: (if $p.typecheck_all then [] else .dependents - $p.legs end),
-         contract: (if $suite then [.name] + .dependents | if $p.repo_suites then . - $p.legs else . end | join(",") else "" end)}
+         contract: (if $suite then [.name] + .dependents | if $p.repo_suites then . - (if $gate then $p.changed_members | split(",") else $p.legs end) else . end | join(",") else "" end)}
       | select(.check != [] or .contract != "")]' <<<"$plan")
   fi
   if [ "$ev" != pull_request ] && [ -z "$roll" ]; then
     # A dispatch on main checks every file, which an earlier run's range did not: its precommit runs.
     mapfile -t labels < <({ [ "$ev" = push ] || [ "$landing" = true ]; } && echo precommit
-      jq -r '(.members[] | select(.test) | "test " + .name), (select(.typecheck_all) | "repo typecheck")' <<<"$plan")
+      jq -r '(.members[] | select(.test) | "test " + .name), (select(.repo_suites) | "repo suites"), (select(.typecheck_all) | "repo typecheck")' <<<"$plan")
     mapfile -t passed < <(tested change.yaml "${labels[@]}")
     ! grep -q $'^precommit\t' < <(printf '%s\n' "${passed[@]-}") || precommit_reused=true
     # A library keeps its leg, suite skipped: its pass marker in this run is what its dependents ship on.
     [ "${#passed[@]}" -eq 0 ] || plan=$(jq -c 'reduce ($ARGS.positional[] | split("\t")) as [$label, $why] (.;
       if $label == "precommit" then .reasons.precommit = [$why]
+      elif $label == "repo suites" then .repo_suites = false | .reasons.repo_suites = [$why]
       elif $label == "repo typecheck" then .typecheck_all = false | .reasons.typecheck_all = [$why]
       else ($label | ltrimstr("test ")) as $n
         | (.members[] | select(.name == $n)).test = false | (.members[] | select(.name == $n)).reused = true | .reasons[$n] += [$why] end)' --args "${passed[@]}" <<<"$plan")

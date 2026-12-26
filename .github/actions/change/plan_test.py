@@ -2143,13 +2143,13 @@ esac"""
     "event, ref, whole",
     [("workflow_dispatch", "refs/heads/x", True), ("push", "refs/heads/x", False), ("push", "refs/heads/main", True)],
 )
-def test_the_landing_gate_tests_whole_and_runs_no_repo_suite_but_ships_nothing(app, tmp_path, event, ref, whole):
+def test_the_landing_gate_tests_whole_and_runs_the_repo_suites_but_ships_nothing(app, tmp_path, event, ref, whole):
     repo, base = app
     head = change(repo, {"frontend/src/x.ts": "2\n", "scripts/x.sh": "true\n"})
     out = run_plan_sh(repo, head, [(base, "success")], tmp_path, GITHUB_EVENT_NAME=event, GITHUB_REF=ref)
     members = {m["name"]: m for m in json.loads(out["members"])}
     assert members["frontend"]["test"] and members["frontend"]["fast"] is not whole
-    assert out["repo"] == ('["suites"]' if ref == "refs/heads/main" else "")
+    assert out["repo"] == ('["suites"]' if whole else "")
     if ref != "refs/heads/main":
         assert out["ship"] == "false" and json.loads(out["ships"]) == []
 
@@ -2957,45 +2957,87 @@ def test_only_a_run_that_ships_sweeps(mono, tmp_path, event, ref, swept):
 
 
 @pytest.mark.parametrize(
-    "moved, tests_dir, row",
+    "moved, tests_dir, check",
     [
-        ((), True, (["a", "b"], "lib,a,b")),
-        (("packages/a/a.py",), True, (["b"], "lib,a,b")),  # a has its own leg
-        (("tools/x.py",), True, (["a", "b"], "a,b")),  # repo suites run it for the legs
-        (("tools/x.py", "packages/a/a.py"), True, (["b"], "b")),
+        ((), True, ["a", "b"]),
+        (("packages/a/a.py",), True, ["b"]),  # a has its own leg
         (("tools/x.py", "packages/a/a.py", "packages/b/b.py"), True, None),
-        (("mypy.ini",), True, ([], "lib,a,b")),  # repo typecheck does every member
-        ((), False, (["a", "b"], "")),
+        (("mypy.ini",), True, None),  # repo typecheck does every member
+        ((), False, ["a", "b"]),
     ],
 )
-def test_a_sweep_does_only_what_no_other_leg_does(mono, tmp_path, moved, tests_dir, row):
+def test_a_sweep_does_only_what_no_other_leg_does(mono, tmp_path, moved, tests_dir, check):
     repo, base = mono
     if tests_dir:
         base = with_root_tests(repo)
     head = change(repo, {p: "x = 2\n" for p in ("packages/lib/lib.py", *moved)})
     out = run_plan_sh(repo, head, [(base, "success")], tmp_path)
-    want = [] if row is None else [{"name": "lib", "path": "packages/lib", "check": row[0], "contract": row[1]}]
+    want = [] if check is None else [{"name": "lib", "path": "packages/lib", "check": check, "contract": ""}]
     assert json.loads(out["sweeps"]) == want
 
 
+def pulled(tmp: Path, base: str, head: str) -> dict:
+    """run_plan_sh's extras for a pull request of head onto base."""
+    body = tmp / "event.json"
+    body.write_text(json.dumps({"pull_request": {"head": {"sha": head, "repo": {"full_name": "o/sample-app"}}, "base": {"sha": base}}}))
+    return {"GITHUB_EVENT_NAME": "pull_request", "GITHUB_REF": "refs/pull/1/merge", "GITHUB_EVENT_PATH": str(body)}
+
+
 @pytest.mark.parametrize(
-    "conclusion, moved, legs",
+    "event, ref, due",
+    [("push", "refs/heads/main", True), ("workflow_dispatch", "refs/heads/x", True), ("pull_request", "", False)],
+    ids=["main", "landing", "pull-request"],
+)
+def test_a_changed_library_makes_the_repo_suites_due_over_its_dependents(mono, tmp_path, event, ref, due):
+    repo, _ = mono
+    base = with_root_tests(repo)
+    head = change(repo, {"packages/lib/lib.py": "x = 2\n"})
+    extra = pulled(tmp_path, base, head) if event == "pull_request" else {"GITHUB_EVENT_NAME": event, "GITHUB_REF": ref}
+    out = run_plan_sh(repo, head, [(base, "success")], tmp_path, **extra)
+    assert (out["repo"], out["changed"]) == (('["suites"]', "a,b,lib") if due else ("", "lib"))
+
+
+def test_a_library_a_red_run_published_keeps_the_repo_suites_due(mono, tmp_path):
+    repo, _ = mono
+    write(repo, {"pyproject.toml": ROOT.replace("CLIENTS", "") + '[tool.change]\npublish = "wheels"\n'})
+    base = with_root_tests(repo)
+    code = change(repo, {"packages/lib/lib.py": "x = 2\n"})
+    jobs = [published("lib"), ("repo suites", "failure", [])]
+    out = jobs_plan(repo, base, change(repo, {"docs/x.md": "x\n"}), tmp_path, (code, jobs), red=True)
+    assert (out["repo"], out["changed"]) == ('["suites"]', "a,b,lib")
+
+
+def test_a_root_uv_member_leaves_a_librarys_contract_to_its_sweep(mono, tmp_path):
+    repo, _ = mono
+    write(repo, {"pyproject.toml": project("root") + ROOT.replace("CLIENTS", "")})
+    lock(repo, tmp_path / "dist")
+    base = with_root_tests(repo)
+    head = change(repo, {"packages/lib/lib.py": "x = 2\n"})
+    out = run_plan_sh(repo, head, [(base, "success")], tmp_path)
+    assert (out["repo"], out["changed"]) == ("", "lib")
+    assert [(m["check"], m["contract"]) for m in json.loads(out["sweeps"])] == [(["a", "b"], "lib,a,b")]
+
+
+@pytest.mark.parametrize(
+    "suites_end, typecheck_end, moved, legs",
     [
-        ("success", False, ["suites"]),
-        ("failure", False, ["suites", "typecheck"]),
-        ("success", True, ["suites", "typecheck"]),
+        ("success", "success", False, []),
+        ("success", "failure", False, ["typecheck"]),
+        ("failure", "success", False, ["suites"]),
+        ("success", "success", True, ["suites", "typecheck"]),
     ],
 )
-def test_main_does_not_repeat_a_repo_typecheck_passed_on_this_very_tree(mono, tmp_path, conclusion, moved, legs):
+def test_main_does_not_repeat_a_repo_leg_passed_on_this_very_tree(mono, tmp_path, suites_end, typecheck_end, moved, legs):
     repo, base = mono
     branch = head = change(repo, {"mypy.ini": "[mypy]\n", "tools/x.py": "x = 2\n"})
     if moved:
         head = change(repo, {"README.md": "moved\n"})
-    jobs = [("repo suites", "success", []), ("repo typecheck", conclusion, [])]
+    jobs = [("repo suites", suites_end, []), ("repo typecheck", typecheck_end, [])]
     out = jobs_plan(repo, base, head, tmp_path, (branch, jobs))
-    assert json.loads(out["repo"]) == legs
-    reasons = json.loads(out["plan"])["reasons"]["typecheck_all"]
-    assert ("passed run 200" in reasons[0]) is ("typecheck" not in legs)
+    assert json.loads(out["repo"] or "[]") == legs
+    reasons = json.loads(out["plan"])["reasons"]
+    for leg, key in (("suites", "repo_suites"), ("typecheck", "typecheck_all")):
+        assert ("passed run 200" in reasons[key][0]) is (leg not in legs)
 
 
 @pytest.mark.parametrize(

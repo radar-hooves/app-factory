@@ -3,7 +3,8 @@
 # warning that never ships, since a consumer takes the library at its own next change and its own
 # leg checks it then. The dependents named are type-checked against it; then, when CHANGE_CONTRACT
 # (a comma list of members) is set, the repo's contract suite (root tests/) runs with it as
-# CHANGED_MEMBERS. plan.sh names in each only what no other leg of the run does.
+# CHANGED_MEMBERS: only where the repo root is a uv member, since elsewhere `repo suites` runs it.
+# plan.sh names in each only what no other leg of the run does.
 # Usage: library.sh <member-dir> [dependent-name...]
 . "$(dirname "$0")/lib.sh"
 ws "${1:-.}"
