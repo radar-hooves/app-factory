@@ -1,0 +1,42 @@
+[package]
+name = "tauri-plugin-mcp-server"
+version = "0.1.0"
+description = "A Tauri 2 app offers its own functions to an agent as a local MCP server by declaring tools: loopback only, off by default, bearer token, settings commands"
+authors = ["poodle64"]
+license = "MIT"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+links = "tauri-plugin-mcp-server"
+build = "build.rs"
+
+[lib]
+name = "tauri_plugin_mcp_server"
+path = "src/lib.rs"
+
+[dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+desktop-shell = { path = "../desktop-shell" }
+futures-util = { version = "0.3", default-features = false }
+getrandom = "0.3"
+rmcp = { version = "3.17", default-features = false, features = ["server", "macros", "transport-streamable-http-server"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+subtle = "2"
+tauri = { version = "2", default-features = false }
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "net", "sync", "time"] }
+tokio-util = "0.7"
+tracing = "0.1"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }
+
+[dev-dependencies]
+rmcp = { version = "3.17", default-features = false, features = ["client", "transport-streamable-http-client-reqwest"] }
+# Another kit's features can leave the test client's reqwest without a crypto provider.
+rustls = { version = "0.23", default-features = false, features = ["ring", "tls12", "std"] }
+tauri = { version = "2", default-features = false, features = ["test"] }
+tempfile = "3"
+tokio = { version = "1", features = ["rt-multi-thread"] }
+tracing-subscriber = { version = "0.3", features = ["fmt"] }

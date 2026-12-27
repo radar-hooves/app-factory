@@ -1,0 +1,8 @@
+"$schema" = "schemas/schema.json"
+[default]
+description = """
+Read the MCP server's status, switch it on or off, and rotate its token. The
+token itself is never returned to the webview.
+"""
+
+permissions = ["allow-status", "allow-set-enabled", "allow-rotate-token"]

@@ -13,7 +13,7 @@ flowchart TD
     C[copier.yaml answers · slices.yaml · variants.yaml]
     KP[kits/python: agent-common, app-slices]
     KT[kits/typescript: design-tokens, ui, librarian, console]
-    KR[kits/rust: desktop-shell, telemetry]
+    KR[kits/rust: desktop-shell, telemetry, mcp-server]
   end
   T -->|"v* tag (copier takes the latest tag)"| S[stamped app]
   C --> T

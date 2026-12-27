@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: a desktop app offers its own running functions to an authorised agent by declaring its tools (consumer: the household's desktop apps). A new kit crate, [`tauri-plugin-mcp-server`](kits/rust/tauri-plugin-mcp-server) 0.1.0, serves any `rmcp` handler from inside the app on `127.0.0.1`, off until its one setting is switched on. It refuses any request with a browser's `Origin`, a `Host` that is not loopback, or the wrong token, on the app's own extra routes too. The token is minted per install and kept in the app's cache directory, in a `client.json` that also gives a client the address; the port follows from the bundle identifier. Consumer must change: nothing unless it wants that; then add the dependency at this tag with every other factory crate moved to the same tag, declare the tools, add `mcp-server:default` to the capability and a switch to the settings pane. An app that already locks an older `rmcp` 3 runs `cargo update -p rmcp`; a Nix-built one runs `scripts/update-kit-hash.sh`.
+
 Need: a rebuilt image's unchanged layers keep their digest, so a server fetches only what changed (consumer: a household's server configuration). The change pipeline builds every image at a fixed `SOURCE_DATE_EPOCH` with file times rewritten to it. It declares that and `UV_COMPILE_BYTECODE=1` in every stage, so `.pyc` files check their source's hash and none recompiles at start.
 
 - A stamped app's layers keep their digest across cold builds except its own package (uv records file times) and its SPA (SvelteKit stamps the build time).
