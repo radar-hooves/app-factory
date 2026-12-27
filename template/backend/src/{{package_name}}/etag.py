@@ -12,9 +12,14 @@ from typing import Any
 from starlette.responses import FileResponse
 
 
+def bytes_etag(data: bytes) -> str:
+    """A strong tag of `data`."""
+    return '"' + hashlib.sha256(data).hexdigest()[:16] + '"'
+
+
 def content_etag(path: str | os.PathLike[str]) -> str:
     """A strong tag of the file's bytes, read on every call since a development rebuild changes them."""
-    return '"' + hashlib.sha256(Path(path).read_bytes()).hexdigest()[:16] + '"'
+    return bytes_etag(Path(path).read_bytes())
 
 
 class TaggedFileResponse(FileResponse):

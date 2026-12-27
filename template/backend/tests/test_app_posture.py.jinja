@@ -127,12 +127,14 @@ async def test_an_unhashed_file_is_revalidated_by_its_content_alone(monkeypatch,
             dated = await client.get(path, headers={"if-modified-since": "Fri, 01 Jan 2100 00:00:00 GMT"})
             assert dated.status_code == 200, path
             assert "last-modified" not in dated.headers, path
-        etag = (await client.get("/")).headers["etag"]
-        head = await client.head("/")
+        # A file sent as built: a shell carrying the app's words takes no ranges.
+        built = "/_app/version.json"
+        etag = (await client.get(built)).headers["etag"]
+        head = await client.head(built)
         assert (head.status_code, head.headers["etag"], head.content) == (200, etag, b"")
         for if_range, expected in ((None, 206), (etag, 206), ("Thu, 01 Jan 1970 00:00:00 GMT", 200)):
-            headers = {"range": "bytes=0-3"} | ({"if-range": if_range} if if_range else {})
-            assert (await client.get("/", headers=headers)).status_code == expected, if_range
+            headers = {"range": "bytes=0-1"} | ({"if-range": if_range} if if_range else {})
+            assert (await client.get(built, headers=headers)).status_code == expected, if_range
 
 
 class _Head(HTMLParser):
@@ -217,6 +219,16 @@ async def test_page_values_are_written_into_the_head_and_cannot_break_out_of_it(
     written = _Head(served[start:end])
     assert written.tags == ["meta", "meta"]
     assert written.metas == [("some-word", hostile), ('x" onload="y', "plain")]
+
+
+async def test_a_shell_carrying_page_values_revalidates_and_moves_with_them(monkeypatch, tmp_path):
+    (tmp_path / "index.html").write_text("<html><head></head></html>")
+    monkeypatch.setattr(main, "_PAGE_VALUES", {"some-word": "one"})
+    async with _serving(monkeypatch, tmp_path) as client:
+        first = (await client.get("/")).headers["etag"]
+        assert (await client.get("/", headers={"if-none-match": first})).status_code == 304
+        monkeypatch.setattr(main, "_PAGE_VALUES", {"some-word": "two"})
+        assert (await client.get("/", headers={"if-none-match": first})).status_code == 200
 
 
 # The current build's shell, importing its entry module the way SvelteKit's bootstrap does.

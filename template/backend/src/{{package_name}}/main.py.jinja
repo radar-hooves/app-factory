@@ -61,7 +61,7 @@ from {{ package_name }}.config import Settings, get_settings
 from {{ package_name }}.config.paths import frontend_build_dir
 from {{ package_name }}.db.session import get_engine
 from {{ package_name }}.elements import register_elements
-from {{ package_name }}.etag import TaggedFileResponse, content_etag
+from {{ package_name }}.etag import TaggedFileResponse, bytes_etag, content_etag
 from {{ package_name }}.exceptions import register_exception_handlers
 from {{ package_name }}.exchange import Exchange
 from {{ package_name }}.logging import app_version, configure_logging
@@ -198,13 +198,14 @@ def _written(page: str) -> str:
 
 
 def _named(path: Path, media_type: str | None, status_code: int) -> Response:
-    """The shell or manifest as this app serves it. No validators: the file's would not change with the app's words."""
+    """The shell or manifest as this app serves it, tagged by what is sent: the file's own tag would not move."""
     text = path.read_text(encoding="utf-8")
     if path.suffix == ".webmanifest":
         text = json.dumps(json.loads(text) | {"name": _APP_TITLE, "short_name": _APP_TITLE})
     else:
         text = _written(text)
-    return Response(text, status_code, media_type=media_type, headers={"Cache-Control": _SHELL_CACHE_CONTROL})
+    headers = {"Cache-Control": _SHELL_CACHE_CONTROL, "ETag": bytes_etag(text.encode())}
+    return Response(text, status_code, media_type=media_type, headers=headers)
 
 
 class _SPAStaticFiles(StaticFiles):
