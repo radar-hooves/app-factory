@@ -34,6 +34,8 @@
 		/** The app's settings routes, defaulting to where the factory mounts them. */
 		endpoint = '/api/settings',
 		subtitle = "Runtime settings this deployment's operator can change without a code change or a deploy.",
+		/** A group's heading by its keys' shared dot path (`{ intelligence: 'Reading' }`), else the segment. */
+		groupLabels,
 		/** What a 401 does: the app's own re-authentication (its API client's redirect), since only the app knows its sign-in. */
 		onunauthorized,
 		/** The request function; the app's own where its API client stamps every call (View as colleague, workspace). */
@@ -42,6 +44,7 @@
 		fetch?: typeof fetch;
 		endpoint?: string;
 		subtitle?: string;
+		groupLabels?: Record<string, string>;
 		onunauthorized?: () => void;
 	} = $props();
 
@@ -52,7 +55,7 @@
 	/** What `<SchemaForm>` renders: the flat document nested by dot path; the flat one stays the state. */
 	let formSchema = $derived(doc ? nestSchema(doc.schema) : null);
 	let formValue = $derived(doc ? nestValues(doc.value) : {});
-	let formLayout = $derived(formSchema ? settingsLayout(formSchema) : undefined);
+	let formLayout = $derived(formSchema ? settingsLayout(formSchema, groupLabels) : undefined);
 	/** Keys whose effective value differs from its default — derived, never a second copy to disagree with the API. */
 	let overridden = $derived(
 		doc ? Object.keys(doc.value).filter((key) => doc!.value[key] !== doc!.defaults[key]) : []

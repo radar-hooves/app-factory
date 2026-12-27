@@ -19,6 +19,10 @@ import type { NavSource } from '@poodle64/ui/app-shell';
  * `MembersPanel`, a component taking `MembersPanelProps`
  * (`#lib/workspaces/workspace-members.svelte`), and the Members page draws it
  * under the list.
+ *
+ * To head a group of "Application" settings with other words than its keys'
+ * segment: `export const settingsGroupLabels = { intelligence: 'Reading' }`,
+ * keyed by the dot path the group's keys share.
  */
 export function appSettingsSections(): NavSource {
 	return [];

@@ -52,24 +52,33 @@ interface LayoutNode {
 	elements?: LayoutNode[];
 }
 
-/** The layout `<SchemaForm>` renders a nested settings schema with; a group's label is its segment in sentence case. */
-export function settingsLayout(schema: JsonSchema): UISchemaElement {
+/**
+ * The layout `<SchemaForm>` renders a nested settings schema with. A group's label is `labels`' entry
+ * for its dot path (`intelligence`, `intelligence.stages`), else its segment in sentence case.
+ */
+export function settingsLayout(schema: JsonSchema, labels: Record<string, string> = {}): UISchemaElement {
 	const layout: LayoutNode = {
 		type: 'VerticalLayout',
-		elements: layoutElements(schema as SchemaNode, '#')
+		elements: layoutElements(schema as SchemaNode, '#', '', labels)
 	};
 	return layout;
 }
 
-function layoutElements(schema: SchemaNode, scope: string): LayoutNode[] {
+function layoutElements(
+	schema: SchemaNode,
+	scope: string,
+	path: string,
+	labels: Record<string, string>
+): LayoutNode[] {
 	return Object.entries(schema.properties ?? {}).map(([key, child]): LayoutNode => {
 		const childScope = `${scope}/properties/${key}`;
 		if (child.type === 'object' && child.properties) {
+			const childPath = path ? `${path}.${key}` : key;
 			const label = key.replaceAll('_', ' ');
 			return {
 				type: 'Group',
-				label: label.charAt(0).toUpperCase() + label.slice(1),
-				elements: layoutElements(child, childScope)
+				label: labels[childPath] ?? label.charAt(0).toUpperCase() + label.slice(1),
+				elements: layoutElements(child, childScope, childPath, labels)
 			};
 		}
 		return { type: 'Control', scope: childScope };

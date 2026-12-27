@@ -7,9 +7,13 @@
 	import { page } from '$app/state';
 	import { SettingsPage } from '@poodle64/ui/settings';
 	import { apiFetch, redirectToAuthentik } from '#lib/api/index.js';
+	import * as app from '#lib/settings/app.js';
+
+	const { settingsGroupLabels } = app as { settingsGroupLabels?: Record<string, string> };
 </script>
 
 <SettingsPage
 	fetch={apiFetch}
+	groupLabels={settingsGroupLabels}
 	onunauthorized={() => redirectToAuthentik(page.url.pathname + page.url.search)}
 />

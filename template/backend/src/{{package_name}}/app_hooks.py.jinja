@@ -19,6 +19,9 @@ none of them behaves exactly as it does today.
   - `APP_TITLE: str` — the app's name where a person sees it, for an app that learns
     it at start: the served page, the manifest and the frontend's
     `shell.brand.title` default (`lib/app-name.ts`) carry it. Unset, the stamped name.
+  - `PAGE_VALUES: dict[str, str]` — words the frontend needs before its first
+    paint: `main.py` writes each into the served page's head as
+    `<meta name="<key>" content="<value>">`, escaped. Read once, at start.
   - `API_PREFIX: str` — where `main.py` mounts every vertical slice, "/api"
     otherwise. For an app whose consumer contract predates the factory and
     cannot be relocated.

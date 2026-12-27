@@ -66,6 +66,14 @@ describe('SettingsPage', () => {
 		expect(screen.queryByText('Overridden from default')).toBeNull();
 	});
 
+	it('heads a group with the words the app gives its path', async () => {
+		serve();
+		render(SettingsPage, { groupLabels: { example: 'Worked example' } });
+
+		expect(await screen.findByText('Worked example')).toBeInTheDocument();
+		expect(screen.queryByText('Example')).toBeNull();
+	});
+
 	it('saves the one changed setting, then offers its reset until it is back at the default', async () => {
 		const fetchMock = serve([
 			{ status: 200, body: { key: 'example.enabled', value: false, default: true, overridden: true } },

@@ -142,10 +142,15 @@ class _Head(HTMLParser):
         super().__init__()
         self.titles: list[str] = []
         self.names: list[str | None] = []
+        self.tags: list[str] = []
+        self.metas: list[tuple[str | None, str | None]] = []
         self._in_title = False
         self.feed(page)
 
     def handle_starttag(self, tag, attrs):
+        self.tags.append(tag)
+        if tag == "meta":
+            self.metas.append((dict(attrs).get("name"), dict(attrs).get("content")))
         if tag == "title":
             self._in_title = True
             self.titles.append("")
@@ -179,6 +184,8 @@ async def test_an_app_that_names_itself_is_served_under_that_name(monkeypatch, t
     (tmp_path / "index.html").write_text(page)
     (tmp_path / "manifest.webmanifest").write_text('{"name": "Built", "short_name": "Built", "display": "standalone"}')
     monkeypatch.setattr(main, "_FRONTEND_BUILD", tmp_path)
+    monkeypatch.setattr(main, "_APP_TITLE", main._COPIER_TITLE)
+    monkeypatch.setattr(main, "_PAGE_VALUES", {})
     transport = ASGITransport(app=create_app(settings=get_settings()))
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         assert (await client.get("/a/client/route")).text == page
@@ -192,6 +199,24 @@ async def test_an_app_that_names_itself_is_served_under_that_name(monkeypatch, t
         assert served.headers["cache-control"] == "no-cache, max-age=0, must-revalidate"
         manifest = (await client.get("/manifest.webmanifest")).json()
         assert manifest == {"name": "Other & Co", "short_name": "Other & Co", "display": "standalone"}
+
+
+async def test_page_values_are_written_into_the_head_and_cannot_break_out_of_it(monkeypatch, tmp_path):
+    """Each `app_hooks.PAGE_VALUES` entry is one `<meta>`, whatever it says, and nothing else moves."""
+    page = _built_page().replace("<head>", "<head><!-- </head> --><script>const h = '</head>';</script>")
+    (tmp_path / "index.html").write_text(page)
+    monkeypatch.setattr(main, "_FRONTEND_BUILD", tmp_path)
+    monkeypatch.setattr(main, "_APP_TITLE", main._COPIER_TITLE)
+    hostile = """"'></head><script>alert(1)</script><!-- &amp;"""
+    monkeypatch.setattr(main, "_PAGE_VALUES", {"some-word": hostile, 'x" onload="y': "plain"})
+    transport = ASGITransport(app=create_app(settings=get_settings()))
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        served = (await client.get("/a/client/route")).text
+    start, end = served.index('<meta name="some-word"'), served.rindex("</head>")
+    assert served[:start] + served[end:] == page
+    written = _Head(served[start:end])
+    assert written.tags == ["meta", "meta"]
+    assert written.metas == [("some-word", hostile), ('x" onload="y', "plain")]
 
 
 # The current build's shell, importing its entry module the way SvelteKit's bootstrap does.

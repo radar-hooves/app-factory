@@ -91,6 +91,9 @@ _COPIER_DESCRIPTION = "{{ description }}"
 _COPIER_TITLE = "{{ project_title }}"
 _APP_TITLE: str = getattr(app_hooks, "APP_TITLE", "") or _COPIER_TITLE
 
+# What else the served page says before its first paint: a `<meta>` per `app_hooks.PAGE_VALUES` entry.
+_PAGE_VALUES: dict[str, str] = getattr(app_hooks, "PAGE_VALUES", {})
+
 # Resolved from the source tree, not the working directory: uvicorn is launched
 # from backend/ in dev (.envrc, .vscode/launch.json) and from the repo root in a
 # container, and a CWD-relative path silently serves no SPA in one of the two.
@@ -146,10 +149,10 @@ _DOCUMENT_ROUTES = ("openapi.json", "docs", "redoc")
 
 
 class _ShellName(HTMLParser):
-    """Where the shell's `<title>` text and `application-name` tag are.
+    """Where the shell's `<title>` text, `application-name` tag and `</head>` are.
 
-    Parsed, not searched for: a comment or a script that mentions either is
-    neither.
+    Parsed, not searched for: a comment or a script that mentions one is not
+    it.
     """
 
     def __init__(self, page: str) -> None:
@@ -158,6 +161,7 @@ class _ShellName(HTMLParser):
         self._title_from: int | None = None
         self.title: tuple[int, int] | None = None
         self.meta: tuple[int, int] | None = None
+        self.head_end: tuple[int, int] | None = None
         self.feed(page)
 
     def _at(self) -> int:
@@ -174,12 +178,19 @@ class _ShellName(HTMLParser):
     def handle_endtag(self, tag: str) -> None:
         if tag == "title" and self.title is None and self._title_from is not None:
             self.title = (self._title_from, self._at())
+        elif tag == "head" and self.head_end is None:
+            self.head_end = (self._at(), self._at())
 
 
-def _renamed(page: str, name: str) -> str:
-    """The shell with its title and `application-name` saying `name`, already escaped."""
+def _written(page: str) -> str:
+    """The shell saying this app's name, where it differs from the stamped one, and carrying its page values."""
     found = _ShellName(page)
-    edits = [(found.title, name), (found.meta, f'<meta name="application-name" content="{name}" />')]
+    edits: list[tuple[tuple[int, int] | None, str]] = []
+    if _APP_TITLE != _COPIER_TITLE:
+        name = html.escape(_APP_TITLE)
+        edits = [(found.title, name), (found.meta, f'<meta name="application-name" content="{name}" />')]
+    metas = (f'<meta name="{html.escape(k)}" content="{html.escape(v)}" />' for k, v in _PAGE_VALUES.items())
+    edits.append((found.head_end, "".join(metas)))
     # Back to front, so an edit moves no span still to be made.
     for (start, end), new in sorted(((span, new) for span, new in edits if span), reverse=True):
         page = page[:start] + new + page[end:]
@@ -187,12 +198,12 @@ def _renamed(page: str, name: str) -> str:
 
 
 def _named(path: Path, media_type: str | None, status_code: int) -> Response:
-    """The shell or manifest under this app's name. No validators: the file's would not change with the name."""
+    """The shell or manifest as this app serves it. No validators: the file's would not change with the app's words."""
     text = path.read_text(encoding="utf-8")
     if path.suffix == ".webmanifest":
         text = json.dumps(json.loads(text) | {"name": _APP_TITLE, "short_name": _APP_TITLE})
     else:
-        text = _renamed(text, html.escape(_APP_TITLE))
+        text = _written(text)
     return Response(text, status_code, media_type=media_type, headers={"Cache-Control": _SHELL_CACHE_CONTROL})
 
 
@@ -255,7 +266,8 @@ class _SPAStaticFiles(StaticFiles):
         response = TaggedFileResponse(
             full_path, etag=content_etag(full_path), stat_result=stat_result, status_code=status_code
         )
-        if _APP_TITLE != _COPIER_TITLE and served.endswith(("/index.html", "/manifest.webmanifest")):
+        renamed = _APP_TITLE != _COPIER_TITLE and served.endswith(("/index.html", "/manifest.webmanifest"))
+        if renamed or (_PAGE_VALUES and served.endswith("/index.html")):
             response = _named(Path(full_path), response.media_type, status_code)
         if served.endswith("/index.html"):
             response.headers["Cache-Control"] = _SHELL_CACHE_CONTROL

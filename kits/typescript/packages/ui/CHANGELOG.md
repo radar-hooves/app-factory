@@ -2,6 +2,14 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.38] - 2026-12-27
+
+Need: an app whose product names differ from its setting keys heads a settings group in its own words (consumer: a household app, app-factory#312).
+
+### Added
+
+- **`SettingsPage` takes `groupLabels`**, a heading per dot path (`{ intelligence: 'Reading' }`); `settingsLayout` takes the same map second. Without one, a group reads as before.
+
 ## [2026.12.37] - 2026-12-26
 
 Need: a record picker in the bar reads as the trail's last step, and a phone ledger row's own controls can be tapped (consumer: a household app).
