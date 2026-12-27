@@ -79,7 +79,7 @@ The port is derived from the bundle identifier, in 20000-29999; if it is taken, 
 
 ## The token
 
-It is stored in `client.json` and nowhere else: a client reads it there, and the cache directory is where backups do not look (a `CACHEDIR.TAG` marks it). If the cache is cleared, the next start mints a new token. So does a start that finds the derived port taken, since its holder may have been sent the old one. One limit remains: the port is predictable, so on a machine shared with other people, someone who takes it while the app is off can be sent the token by a client that tries to connect. Rotate if that may have happened. On Linux and macOS the file is `0600`; on Windows it has the permissions of the user's profile.
+It is stored in `client.json` and nowhere else: a client reads it there, and backup tools conventionally skip the user's cache directory (a `CACHEDIR.TAG` marks it for those that ask). If the cache is cleared, the next start mints a new token. So does a start that finds the derived port taken, since its holder may have been sent the old one. One limit remains: the port is predictable, so on a machine shared with other people, someone who takes it while the app is off can be sent the token by a client that tries to connect. Rotate if that may have happened. On Linux and macOS the file is `0600`; on Windows it has the permissions of the user's profile.
 
 ## Builder
 
