@@ -9,6 +9,7 @@ copier.yaml                 one config; `skeleton` picks the tree (default web)
 template/                   the web skeleton, where master's parity, converge and fleet tools read it
 skeletons/desktop/          the desktop skeleton; a symlink into template/ where web and desktop share a file
 kits/rust/desktop-shell     traffic lights, the tray guard, owner-only secret files, the main and Settings windows, the menus and the Dock icon
+kits/rust/tauri-plugin-mcp-server     the app's own tools as a local MCP server; opt-in, so not stamped
 skeletons/desktop/scripts/webkit-layout   headless WebKit layout harness and per-app view sweep (desktop-pitfalls.md)
 ```
 
@@ -20,7 +21,7 @@ A symlink copier follows is how the two skeletons share a source: the drift and 
 
 | | Kit (versioned, pinned per app) | Skeleton-owned (stamped, converged) | App-owned (first stamp, then the app's) |
 | --- | --- | --- | --- |
-| Rust shell | `desktop-shell`: `traffic_lights::setup(window)`, `guard_tray`, `secrets`, `window`, `menus`, `settings`, `dock`; `telemetry` and `tauri-plugin-telemetry` | `src-tauri/src/main.rs` | `lib.rs` and every module; `Cargo.toml`; `build.rs` |
+| Rust shell | `desktop-shell`: `traffic_lights::setup(window)`, `guard_tray`, `secrets`, `window`, `menus`, `settings`, `dock`; `telemetry` and `tauri-plugin-telemetry`; `tauri-plugin-mcp-server` where the app offers tools to an agent | `src-tauri/src/main.rs` | `lib.rs` and every module; `Cargo.toml`; `build.rs` |
 | Tauri config | | `tauri.windows.conf.json` (Windows Cargo, NSIS and WebView2 defaults) | `tauri.conf.json` (windows, CSP, bundle, updater key), `capabilities/`, app icons |
 | Frontend shell | `@poodle64/ui`, `@poodle64/design-tokens` | `vite.config.ts` (the SvelteKit options, port from answers), `vitest.config.ts`, `tsconfig.json`, `components.json`, `.npmrc`, `src/app.html`, `src/routes/+layout.ts`, `src/lib/utils.ts`, `src/test/setup.ts` | `package.json`, `src/app.css` (palette), routes and components |
 | Settings pane | the telemetry section: next, into `@poodle64/ui` once `@poodle64/ui/settings` lands | | the pane's other sections |
@@ -76,7 +77,7 @@ Yggdrasil needs one household x64 Windows VM, running one ephemeral job at a tim
 
 `package.json` holds the version. `scripts/bump-version.sh X.Y.Z` copies it to `src-tauri/Cargo.toml`, `Cargo.lock`'s entry for the app and `tauri.conf.json` (`release.yaml` compares the tag to that one); `--check` fails when a copy differs. `flake.nix` reads `package.json`, so it holds no fourth copy.
 
-The kit crates (`desktop-shell`, `telemetry`, `tauri-plugin-telemetry`) are git dependencies of this one repository. `flake.nix` derives their `outputHashes` keys from `Cargo.lock` and gives every one `kitHash`; after a kit bump, `scripts/update-kit-hash.sh` sets it to the source tree of the revision `Cargo.lock` pins. `pnpmDeps`'s hash is `update-pnpm-deps-hash.sh`'s. The change pipeline runs each script's `--check` in a branch's legs when a file that decides its hash moves (the cargo leg for `kitHash`, the root pnpm leg for `pnpmDeps`), so a stale hash is red before it reaches main.
+The kit crates (`desktop-shell`, `telemetry`, `tauri-plugin-telemetry`, `tauri-plugin-mcp-server`) are git dependencies of this one repository. `flake.nix` derives their `outputHashes` keys from `Cargo.lock` and gives every one `kitHash`; after a kit bump, `scripts/update-kit-hash.sh` sets it to the source tree of the revision `Cargo.lock` pins. `pnpmDeps`'s hash is `update-pnpm-deps-hash.sh`'s. The change pipeline runs each script's `--check` in a branch's legs when a file that decides its hash moves (the cargo leg for `kitHash`, the root pnpm leg for `pnpmDeps`), so a stale hash is red before it reaches main.
 
 ## Updating a stamped app
 
