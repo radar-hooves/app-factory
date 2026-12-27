@@ -4463,8 +4463,10 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "desktop-shell",
+ "futures-util",
  "getrandom 0.3.4",
  "rmcp",
+ "rustls",
  "serde",
  "serde_json",
  "subtle",

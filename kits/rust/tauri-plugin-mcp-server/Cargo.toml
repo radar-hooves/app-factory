@@ -17,6 +17,7 @@ path = "src/lib.rs"
 [dependencies]
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
 desktop-shell = { path = "../desktop-shell" }
+futures-util = { version = "0.3", default-features = false }
 getrandom = "0.3"
 rmcp = { version = "3.17", default-features = false, features = ["server", "macros", "transport-streamable-http-server"] }
 serde = { version = "1", features = ["derive"] }
@@ -33,6 +34,8 @@ tauri-plugin = { version = "2", features = ["build"] }
 
 [dev-dependencies]
 rmcp = { version = "3.17", default-features = false, features = ["client", "transport-streamable-http-client-reqwest"] }
+# Another kit's features can leave the test client's reqwest without a crypto provider.
+rustls = { version = "0.23", default-features = false, features = ["ring", "tls12", "std"] }
 tauri = { version = "2", default-features = false, features = ["test"] }
 tempfile = "3"
 tokio = { version = "1", features = ["rt-multi-thread"] }

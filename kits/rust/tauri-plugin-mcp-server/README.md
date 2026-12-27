@@ -57,7 +57,7 @@ const status = await invoke('plugin:mcp-server|set_enabled', { enabled: true })
 
 The server is off until switched on. The kit owns that setting (`mcp-server.json` in the app's config directory), so the app stores nothing and the server starts itself once the app is ready.
 
-Switching off drops requests still running on your routes after 2 s. A tool already running is not dropped: its `RequestContext`'s `ct` is cancelled, so a long one should watch it (`context.ct.cancelled()`).
+Switching off refuses new requests at once, and after 2 s drops those still running on your routes and ends their streamed responses; rotating does the same to the old token's immediately. Neither drops a tool already running: its `RequestContext`'s `ct` is cancelled, and one that does not watch it (`context.ct.cancelled()`) runs to its end.
 
 ## Connecting a client
 
@@ -75,11 +75,11 @@ A client that takes a headers command runs `jq -c .headers <path>`; its URL is `
 
 The server listens on `127.0.0.1` only. Every request, on every route, is refused if it has an `Origin` header (403), if `Host` is not `localhost`, `127.0.0.1` or `[::1]` (403), or without `Authorization: Bearer <token>` (401).
 
-The port is derived from the bundle identifier, in 20000-29999; if it is taken, the next free one of the following 50 is used and written to `client.json`.
+The port is derived from the bundle identifier, in 20000-29999; if it is taken, the next free one of the following 50 is used and written to `client.json`, with a new token.
 
 ## The token
 
-It is stored in `client.json` and nowhere else: a client reads it there, and the cache directory is where backups do not look (a `CACHEDIR.TAG` marks it). If the cache is cleared, the next start mints a new token. On Linux and macOS the file is `0600`; on Windows it has the permissions of the user's profile.
+It is stored in `client.json` and nowhere else: a client reads it there, and the cache directory is where backups do not look (a `CACHEDIR.TAG` marks it). If the cache is cleared, the next start mints a new token. So does a start that finds the derived port taken, since its holder may have been sent the old one. One limit remains: the port is predictable, so on a machine shared with other people, someone who takes it while the app is off can be sent the token by a client that tries to connect. Rotate if that may have happened. On Linux and macOS the file is `0600`; on Windows it has the permissions of the user's profile.
 
 ## Builder
 

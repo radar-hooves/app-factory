@@ -71,9 +71,10 @@ pub(crate) fn write_client(path: &Path, port: u16, token: &str) -> Result<(), Er
         "url": url(port),
         "headers": { "Authorization": format!("Bearer {token}") },
     });
-    write_private(path, entry.to_string().as_bytes()).map_err(file_error(path))?;
+    // The tag first: once the client file holds a token, nothing is left to fail.
     let tag = path.with_file_name("CACHEDIR.TAG");
-    write_private(&tag, CACHEDIR_TAG.as_bytes()).map_err(file_error(&tag))
+    write_private(&tag, CACHEDIR_TAG.as_bytes()).map_err(file_error(&tag))?;
+    write_private(path, entry.to_string().as_bytes()).map_err(file_error(path))
 }
 
 pub(crate) fn url(port: u16) -> String {

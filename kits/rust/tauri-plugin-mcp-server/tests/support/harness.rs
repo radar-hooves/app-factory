@@ -81,6 +81,8 @@ pub fn builder() -> Builder<MockRuntime> {
 }
 
 pub fn context(identifier: &str, dir: &Path) -> tauri::Context<MockRuntime> {
+    // Err when already installed.
+    let _ = rustls::crypto::ring::default_provider().install_default();
     let mut context = mock_context(noop_assets());
     let config = context.config_mut();
     config.identifier = identifier.to_string();
@@ -198,8 +200,16 @@ impl Conn {
         }
         request.push_str("\r\n");
         request.push_str(body);
-        self.0.write_all(request.as_bytes()).ok()?;
+        self.write(&request)?;
+        self.reply()
+    }
 
+    pub fn write(&mut self, bytes: &str) -> Option<()> {
+        self.0.write_all(bytes.as_bytes()).ok()
+    }
+
+    /// The next response, whole.
+    pub fn reply(&mut self) -> Option<Reply> {
         let mut seen = Vec::new();
         let mut chunk = [0; 4096];
         loop {
@@ -226,6 +236,34 @@ impl Conn {
                 Ok(read) => seen.extend_from_slice(&chunk[..read]),
             }
         }
+    }
+
+    /// Whether a response still arriving ends before the deadline.
+    pub fn ends(&mut self) -> bool {
+        let deadline = Instant::now() + Duration::from_secs(8);
+        let mut seen = Vec::new();
+        let mut chunk = [0; 4096];
+        while Instant::now() < deadline {
+            match self.0.read(&mut chunk) {
+                Ok(0) | Err(_) => return true,
+                Ok(read) => seen.extend_from_slice(&chunk[..read]),
+            }
+            if seen.ends_with(b"0\r\n\r\n") {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Sends a GET and returns once the response has begun.
+    pub fn begin(&mut self, path: &str, token: &str) -> String {
+        self.write(&format!(
+            "GET {path} HTTP/1.1\r\nhost: localhost\r\nauthorization: Bearer {token}\r\n\r\n"
+        ))
+        .unwrap();
+        let mut chunk = [0; 4096];
+        let read = self.0.read(&mut chunk).unwrap();
+        String::from_utf8_lossy(&chunk[..read]).into_owned()
     }
 
     /// A GET with a loopback `Host` and the given token.

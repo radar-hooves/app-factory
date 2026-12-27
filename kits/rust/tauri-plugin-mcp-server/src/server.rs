@@ -159,13 +159,19 @@ impl<R: Runtime> McpServer<R> {
         listener.set_nonblocking(true).map_err(failed)?;
 
         let client_file = self.client_file()?;
-        let token = match store::load_token(&client_file)? {
-            Stored::Token(token) => token,
-            Stored::Missing => match self.adopted() {
-                Some(token) => token,
-                None => self.mint()?,
-            },
-            Stored::Corrupt => self.mint()?,
+        // Whoever holds the derived port may have been sent the old token.
+        let moved = self.port.is_none() && port != self.preferred_port();
+        let token = if moved {
+            self.mint()?
+        } else {
+            match store::load_token(&client_file)? {
+                Stored::Token(token) => token,
+                Stored::Missing => match self.adopted() {
+                    Some(token) => token,
+                    None => self.mint()?,
+                },
+                Stored::Corrupt => self.mint()?,
+            }
         };
         store::write_client(&client_file, port, &token)?;
 
@@ -192,7 +198,7 @@ impl<R: Runtime> McpServer<R> {
         let Some(running) = running.take() else {
             return;
         };
-        running.live.set(None);
+        let revoked = running.live.withdraw();
         self.view
             .write()
             .unwrap_or_else(PoisonError::into_inner)
@@ -201,7 +207,10 @@ impl<R: Runtime> McpServer<R> {
         if let Err(e) = running.task.await {
             tracing::warn!(error = %e, "MCP server task failed");
         }
-        running.live.closed.cancel();
+        // Connections outlive the listener, so what is still running is ended.
+        if let Some(revoked) = revoked {
+            revoked.cancel();
+        }
     }
 
     fn rekey(&self, running: Option<&Running>) -> Result<(), Error> {
@@ -209,7 +218,7 @@ impl<R: Runtime> McpServer<R> {
         let port = running.map_or_else(|| self.preferred_port(), |r| r.port);
         store::write_client(&self.client_file()?, port, &token)?;
         if let Some(running) = running {
-            running.live.set(Some(token));
+            running.live.replace(token);
         }
         Ok(())
     }
