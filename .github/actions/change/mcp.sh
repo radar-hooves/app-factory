@@ -8,22 +8,57 @@
 # A wheel's version is the AEST committer time of the last commit that changed what it
 # carries: the server's directory, the lock and its libraries for the server; its own
 # directory for a library.
-# Usage: mcp.sh <member-dir> <name> [sha]   (needs the member's history: not a shallow clone)
+# A group leg runs the two halves apart, CHANGE_OUT naming the directory between them: `build`
+# makes the wheels in the workspace, and `release` hands them to the host and the index,
+# reading nothing of the workspace, so releases of different servers overlap (group.sh).
+# Usage: mcp.sh <member-dir> <name> [sha] [build|release]   (needs the member's history: not a shallow clone)
 . "$(dirname "$0")/lib.sh"
 need CHANGE_MCP_RELEASE CHANGE_INDEX_URL CHANGE_INDEX_USER
 [ -z "${CHANGE_INDEX_PASSWORD_FILE:-}" ] || [ -r "$CHANGE_INDEX_PASSWORD_FILE" ] || die "CHANGE_INDEX_PASSWORD_FILE is not readable by $(id -un)"
-export TWINE_PASSWORD
-index_password
+phase=${4:-}
+[ -z "$phase" ] || need CHANGE_OUT
+
+release() {  # <name>: the wheels in $out, onto this host and then the index
+  local server version locks live w
+  server=$(basename "$(cd "$dir" && pwd -P)") version=$(<"$out/version")
+  export TWINE_PASSWORD
+  [ -n "${TWINE_PASSWORD:-}" ] || index_password
+  # A re-run of an older run, or a roll beside a newer push, must never roll this host's
+  # server back; the same version releases again harmlessly. A release is named
+  # <version>-<hash>. The check and the release hold the server's host lock, as image.sh does.
+  locks=${CHANGE_LOCKS:-/var/lib/ci-locks}
+  if [ -d "$locks" ] && command -v flock >/dev/null; then
+    exec 9>"$locks/mcp-$server.lock"
+    flock 9
+  fi
+  if live=$(readlink -e "/var/lib/mcp-release/servers/$server/current"); then
+    live=${live##*/} && live=${live%%-*}
+    [ "$(printf '%s\n' "$live" "$version" | sort -V | tail -1)" = "$version" ] ||
+      die "$(uname -n) runs $server $live, which is newer than $version; refusing to roll it back, nothing released"
+  fi
+  note "releasing $server: $1 $version on $(uname -n)"
+  "$CHANGE_MCP_RELEASE" "$server" "$out"/dist/*.whl || die "$server did not release here, so nothing was published"
+  for w in "$out"/dist/*.whl; do
+    upload "$w" || die "$server is live here but $(basename "$w") did not publish"
+  done
+}
+if [ "$phase" = release ]; then
+  dir=${1:-.} out=$CHANGE_OUT
+  release "$2"
+  exit
+fi
+
 ws "${1:-.}"
-server=$(basename "$dir") sha=${3:-$(git -C "$dir" rev-parse HEAD)}
+sha=${3:-$(git -C "$dir" rev-parse HEAD)}
 [ "$(git -C "$dir" rev-parse --is-shallow-repository)" = false ] || die "a shallow clone cannot date $name's last change"
 stamp() { (cd "$root" && TZ=Australia/Brisbane git log -1 --format=%cd --date=format-local:%Y.%-m.%-d%H%M%S -- "$@"); }
 slug=${GITHUB_REPOSITORY:-$(cd "$root" && gh repo view --json nameWithOwner -q .nameWithOwner)}
 
-out=$(mktemp -d) touched=() libs=()
+out=${CHANGE_OUT:-$(mktemp -d)} touched=() libs=()
+mkdir -p "$out"
 restore() {
   for i in "${!touched[@]}"; do cp "$out/pyproject.$i" "${touched[i]}"; done
-  rm -rf "$out"
+  [ -n "$phase" ] || rm -rf "$out"
 }
 trap restore EXIT
 build() {  # <name> <dir> <version>
@@ -82,27 +117,9 @@ done < <(sed -n 's/^-e \([^ ;]*\).*/\1/p' "$out/closure")
 
 # The server's wheel carries its pins, so its version moves with any library it pins too.
 version=$(stamp "${dir#"$root"/}" uv.lock "${libs[@]}")
-# A re-run of an older run, or a roll beside a newer push, must never roll this host's
-# server back; the same version releases again harmlessly. A release is named
-# <version>-<hash>. The check and the release hold the server's host lock, as image.sh does.
-locks=${CHANGE_LOCKS:-/var/lib/ci-locks}
-if [ -d "$locks" ] && command -v flock >/dev/null; then
-  exec 9>"$locks/mcp-$server.lock"
-  flock 9
-fi
-if live=$(readlink -e "/var/lib/mcp-release/servers/$server/current"); then
-  live=${live##*/} && live=${live%%-*}
-  [ "$(printf '%s\n' "$live" "$version" | sort -V | tail -1)" = "$version" ] ||
-    die "$(uname -n) runs $server $live, which is newer than $version; refusing to roll it back, nothing released"
-fi
 build "$name" "$dir" "$version"
 whl=$(echo "$out/dist/$(tr - _ <<<"$name")-$version-"*.whl)
 [ -f "$whl" ] || die "no wheel for $name $version in $out/dist"
 python3 "$here/pin_wheel.py" "$whl" "$out/pins" "https://github.com/$slug/commit/$sha" "$out/pins.lock"
-
-note "releasing $server: $name $version on $(uname -n)"
-"$CHANGE_MCP_RELEASE" "$server" "$out"/dist/*.whl || die "$server did not release here, so nothing was published"
-
-for w in "$out"/dist/*.whl; do
-  upload "$w" || die "$server is live here but $(basename "$w") did not publish"
-done
+echo "$version" >"$out/version"
+[ "$phase" = build ] || release "$name"

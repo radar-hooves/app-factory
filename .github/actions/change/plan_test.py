@@ -7,6 +7,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -3528,3 +3529,143 @@ def test_an_image_jobs_limit_holds_every_step_at_its_own(name):
     (limit,) = map(int, re.findall(r"^    timeout-minutes: (\d+)", job, re.M))
     steps = map(int, re.findall(r"^      (?:- |  )timeout-minutes: (\d+)", job, re.M))
     assert limit >= sum(steps) + 25
+
+
+# A group leg's releases run behind it: mcp.sh and wait.sh are stubs that log what they do.
+MCP = """#!/bin/bash
+name=$2 phase=$4
+echo "$phase $name start" >>"$T/events"
+case $phase in
+  build) mkdir -p "$CHANGE_OUT"; [[ " $BUILD_RED " != *" $name "* ]] || exit 1 ;;
+  release)
+    echo "release $name line 1 password=${TWINE_PASSWORD:+set}"
+    sleep 300 & echo $! >>"$T/children"
+    until [ -e "$T/go-$name" ]; do sleep 0.02; done
+    kill $!
+    echo "release $name line 2"
+    [[ " $RELEASE_RED " != *" $name "* ]] || { echo "$phase $name end" >>"$T/events"; exit 1; } ;;
+esac
+echo "$phase $name end" >>"$T/events"
+"""
+
+
+def releasing_group(tmp: Path, names: str, env: dict[str, str] | None = None, waits: str = "") -> subprocess.Popen:
+    action = tmp / "action"
+    shutil.copytree(HERE, action, ignore=shutil.ignore_patterns("__pycache__"))
+    (action / "mcp.sh").write_text(MCP)
+    (action / "wait.sh").write_text('#!/bin/sh\necho "wait $1" >>"$T/events"\n[ "$1" != b ]\n')
+    (action / "command.sh").write_text('#!/bin/sh\necho "test $(basename "$1")" >>"$T/events"\n')
+    for f in ("mcp.sh", "wait.sh", "command.sh"):
+        (action / f).chmod(0o755)
+    repo = tmp / "g"
+    init(repo, {f"{d}/x": "1\n" for d in names})
+    (tmp / "password").write_text("pw")
+    members = [
+        {"name": d, "path": d, "toolchain": "command", "test": True, "fast": False, "deploy": "mcp",
+         "deploy_now": True, "workers": 2, "waits": ["passed-lib"] if d in waits else [], "pwaits": []}
+        for d in names
+    ]  # fmt: skip
+    return subprocess.Popen(
+        ["bash", str(action / "group.sh")], cwd=repo, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        env={**ENV, "T": str(tmp), "MEMBERS": json.dumps(members), "HEAD_SHA": "x", "SHIP": "true",
+             "GITHUB_ENV": str(tmp / "env"), "CHANGE_INDEX_URL": "u", "CHANGE_INDEX_USER": "p",
+             "CHANGE_INDEX_PASSWORD_FILE": str(tmp / "password"), "BUILD_RED": "", "RELEASE_RED": "",
+             **(env or {})},
+    )  # fmt: skip
+
+
+def events(tmp: Path) -> list[str]:
+    return (tmp / "events").read_text().splitlines() if (tmp / "events").exists() else []
+
+
+def until(tmp: Path, event: str) -> None:
+    deadline = time.monotonic() + 60
+    while event not in events(tmp):
+        assert time.monotonic() < deadline, events(tmp)
+        time.sleep(0.02)
+
+
+def test_a_group_releases_two_at_a_time_behind_its_members_and_keeps_their_order(tmp_path):
+    p = releasing_group(tmp_path, "abcd")
+    # a and b are releasing, c is tested and built and waits for a place; d has not started.
+    for e in ("release a start", "release b start", "build c end"):
+        until(tmp_path, e)
+    time.sleep(0.3)
+    assert "release c start" not in events(tmp_path) and "test d" not in events(tmp_path)
+    (tmp_path / "go-b").touch()  # b ends first
+    until(tmp_path, "release c start")
+    for n in "dca":
+        (tmp_path / f"go-{n}").touch()
+    out = p.communicate(timeout=60)[0]
+    assert p.returncode == 0, out
+    assert (tmp_path / "env").read_text().splitlines()[-1] == "SHIPPED=a b c d"
+    assert "SUITE_PASSED=a b c d" in (tmp_path / "env").read_text()
+    for n in "abcd":
+        block = f"::group::release {n}\nrelease {n} line 1 password=set\nrelease {n} line 2\n::endgroup::\n"
+        assert block in out
+
+
+def test_a_groups_releases_that_fail_are_each_named_and_stop_no_other(tmp_path):
+    for n in "abcd":
+        (tmp_path / f"go-{n}").touch()
+    p = releasing_group(tmp_path, "abcd", {"RELEASE_RED": "a", "BUILD_RED": "c"}, waits="bd")
+    out = p.communicate(timeout=60)[0]
+    assert p.returncode == 1, out
+    # a failed in its release, b in its wait, c in its build; d waited, then released.
+    assert [l for l in out.splitlines() if l.startswith("::error title=")] == [
+        f"::error title=test {n} failed::{n} failed in its group" for n in "abc"
+    ]
+    assert (tmp_path / "env").read_text().splitlines()[-1] == "SHIPPED=d"
+    assert "SUITE_PASSED=a b c d" in (tmp_path / "env").read_text()
+    seen = events(tmp_path)
+    assert seen.index("wait d") < seen.index("build d start") and "build b start" not in seen
+    assert "release c start" not in seen and "release a line 2" in out
+
+
+def test_a_cancelled_group_leaves_no_release_running_and_prints_what_each_said(tmp_path):
+    p = releasing_group(tmp_path, "abcd")
+    for e in ("release a start", "release b start", "build c end"):
+        until(tmp_path, e)
+    time.sleep(0.3)
+    p.send_signal(signal.SIGTERM)  # the group's shell alone
+    out = p.communicate(timeout=60)[0]
+    assert p.returncode != 0
+    assert "release a line 1" in out and "release b line 1" in out and "(cut off)" in out
+    assert "release c start" not in events(tmp_path)
+    for pid in (tmp_path / "children").read_text().split():
+        assert not Path(f"/proc/{pid}").exists() or Path(f"/proc/{pid}/stat").read_text().split()[2] == "Z"
+
+
+def test_mcp_sh_in_two_halves_releases_what_it_releases_whole(tmp_path):
+    repo = tmp_path / "s"
+    backend = '[build-system]\nrequires = ["uv_build>=0.9,<1"]\nbuild-backend = "uv_build"\n'
+    wheel(tmp_path / "dist", "1.0")
+    init(repo, {
+        "pyproject.toml": '[tool.uv.workspace]\nmembers = ["servers/*"]\n',
+        "servers/one/pyproject.toml": project("one-mcp", "dep", extra=backend),
+        "servers/one/src/one_mcp/__init__.py": "",
+        "servers/one/server_config.json": "{}\n",
+    })  # fmt: skip
+    lock(repo, tmp_path / "dist")
+    head = commit(repo)
+    release = tmp_path / "release"
+    release.write_text('#!/bin/sh\necho "$1 $(basename "$2")" >>"$T/released"\n')
+    release.chmod(0o755)
+    (tmp_path / "uvx").write_text("#!/bin/sh\nexit 0\n")
+    (tmp_path / "uvx").chmod(0o755)
+    env = {**ENV, "T": str(tmp_path), "PATH": f"{tmp_path}{os.pathsep}{ENV['PATH']}", "CHANGE_MCP_RELEASE": str(release),
+           "CHANGE_INDEX_URL": "u", "CHANGE_INDEX_USER": "p", "CHANGE_INDEX_PASSWORD_FILE": str(release),
+           "CHANGE_LOCKS": str(tmp_path), "GITHUB_REPOSITORY": "o/r"}  # fmt: skip
+
+    def mcp(*args: str, **more: str) -> None:
+        r = subprocess.run(["bash", str(HERE / "mcp.sh"), "servers/one", "one-mcp", head, *args], cwd=repo,
+                           env={**env, **more}, capture_output=True, text=True)  # fmt: skip
+        assert r.returncode == 0, r.stdout + r.stderr
+
+    mcp()
+    mcp("build", CHANGE_OUT=str(tmp_path / "out"))
+    assert not run(repo, "git", "status", "--porcelain")
+    assert len((tmp_path / "released").read_text().splitlines()) == 1
+    mcp("release", CHANGE_OUT=str(tmp_path / "out"))
+    whole, halves = (tmp_path / "released").read_text().splitlines()
+    assert whole == halves and whole.startswith("one one_mcp-")

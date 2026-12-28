@@ -6,6 +6,12 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: a run that ships many members holds its runners for less time (consumer: a household uv monorepo). A group leg no longer waits out each MCP server's release before it starts the next member. It builds the wheels in turn, then runs the release and upload behind the members that follow, two at a time (`CHANGE_RELEASES` in the runner's environment). Each member keeps its test, its waits, its failure by name and its rollback, and each release's log prints as its own `release <member>` group when it ends. On stub releases of measured lengths, a relock shipping 81 members takes half the runner minutes.
+
+A cancelled job can leave up to two releases per leg finishing on the host, where it left one. A host releases as many as twice its group legs at once.
+
+Consumer must change: nothing.
+
 Need: a roll names a member the way its directory does (consumer: a household uv monorepo). `roll` takes a member's directory name as well as its own (`mail` for `mail-mcp`). A name two directories share is refused and lists both. Consumer must change: nothing.
 
 Fix: a Gradle test task that declares its inputs by glob was never selected by a change to them, so it stayed red while main was green (consumer: a household app). The change pipeline now reads a glob a build script names, when the directory before its first wildcard exists outside the module. A match tests that module only: not its users, and nothing ships. `**/*.java` or `META-INF/**` anchor nowhere and select nothing.

@@ -24,7 +24,7 @@ keyring_password() {
   local pw pause
   for pause in 10 30 ''; do
     pw=$(keyring get "$1" "$2") && [ -n "$pw" ] && break
-    [ -n "$pause" ] || die "keyring has no login for $1 as $2"
+    [ -n "$pause" ] || { echo "${GITHUB_ACTIONS:+::error::}keyring has no login for $1 as $2" >&2; return 1; }
     sleep "$pause"
   done
   [ -z "${GITHUB_ACTIONS:-}" ] || echo "::add-mask::$pw"
