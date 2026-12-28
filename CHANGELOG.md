@@ -6,6 +6,10 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Fix: a Gradle test task that declares its inputs by glob was never selected by a change to them, so it stayed red while main was green (consumer: a household app). The change pipeline now reads a glob a build script names, when the directory before its first wildcard exists outside the module. A match tests that module only: not its users, and nothing ships. `**/*.java` or `META-INF/**` anchor nowhere and select nothing.
+
+Consumer must change: nothing for a Gradle module. A uv or pnpm member whose tests read another member's files declares them in `[tool.change] reads` (`package.json`'s `change.reads`), as before.
+
 Fix: a one-worker app stopped answering for up to a minute each time its worker reached 1,000 requests with a stream open (consumer: every stamped app). At `max_requests` uvicorn closes its listener and waits for open streams with no bound, sending no heartbeat, until gunicorn aborts it (`WORKER TIMEOUT`, a core dump) and forks another. `gunicorn.conf.py` no longer sets `max_requests` or its jitter, so a worker runs until the app stops. Measured on a stamped app, one worker: 60.4 to 60.7 s unanswered with a stream open and 1.3 to 1.5 s with none before, no unanswered request after. Recycling was added for no recorded leak; a stamped app's worker grew 12 KB per 1,000 requests over 60,000. Consumer must change, in this order:
 
 - Take the Copier update, regenerate `.template-parity.json` and deploy.

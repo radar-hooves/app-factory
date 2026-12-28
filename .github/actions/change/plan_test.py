@@ -1614,6 +1614,27 @@ def test_a_root_input_a_module_or_its_plugin_names_tests_it(droid, path, reader,
     assert p["legs"] == legs and p["reasons"][reader] == [f"reads {path}"]
 
 
+# core-data's test task reads its users' sources by glob; the second glob is anchored nowhere.
+WATCHING = """tasks.withType<Test>().configureEach {
+    inputs.files(fileTree(rootDir) { include("apps/*/src/main/**/*.kt", "**/*.json", "META-INF/*") })
+}
+"""
+
+
+def test_a_glob_a_script_names_tests_its_reader_and_none_of_the_readers_users(droid):
+    repo, _ = droid
+    script = (repo / "core/data/build.gradle.kts").read_text() + WATCHING
+    base = change(repo, {"core/data/build.gradle.kts": script})
+    head = change(repo, {"apps/notes/src/main/N.kt": "//\n"})
+    p = plan(repo, head, base)
+    assert p["legs"] == ["apps-notes", "core-data"]
+    assert p["reasons"]["core-data"] == ["reads apps/notes/src/main/N.kt"]
+    # Its users are not reached through it, so their passed suites still answer for them.
+    assert member(p, "core-data")["dependents"] == []
+    assert shipped(p) == []
+    assert plan(repo, change(repo, {"apps/notes/src/other/x.json": "{}\n"}), head)["legs"] == ["apps-notes"]
+
+
 def test_an_included_build_is_a_member_run_from_its_parent(droid):
     repo, base = droid
     p = plan(repo, change(repo, {"tooling/gen/G.kt": "//\n"}), base)
