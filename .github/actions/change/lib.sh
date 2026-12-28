@@ -24,7 +24,7 @@ keyring_password() {
   local pw pause
   for pause in 10 30 ''; do
     pw=$(keyring get "$1" "$2") && [ -n "$pw" ] && break
-    [ -n "$pause" ] || die "keyring has no login for $1 as $2"
+    [ -n "$pause" ] || { echo "${GITHUB_ACTIONS:+::error::}keyring has no login for $1 as $2" >&2; return 1; }
     sleep "$pause"
   done
   [ -z "${GITHUB_ACTIONS:-}" ] || echo "::add-mask::$pw"
@@ -60,6 +60,19 @@ upload() {
     [ -z "$pause" ] || sleep "$pause"
   done
   return 1
+}
+
+# <member>: it is out. CHANGE_SHIPPED, a group leg's directory, holds the group's order and a mark
+# per member out, and SHIPPED (which plan.sh reads off the leg) names them in that order. The lock
+# makes each line written hold all the last one did. Whatever ships a member calls this itself:
+# a cancel never tells the leg's shell.
+shipped() {
+  (
+    flock 8
+    touch "$CHANGE_SHIPPED/$1"
+    out=$(while read -r n; do [ ! -e "$CHANGE_SHIPPED/$n" ] || printf '%s ' "$n"; done <"$CHANGE_SHIPPED/.order")
+    echo "SHIPPED=${out% }" >>"${GITHUB_ENV:-/dev/null}"
+  ) 8>"$CHANGE_SHIPPED/.lock"
 }
 
 # <root> <uv sync args...>: uv sync --frozen into the root's venv, which a runner keeps between runs. uv
