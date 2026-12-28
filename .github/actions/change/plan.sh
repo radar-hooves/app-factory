@@ -11,9 +11,8 @@
 # nothing it reads differs from this push's, skips its test leg and ships on that test, whatever
 # else that run did. The repo's pre-commit job and its `repo typecheck` and `repo suites` legs skip on
 # a run that passed them on this very tree (lib.sh tested). Each reuse is in the plan's reasons.
-# Only a run that ships sweeps its libraries, each for what no other leg of the run does. On a run
-# that ships or lands, a changed library makes the repo suites due, over it and its dependents,
-# unless the repo root is a uv member.
+# On a run that ships or lands, a changed library makes the repo suites due, over it and its
+# dependents, unless the repo root is a uv member.
 # A pull request, or any other run that ships nothing, checks (plan.py --fast): its legs are
 # named `check <member>` and pass no tree on, so main's own run tests the member whole. A uv
 # member tests the files its change reaches (src/ or a flat layout); one it can select none for
@@ -32,7 +31,7 @@
 repo=$(cd "${1:-.}" && pwd) head=${2:-} base=${3:-}
 ev=${GITHUB_EVENT_NAME:-} event=${GITHUB_EVENT_PATH:-/dev/null} roll=${ROLL:-}
 bases=() whole=() fast=() history='' partial_runs=() planned_from=()
-ship=false precommit_reused=false sweeps='[]'
+ship=false precommit_reused=false
 [ "${GITHUB_REF:-}" = refs/heads/main ] && [[ $ev =~ ^(push|workflow_dispatch)$ ]] && ship=true
 landing=false
 [ "$ship" = true ] || [ "$ev" != workflow_dispatch ] || landing=true
@@ -154,9 +153,8 @@ else
   plan=$(python3 "$here/plan.py" --repo "$repo" --head "$head" ${base:+--base "$base"} "${bases[@]}" "${fast[@]}" "${whole[@]}" --roll "$roll")
   # Root tests/ are the gate on a library's dependents, unless the root is a uv member, whose own leg
   # runs them. A library a red run published counts too, so a suite it failed runs again.
-  suite=false
-  ! git -C "$repo" cat-file -e "$head:tests" 2>/dev/null || suite=true
-  gate=$suite
+  gate=false
+  ! git -C "$repo" cat-file -e "$head:tests" 2>/dev/null || gate=true
   ! jq -e 'any(.members[]; .path == "" and .toolchain == "uv")' <<<"$known" >/dev/null || gate=false
   due=false
   [ "${#fast[@]}" -gt 0 ] || due=$gate
@@ -166,15 +164,6 @@ else
     | if $libs != [] then .repo_suites = true | .reasons.repo_suites += [$libs[] | "library " + .name] else . end
     | if .repo_suites then .changed_members |= (split(",") + $ARGS.positional + [$libs[] | .name, .dependents[]] | unique | join(",")) else . end' \
     --args "${planned_from[@]}" <<<"$plan")
-  # Before reuse drops a suite or the repo type-check. A library's `check` is its dependents with
-  # no leg to type-check them (`repo typecheck` does every member); its `contract` is who the repo's
-  # root tests/ runs for, less those `repo suites` runs it for.
-  if [ "$ship" = true ]; then
-    sweeps=$(jq -c --argjson suite "$suite" --argjson gate "$gate" '. as $p | [.libraries[] as $n | $p.members[] | select(.name == $n and .test)
-      | {name, path, check: (if $p.typecheck_all then [] else .dependents - $p.legs end),
-         contract: (if $suite then [.name] + .dependents | if $p.repo_suites then . - (if $gate then $p.changed_members | split(",") else $p.legs end) else . end | join(",") else "" end)}
-      | select(.check != [] or .contract != "")]' <<<"$plan")
-  fi
   if [ "$ev" != pull_request ] && [ -z "$roll" ]; then
     # A dispatch on main checks every file, which an earlier run's range did not: its precommit runs.
     mapfile -t labels < <({ [ "$ev" = push ] || [ "$landing" = true ]; } && echo precommit
@@ -253,7 +242,6 @@ lib_ships=$(jq -c --argjson s "$ship" '. as $p | [.libraries[] as $n | $p.member
   echo "carriers=$(jq -c .carriers <<<"$split")"
   echo "carrier_groups=$(jq -c .carrier_groups <<<"$split")"
   echo "libraries=$(jq -c '[.libraries[] as $n | .members[] | select(.name == $n)]' <<<"$plan")"
-  echo "sweeps=$sweeps"
   echo "deploys=$deploys"
   echo "ships=$ships"
   echo "lib_ships=$lib_ships"

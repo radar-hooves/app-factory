@@ -118,7 +118,7 @@ typecheck() {  # <root> <dir> <name>
     note "$3: no mypy config, so no type-check" && return 0
   fi
   # A cache per member (every member has a tests.conftest, and a shared cache serves one the
-  # other's), kept in the runner unit's persistent HOME so a library leg's sweep runs warm.
+  # other's), kept in the runner unit's persistent HOME so a later leg runs warm.
   cache="${HOME:-${TMPDIR:-/tmp}}/.cache/change-mypy/${GITHUB_REPOSITORY:-local}/$(cksum <<<"${2#"$1"}" | cut -d' ' -f1)"
   echo "== mypy $3 =="
   (cd "$cwd" && MYPY_CACHE_DIR=$cache uv run --no-sync mypy "${args[@]}")

@@ -3044,47 +3044,6 @@ def with_root_tests(repo: Path) -> str:
     return change(repo, {"tests/test_contract.py": "x = 1\n"})
 
 
-@pytest.mark.parametrize(
-    "event, ref, swept",
-    [
-        ("push", "refs/heads/main", True),
-        ("workflow_dispatch", "refs/heads/x", False),
-        ("pull_request", "refs/pull/1/merge", False),
-    ],
-)
-def test_only_a_run_that_ships_sweeps(mono, tmp_path, event, ref, swept):
-    repo, _ = mono
-    base = with_root_tests(repo)
-    head = change(repo, {"packages/lib/lib.py": "x = 2\n"})
-    body = tmp_path / "event.json"
-    body.write_text(json.dumps({"pull_request": {"head": {"sha": head, "repo": {"full_name": "o/sample-app"}}, "base": {"sha": base}}}))
-    out = run_plan_sh(
-        repo, head, [(base, "success")], tmp_path, GITHUB_EVENT_NAME=event, GITHUB_REF=ref, GITHUB_EVENT_PATH=str(body)
-    )
-    assert [m["name"] for m in json.loads(out["libraries"])] == ["lib"]
-    assert [m["name"] for m in json.loads(out["sweeps"])] == (["lib"] if swept else [])
-
-
-@pytest.mark.parametrize(
-    "moved, tests_dir, check",
-    [
-        ((), True, ["a", "b"]),
-        (("packages/a/a.py",), True, ["b"]),  # a has its own leg
-        (("tools/x.py", "packages/a/a.py", "packages/b/b.py"), True, None),
-        (("mypy.ini",), True, None),  # repo typecheck does every member
-        ((), False, ["a", "b"]),
-    ],
-)
-def test_a_sweep_does_only_what_no_other_leg_does(mono, tmp_path, moved, tests_dir, check):
-    repo, base = mono
-    if tests_dir:
-        base = with_root_tests(repo)
-    head = change(repo, {p: "x = 2\n" for p in ("packages/lib/lib.py", *moved)})
-    out = run_plan_sh(repo, head, [(base, "success")], tmp_path)
-    want = [] if check is None else [{"name": "lib", "path": "packages/lib", "check": check, "contract": ""}]
-    assert json.loads(out["sweeps"]) == want
-
-
 def pulled(tmp: Path, base: str, head: str) -> dict:
     """run_plan_sh's extras for a pull request of head onto base."""
     body = tmp / "event.json"
@@ -3116,7 +3075,7 @@ def test_a_library_a_red_run_published_keeps_the_repo_suites_due(mono, tmp_path)
     assert (out["repo"], out["changed"]) == ('["suites"]', "a,b,lib")
 
 
-def test_a_root_uv_member_leaves_a_librarys_contract_to_its_sweep(mono, tmp_path):
+def test_a_library_change_under_a_root_uv_member_makes_no_repo_suites(mono, tmp_path):
     repo, _ = mono
     write(repo, {"pyproject.toml": project("root") + ROOT.replace("CLIENTS", "")})
     lock(repo, tmp_path / "dist")
@@ -3124,7 +3083,6 @@ def test_a_root_uv_member_leaves_a_librarys_contract_to_its_sweep(mono, tmp_path
     head = change(repo, {"packages/lib/lib.py": "x = 2\n"})
     out = run_plan_sh(repo, head, [(base, "success")], tmp_path)
     assert (out["repo"], out["changed"]) == ("", "lib")
-    assert [(m["check"], m["contract"]) for m in json.loads(out["sweeps"])] == [(["a", "b"], "lib,a,b")]
 
 
 @pytest.mark.parametrize(
@@ -3147,47 +3105,6 @@ def test_main_does_not_repeat_a_repo_leg_passed_on_this_very_tree(mono, tmp_path
     reasons = json.loads(out["plan"])["reasons"]
     for leg, key in (("suites", "repo_suites"), ("typecheck", "typecheck_all")):
         assert ("passed run 200" in reasons[key][0]) is (leg not in legs)
-
-
-@pytest.mark.parametrize(
-    "red, check, contract",
-    [("", ["a", "b"], "lib,a"), ("mypy", ["b"], ""), ("contract", [], "a"), ("", [], "")],
-)
-def test_a_sweep_type_checks_its_args_and_runs_the_contract_suite_for_those_named(mono, tmp_path, red, check, contract):
-    repo, _ = mono
-    write(repo, {"mypy.ini": "[mypy]\n"})
-    with_root_tests(repo)
-    top = os.path.realpath(repo)
-    meta = {"workspace_root": top, "members": [{"name": n, "path": f"{top}/packages/{n}"} for n in ("lib", "a", "b")]}
-    log = tmp_path / "log"
-    shim = tmp_path / "bin" / "uv"
-    shim.parent.mkdir()
-    shim.write_text(f"""#!/bin/sh
-case "$*" in
-  "workspace metadata"*) echo '{json.dumps(meta)}';;
-  sync*) mkdir -p .venv; echo sync >>"{log}";;
-  *"import xdist"*) exit 1;;
-  *"-m pytest"*) echo "pytest $CHANGED_MEMBERS" >>"{log}"; [ "$RED" != contract ];;
-  *mypy*) for a; do :; done; echo "mypy $a" >>"{log}"; [ "$RED" != mypy ];;
-esac
-""")
-    shim.chmod(0o755)
-    env = {
-        **ENV,
-        "PATH": f"{shim.parent}{os.pathsep}{ENV['PATH']}",
-        "HOME": str(tmp_path),
-        "GITHUB_STEP_SUMMARY": str(tmp_path / "sum"),
-        "RED": red,
-        "CHANGE_CONTRACT": contract,
-    }
-    r = subprocess.run(
-        [str(HERE / "library.sh"), "packages/lib", *check], cwd=repo, env=env, capture_output=True, text=True
-    )
-    assert (r.returncode != 0) == bool(red), r.stdout + r.stderr
-    ran = sorted(log.read_text().splitlines())
-    assert "sync" in ran
-    assert [l for l in ran if l.startswith("mypy")] == [f"mypy packages/{n}" for n in check]
-    assert [l for l in ran if l.startswith("pytest")] == ([f"pytest {contract}"] if contract else [])
 
 
 def jobs_plan(repo: Path, base: str, head: str, tmp: Path, *runs: tuple[str, list], red: bool = False, cancelled: str = "") -> dict:
@@ -3348,13 +3265,6 @@ def test_a_failed_suite_is_tested_again_whichever_label_the_run_holds(two, tmp_p
     head = run(repo, "git", "rev-parse", "HEAD").strip()
     out = jobs_plan(repo, base, head, tmp_path, (head, [suite("b", "failure")]), (branch, [suite("a"), suite("b")]))
     assert suites(out) == {"b"}
-
-
-def test_a_library_whose_suite_is_reused_is_still_swept(mono, tmp_path):
-    repo, base = mono
-    branch = change(repo, {"packages/lib/lib.py": "x = 2\n"})
-    out = jobs_plan(repo, base, branch, tmp_path, (branch, [suite("lib", job="library")]))
-    assert [m["name"] for m in json.loads(out["sweeps"])] == ["lib"]
 
 
 def test_an_unreadable_newer_run_lets_no_older_pass_answer(two, tmp_path):

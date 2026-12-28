@@ -6,6 +6,15 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: a change in a repo with many members waits less and holds a runner for less time (consumer: a household uv monorepo). The change pipeline's `sweep` leg is removed. It held a test unit for a mean 5.6 minutes on the monorepo's shared library (10 runs). Every product fault it reported was also failed by another leg of the same run; the rest were network faults, or tests that depended on the network or on chance.
+
+What no longer runs:
+
+- A dependent with no test leg is not type-checked against a changed library or relocked pin, though it may ship on it in the same run.
+- Where the repo root is a uv member, a library-only change no longer runs the root's tests, though the images that hold the library still build and deploy.
+
+Consumer must change: nothing.
+
 Need: a roll names a member the way its directory does (consumer: a household uv monorepo). `roll` takes a member's directory name as well as its own (`mail` for `mail-mcp`). A name two directories share is refused and lists both. Consumer must change: nothing.
 
 Fix: a Gradle test task that declares its inputs by glob was never selected by a change to them, so it stayed red while main was green (consumer: a household app). The change pipeline now reads a glob a build script names, when the directory before its first wildcard exists outside the module. A match tests that module only: not its users, and nothing ships. `**/*.java` or `META-INF/**` anchor nowhere and select nothing.
