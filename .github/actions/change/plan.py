@@ -47,6 +47,9 @@ GRADLE = ("settings.gradle*", "build.gradle*", "gradle.properties", "gradle/**")
 GRADLE += ("gradlew*", "build-logic/**", "buildSrc/**")
 # Its version catalog, whose moved entries test only the members whose scripts name them.
 CATALOG = "gradle/libs.versions.toml"
+# A glob a script names, and the literal directory before its first wildcard: without one
+# (**/*.so, META-INF/** that is no directory here) it names no input.
+WATCHED = re.compile(r"((?:[^/*?]+/)+)[^/]*[*?]")
 SECTIONS = {"versions": "findVersion", "libraries": "find(?:Library|Dependency)"}
 SECTIONS |= {"plugins": "findPlugin", "bundles": "findBundle"}
 # A lookup the plan cannot follow: a computed alias, or a walk over the catalog.
@@ -537,6 +540,8 @@ class Member:
     # A Gradle include's script with the convention plugins it applies, and their paths.
     script: str | None = None
     applies: tuple[str, ...] = ()
+    # Globs its Gradle script names (a test task's inputs): a match tests it, never its users.
+    watches: tuple[str, ...] = ()
 
 
 def discover(
@@ -738,21 +743,37 @@ def discover(
             text = "\n".join([text, *(t for t, _, _ in conv)])
             # Its inputs: its build's included builds, and any path outside it that a literal
             # (no URL or coordinate) names from it, its build's root or a plugin's build.
-            near = {n for n, r in nested.items() if r == root} | {
-                posixpath.normpath(join(b, s))
+            named = [
+                (b, s)
                 for c in CODE.finditer(text)
                 if (s := c[1] or c[2]) and ":" not in s
                 for b in {d, root, *(top for _, top, _ in conv)}
-            }
+            ]
+            near = {n for n, r in nested.items() if r == root}
+            near |= {posixpath.normpath(join(b, s)) for b, s in named}
             # A CMakeLists.txt stands for its CMake project: the dir it builds.
             near = {dir_of(t) if name_of(t) == "CMakeLists.txt" else t for t in near}
+
+            def built(t: str, d: str = d, root: str = root) -> bool:
+                """t is the member's own, or its build's: other rules answer it."""
+                return within(t, d) or (
+                    within(t, root) and glob(rel(t, root) + "/" * (t in dirs), GRADLE)
+                )
+
             reads = tuple(
                 t + "/**" * (t in dirs)
                 for t in sorted(near)
-                if (t in known or t in dirs)
-                and not (within(t, d) or within(d, t))
-                and not (
-                    within(t, root) and glob(rel(t, root) + "/" * (t in dirs), GRADLE)
+                if (t in known or t in dirs) and not (within(d, t) or built(t))
+            )
+            watches = tuple(
+                sorted(
+                    {
+                        posixpath.normpath(join(b, s))
+                        for b, s in named
+                        if (w := WATCHED.match(s))
+                        and (at := posixpath.normpath(join(b, w[1]))) in dirs
+                        and not built(at)
+                    }
                 )
             )
             uses = re.findall(
@@ -775,6 +796,7 @@ def discover(
                     deps,
                     script=text,
                     applies=tuple(p for _, _, p in conv),
+                    watches=watches,
                 ),
             )
 
@@ -1213,7 +1235,8 @@ def plan(
         ]
         why = [f"pin {p}" for p in pins if within(m.path, dir_of(p))]
         carried = False  # its set moved only in pins a workspace dependency declares
-        tests = [f"reads {p}" for p in cap([p for p in paths if glob(p, m.reads)])]
+        globs = m.reads + m.watches
+        tests = [f"reads {p}" for p in cap([p for p in paths if glob(p, globs)])]
         if m.toolchain == "pnpm":
             # pnpm has no lock-aware selector, so a workspace lock marks every package.
             if m.lock != m.path and join(m.lock, "pnpm-lock.yaml") in paths:
@@ -1385,6 +1408,13 @@ def plan(
                 if not quick
                 else "checks only: main's run tests it",
             )
+        # Tested for a glob it watches and unchanged for its users: none of them is reached
+        # through it, which a reused pass (lib.sh tested) reads from `dependents`.
+        watched = bool(
+            (b := base_for[m])
+            and m not in changed_in(b)
+            and any(glob(p, m.watches) for p in diff(repo, b, head))
+        )
         if why:
             reasons[m.name] = list(why)
         if ship:
@@ -1418,6 +1448,7 @@ def plan(
                     o.name
                     for o in members
                     if o is not m and o.lock == m.lock and norm(m.name) in o.deps
+                    if not watched
                 ],
                 # The members that ship it, so ship only once it passed. Never a dependency
                 # group's user: mcp-common's tests mount servers that use it, so each waited.
