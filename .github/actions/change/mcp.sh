@@ -22,7 +22,7 @@ release() {  # <name>: the wheels in $out, onto this host and then the index
   local server version locks live w
   server=$(basename "$(cd "$dir" && pwd -P)") version=$(<"$out/version")
   export TWINE_PASSWORD
-  [ -n "${TWINE_PASSWORD:-}" ] || index_password
+  [ -n "${TWINE_PASSWORD:-}" ] || index_password || die "no password for the index, so nothing is released"
   # A re-run of an older run, or a roll beside a newer push, must never roll this host's
   # server back; the same version releases again harmlessly. A release is named
   # <version>-<hash>. The check and the release hold the server's host lock, as image.sh does.
@@ -122,4 +122,4 @@ whl=$(echo "$out/dist/$(tr - _ <<<"$name")-$version-"*.whl)
 [ -f "$whl" ] || die "no wheel for $name $version in $out/dist"
 python3 "$here/pin_wheel.py" "$whl" "$out/pins" "https://github.com/$slug/commit/$sha" "$out/pins.lock"
 echo "$version" >"$out/version"
-[ "$phase" = build ] || release "$name"
+if [ "$phase" != build ]; then release "$name"; fi

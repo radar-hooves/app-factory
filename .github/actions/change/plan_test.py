@@ -3549,12 +3549,14 @@ echo "$phase $name end" >>"$T/events"
 """
 
 
-def releasing_group(tmp: Path, names: str, env: dict[str, str] | None = None, waits: str = "") -> subprocess.Popen:
+def releasing_group(
+    tmp: Path, names: str, env: dict[str, str] | None = None, waits: str = "", command: str = ""
+) -> subprocess.Popen:
     action = tmp / "action"
     shutil.copytree(HERE, action, ignore=shutil.ignore_patterns("__pycache__"))
     (action / "mcp.sh").write_text(MCP)
     (action / "wait.sh").write_text('#!/bin/sh\necho "wait $1" >>"$T/events"\n[ "$1" != b ]\n')
-    (action / "command.sh").write_text('#!/bin/sh\necho "test $(basename "$1")" >>"$T/events"\n')
+    (action / "command.sh").write_text(command or '#!/bin/sh\necho "test $(basename "$1")" >>"$T/events"\n')
     for f in ("mcp.sh", "wait.sh", "command.sh"):
         (action / f).chmod(0o755)
     repo = tmp / "g"
@@ -3636,6 +3638,30 @@ def test_a_cancelled_group_leaves_no_release_running_and_prints_what_each_said(t
         assert not Path(f"/proc/{pid}").exists() or Path(f"/proc/{pid}/stat").read_text().split()[2] == "Z"
 
 
+def test_a_release_that_ended_while_a_member_tested_is_shipped_when_the_group_is_cancelled(tmp_path):
+    (tmp_path / "go-a").touch()
+    slow = '#!/bin/sh\necho "test $(basename "$1")" >>"$T/events"\n[ "$(basename "$1")" = a ] || sleep 3\n'
+    p = releasing_group(tmp_path, "ab", command=slow)
+    until(tmp_path, "release a end")
+    until(tmp_path, "test b")
+    time.sleep(0.3)
+    p.send_signal(signal.SIGTERM)  # taken once b's test returns, before anything reaps a
+    out = p.communicate(timeout=60)[0]
+    assert p.returncode != 0 and "(cut off)" not in out, out
+    assert (tmp_path / "env").read_text().splitlines()[-1] == "SHIPPED=a"
+
+
+def test_a_group_with_no_index_password_releases_nothing_and_tests_every_member(tmp_path):
+    (tmp_path / "keyring").write_text("#!/bin/sh\nexit 1\n")
+    (tmp_path / "sleep").write_text("#!/bin/sh\n")
+    for f in ("keyring", "sleep"):
+        (tmp_path / f).chmod(0o755)
+    p = releasing_group(tmp_path, "ab", {"CHANGE_INDEX_PASSWORD_FILE": "", "PATH": f"{tmp_path}{os.pathsep}{ENV['PATH']}"})
+    out = p.communicate(timeout=60)[0]
+    assert p.returncode == 1 and "2 failed: a b" in out, out
+    assert "test b" in events(tmp_path) and not [e for e in events(tmp_path) if e.startswith("release")]
+
+
 def test_mcp_sh_in_two_halves_releases_what_it_releases_whole(tmp_path):
     repo = tmp_path / "s"
     backend = '[build-system]\nrequires = ["uv_build>=0.9,<1"]\nbuild-backend = "uv_build"\n'
@@ -3662,6 +3688,13 @@ def test_mcp_sh_in_two_halves_releases_what_it_releases_whole(tmp_path):
                            env={**env, **more}, capture_output=True, text=True)  # fmt: skip
         assert r.returncode == 0, r.stdout + r.stderr
 
+    (tmp_path / "keyring").write_text("#!/bin/sh\nexit 1\n")
+    (tmp_path / "sleep").write_text("#!/bin/sh\n")
+    for f in ("keyring", "sleep"):
+        (tmp_path / f).chmod(0o755)
+    r = subprocess.run(["bash", str(HERE / "mcp.sh"), "servers/one", "one-mcp", head], cwd=repo,
+                       env={**env, "CHANGE_INDEX_PASSWORD_FILE": ""}, capture_output=True, text=True)  # fmt: skip
+    assert r.returncode != 0 and not (tmp_path / "released").exists(), r.stdout + r.stderr
     mcp()
     mcp("build", CHANGE_OUT=str(tmp_path / "out"))
     assert not run(repo, "git", "status", "--porcelain")

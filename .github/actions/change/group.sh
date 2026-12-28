@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A group leg: several members run one after another on one runner (plan.sh's `groups`), each
+# A group leg: several members share one runner, tested in turn (plan.sh's `groups`), each
 # its own test leg and, on a shipping run, its own wait and deploy. An MCP server's release, a
 # restart and a hold it only waits on, runs behind the members that follow it, CHANGE_RELEASES
 # (two) at a time, and prints as its own group once it ends. A member that fails never
@@ -14,19 +14,6 @@ ship=${SHIP:-false} releases=${CHANGE_RELEASES:-2} green=() red=() names=()
 CHANGE_FLAKE_ROOTS=$(mktemp -d) GRADLE_PASSED=$(mktemp) wheels=$(mktemp -d)
 export CHANGE_FLAKE_ROOTS GRADLE_PASSED
 declare -A done_rc=() bad=() out=() releasing=()  # releasing: pid => member
-# However the leg ends, no release it started outlives it, and what each had said is printed.
-halt() {
-  local pid
-  for pid in "${!releasing[@]}"; do kill "$pid" 2>/dev/null || true; done
-  wait
-  for pid in "${!releasing[@]}"; do
-    printf '::group::release %s (cut off)\n' "${releasing[$pid]}"
-    cat "$wheels/${releasing[$pid]}/log"
-    echo "::endgroup::"
-  done
-  rm -rf "$CHANGE_FLAKE_ROOTS" "$GRADLE_PASSED" "$wheels"
-}
-trap halt EXIT
 shipped() {  # <name>: it is out; SHIPPED keeps the group's order
   local n list=()
   out[$1]=1
@@ -48,6 +35,20 @@ reap() {  # each release that has ended: its log, whole, and its verdict
     if [ "$rc" = 0 ]; then shipped "$n"; else bad[$n]=1; fi
   done
 }
+# However the leg ends, no release it started outlives it, and what each had said is printed.
+halt() {
+  local pid
+  reap  # one that ended while a member was still testing is out, not cut off
+  for pid in "${!releasing[@]}"; do kill "$pid" 2>/dev/null || true; done
+  wait
+  for pid in "${!releasing[@]}"; do
+    printf '::group::release %s (cut off)\n' "${releasing[$pid]}"
+    cat "$wheels/${releasing[$pid]}/log"
+    echo "::endgroup::"
+  done
+  rm -rf "$CHANGE_FLAKE_ROOTS" "$GRADLE_PASSED" "$wheels"
+}
+trap halt EXIT
 # `-` for no base: read's tab IFS folds an empty field into its neighbour.
 rows=$(jq -r '.[] | [.name, (.path | if . == "" then "." end), .toolchain, .test, .deploy, .deploy_now,
   .workers, (.base // "-"), (.fast // false), (.select // "" | if . == "" then "-" end), ((.waits + .pwaits) | join(" "))] | @tsv' <<<"$MEMBERS")
