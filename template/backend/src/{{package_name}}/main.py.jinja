@@ -385,7 +385,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # holds a running task and memory streams, not serialisable state, so it can
     # never leave the process that owns it. Single-worker would fix /mcp but throw
     # away the pool the human /api + SPA surface needs; proxy stickiness is
-    # cross-repo and still drops sessions on worker recycle (max_requests).
+    # cross-repo and still drops sessions when a worker restarts.
     # Stateless mode removes the coupling entirely — a fresh transport per request,
     # no session to lose — and is correct here because the embedded /mcp is a
     # request/response tool surface: no cross-request session state, no
