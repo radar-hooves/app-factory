@@ -864,6 +864,17 @@ def discover(
     return [m for m in members if not glob(m.path, skip)], change
 
 
+def rolled_member(members: list[Member], want: str) -> str:
+    """The member a roll names: by its name, else by its directory's, when one has it."""
+    if any(m.name == want for m in members):
+        return want
+    hits = sorted(m.name for m in members if name_of(m.path) == want)
+    if len(hits) == 1:
+        return hits[0]
+    why = f"is ambiguous: {hits}" if hits else "names no member"
+    raise SystemExit(f"plan: --roll {want!r} {why}")
+
+
 def plan(
     repo: str,
     head: str,
@@ -889,9 +900,7 @@ def plan(
     names = {m.name for m in members}
     rolled = {r.strip() for r in roll.split(",") if r.strip()}
     every = rolled == {"all"}
-    rolled = names if every else rolled
-    if rolled - names:
-        raise SystemExit(f"plan: --roll names no member: {sorted(rolled - names)}")
+    rolled = names if every else {rolled_member(members, r) for r in sorted(rolled)}
     by_depth = sorted(members, key=lambda m: -len(m.path))
     lock_dirs = {m.lock for m in members if m.lock is not None} | {""}
 
@@ -1545,7 +1554,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--repo", required=True)
     ap.add_argument("--head", required=True)
     ap.add_argument("--base", action="append", default=[], help="SHA, or member=SHA")
-    ap.add_argument("--roll", default="", help="'all' or a comma list of member names")
+    ap.add_argument("--roll", default="", help="'all' or a comma list of member or directory names")
     ap.add_argument(
         "--source",
         action="append",

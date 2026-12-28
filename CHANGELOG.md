@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: a roll names a member the way its directory does (consumer: a household uv monorepo). `roll` takes a member's directory name as well as its own (`mail` for `mail-mcp`). A name two directories share is refused and lists both. Consumer must change: nothing.
+
 Fix: a Gradle test task that declares its inputs by glob was never selected by a change to them, so it stayed red while main was green (consumer: a household app). The change pipeline now reads a glob a build script names, when the directory before its first wildcard exists outside the module. A match tests that module only: not its users, and nothing ships. `**/*.java` or `META-INF/**` anchor nowhere and select nothing.
 
 Consumer must change: nothing for a Gradle module. A uv or pnpm member whose tests read another member's files declares them in `[tool.change] reads` (`package.json`'s `change.reads`), as before.

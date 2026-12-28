@@ -2003,6 +2003,38 @@ def test_roll_without_a_base_selects_only_the_roll(mono):
     assert p["legs"] == ["a"] and shipped(p) == ["a"] and not p["repo_suites"]
 
 
+def two_dirs(repo: Path) -> str:
+    """Members named apart from their directories, two of which are called `maps`."""
+    dirs = {"servers/mail": "mail-mcp", "servers/maps": "maps-mcp", "tools/maps": "maps-cli"}
+    write(repo, {f"{d}/pyproject.toml": project(n) for d, n in dirs.items()})
+    write(repo, {"pyproject.toml": '[tool.uv.workspace]\nmembers = ["servers/*", "tools/*"]\n'})
+    return commit(repo)
+
+
+@pytest.mark.parametrize(
+    "roll, legs",
+    [
+        ("mail", ["mail-mcp"]),
+        ("mail-mcp", ["mail-mcp"]),
+        ("maps-cli, mail", ["mail-mcp", "maps-cli"]),
+        ("all", ["mail-mcp", "maps-mcp", "maps-cli"]),
+    ],
+)
+def test_a_roll_takes_a_members_name_or_its_directorys(tmp_path, roll, legs):
+    init(repo := tmp_path / "repo", {})
+    assert plan(repo, two_dirs(repo), roll=roll)["legs"] == legs
+
+
+@pytest.mark.parametrize(
+    "roll, why",
+    [("maps", r"'maps' is ambiguous: \['maps-cli', 'maps-mcp'\]"), ("mail,nope", "'nope' names no member")],
+)
+def test_a_roll_that_names_no_one_member_is_refused(tmp_path, roll, why):
+    init(repo := tmp_path / "repo", {})
+    with pytest.raises(SystemExit, match=why):
+        plan(repo, two_dirs(repo), roll=roll)
+
+
 @pytest.mark.parametrize("bad", ["deadbeef", "a=deadbeef"])
 def test_a_base_that_names_nothing_is_fatal(mono, bad):
     repo, head = mono
@@ -2024,8 +2056,6 @@ def test_per_member_base_and_roll(mono):
     assert plan(repo, head, mid, f"a={base}")["legs"] == ["a", "b"]
     assert plan(repo, head, f"a={head}", f"b={head}")["legs"] == ["emb", "lib"]
     assert plan(repo, head, head, roll="lib")["legs"] == ["lib"]
-    with pytest.raises(SystemExit):
-        plan(repo, head, head, roll="nope")
 
 
 def no_rollback(repo: Path, live: str, sha: str) -> subprocess.CompletedProcess:
