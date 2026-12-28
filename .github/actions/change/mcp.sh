@@ -41,6 +41,7 @@ release() {  # <name>: the wheels in $out, onto this host and then the index
   for w in "$out"/dist/*.whl; do
     upload "$w" || die "$server is live here but $(basename "$w") did not publish"
   done
+  [ -z "${CHANGE_SHIPPED:-}" ] || shipped "$1"
 }
 if [ "$phase" = release ]; then
   dir=${1:-.} out=$CHANGE_OUT

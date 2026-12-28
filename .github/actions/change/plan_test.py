@@ -3543,7 +3543,9 @@ case $phase in
     until [ -e "$T/go-$name" ]; do sleep 0.02; done
     kill $!
     echo "release $name line 2"
-    [[ " $RELEASE_RED " != *" $name "* ]] || { echo "$phase $name end" >>"$T/events"; exit 1; } ;;
+    [[ " $RELEASE_RED " != *" $name "* ]] || { echo "$phase $name end" >>"$T/events"; exit 1; }
+    . "$(dirname "$0")/lib.sh"
+    shipped "$name" ;;
 esac
 echo "$phase $name end" >>"$T/events"
 """
@@ -3624,31 +3626,18 @@ def test_a_groups_releases_that_fail_are_each_named_and_stop_no_other(tmp_path):
     assert "release c start" not in seen and "release a line 2" in out
 
 
-def test_a_cancelled_group_leaves_no_release_running_and_prints_what_each_said(tmp_path):
+def test_a_signalled_group_leaves_no_release_running_and_prints_what_each_said(tmp_path):
     p = releasing_group(tmp_path, "abcd")
     for e in ("release a start", "release b start", "build c end"):
         until(tmp_path, e)
     time.sleep(0.3)
-    p.send_signal(signal.SIGTERM)  # the group's shell alone
+    p.send_signal(signal.SIGTERM)  # to group.sh itself, which halts; a runner's cancel never does this
     out = p.communicate(timeout=60)[0]
     assert p.returncode != 0
-    assert "release a line 1" in out and "release b line 1" in out and "(cut off)" in out
+    assert "release a line 1" in out and "release b line 1" in out and "::group::release a" in out
     assert "release c start" not in events(tmp_path)
     for pid in (tmp_path / "children").read_text().split():
         assert not Path(f"/proc/{pid}").exists() or Path(f"/proc/{pid}/stat").read_text().split()[2] == "Z"
-
-
-def test_a_release_that_ended_while_a_member_tested_is_shipped_when_the_group_is_cancelled(tmp_path):
-    (tmp_path / "go-a").touch()
-    slow = '#!/bin/sh\necho "test $(basename "$1")" >>"$T/events"\n[ "$(basename "$1")" = a ] || sleep 3\n'
-    p = releasing_group(tmp_path, "ab", command=slow)
-    until(tmp_path, "release a end")
-    until(tmp_path, "test b")
-    time.sleep(0.3)
-    p.send_signal(signal.SIGTERM)  # taken once b's test returns, before anything reaps a
-    out = p.communicate(timeout=60)[0]
-    assert p.returncode != 0 and "(cut off)" not in out, out
-    assert (tmp_path / "env").read_text().splitlines()[-1] == "SHIPPED=a"
 
 
 def test_a_group_with_no_index_password_releases_nothing_and_tests_every_member(tmp_path):
@@ -3662,43 +3651,133 @@ def test_a_group_with_no_index_password_releases_nothing_and_tests_every_member(
     assert "test b" in events(tmp_path) and not [e for e in events(tmp_path) if e.startswith("release")]
 
 
-def test_mcp_sh_in_two_halves_releases_what_it_releases_whole(tmp_path):
-    repo = tmp_path / "s"
+def servers(tmp: Path, names: str) -> tuple[Path, str, dict[str, str]]:
+    """A uv workspace of MCP servers mcp.sh releases for real, their host release and index upload
+    stubbed: the repo, its head and the environment."""
+    repo = tmp / "s"
     backend = '[build-system]\nrequires = ["uv_build>=0.9,<1"]\nbuild-backend = "uv_build"\n'
-    wheel(tmp_path / "dist", "1.0")
-    init(repo, {
-        "pyproject.toml": '[tool.uv.workspace]\nmembers = ["servers/*"]\n',
-        "servers/one/pyproject.toml": project("one-mcp", "dep", extra=backend),
-        "servers/one/src/one_mcp/__init__.py": "",
-        "servers/one/server_config.json": "{}\n",
-    })  # fmt: skip
-    lock(repo, tmp_path / "dist")
+    wheel(tmp / "dist", "1.0")
+    files = {"pyproject.toml": '[tool.uv.workspace]\nmembers = ["servers/*"]\n'}
+    for n in names:
+        files |= {
+            f"servers/{n}/pyproject.toml": project(f"{n}-mcp", "dep", extra=backend),
+            f"servers/{n}/src/{n}_mcp/__init__.py": "",
+            f"servers/{n}/server_config.json": "{}\n",
+        }
+    init(repo, files)
+    lock(repo, tmp / "dist")
     head = commit(repo)
-    release = tmp_path / "release"
-    release.write_text('#!/bin/sh\necho "$1 $(basename "$2")" >>"$T/released"\n')
-    release.chmod(0o755)
-    (tmp_path / "uvx").write_text("#!/bin/sh\nexit 0\n")
-    (tmp_path / "uvx").chmod(0o755)
-    env = {**ENV, "T": str(tmp_path), "PATH": f"{tmp_path}{os.pathsep}{ENV['PATH']}", "CHANGE_MCP_RELEASE": str(release),
-           "CHANGE_INDEX_URL": "u", "CHANGE_INDEX_USER": "p", "CHANGE_INDEX_PASSWORD_FILE": str(release),
-           "CHANGE_LOCKS": str(tmp_path), "GITHUB_REPOSITORY": "o/r"}  # fmt: skip
+    stubs = {
+        "release": 'echo "$1 $(basename "$2")" >>"$T/released"',
+        "uvx": 'echo "uploaded $(basename "${@: -1}" | cut -d_ -f1)" >>"$T/events"',
+    }
+    for name, body in stubs.items():
+        (tmp / name).write_text(f"#!/bin/bash\n{body}\n")
+        (tmp / name).chmod(0o755)
+    (tmp / "password").write_text("pw")
+    env = {**ENV, "T": str(tmp), "PATH": f"{tmp}{os.pathsep}{ENV['PATH']}", "CHANGE_MCP_RELEASE": str(tmp / "release"),
+           "CHANGE_INDEX_URL": "u", "CHANGE_INDEX_USER": "p", "CHANGE_INDEX_PASSWORD_FILE": str(tmp / "password"),
+           "CHANGE_LOCKS": str(tmp), "GITHUB_REPOSITORY": "o/r", "GITHUB_ENV": str(tmp / "env")}  # fmt: skip
+    return repo, head, env
 
-    def mcp(*args: str, **more: str) -> None:
-        r = subprocess.run(["bash", str(HERE / "mcp.sh"), "servers/one", "one-mcp", head, *args], cwd=repo,
-                           env={**env, **more}, capture_output=True, text=True)  # fmt: skip
-        assert r.returncode == 0, r.stdout + r.stderr
+
+def descendants(pid: int) -> list[int]:
+    parents = {}
+    for stat in Path("/proc").glob("[0-9]*/stat"):
+        try:
+            parents[int(stat.parent.name)] = int(stat.read_text().rpartition(")")[2].split()[1])
+        except OSError:
+            pass
+    found = [pid]
+    for p in found:
+        found += [c for c, parent in parents.items() if parent == p]
+    return found[1:]
+
+
+def test_a_server_that_is_out_is_in_shipped_when_the_runner_cancels_the_leg(tmp_path):
+    repo, head, env = servers(tmp_path, "ab")
+    action = tmp_path / "action"
+    shutil.copytree(HERE, action, ignore=shutil.ignore_patterns("__pycache__"))
+    (action / "command.sh").write_text(
+        '#!/bin/sh\necho "test $(basename "$1")" >>"$T/events"\n[ "$(basename "$1")" = a ] || sleep 60\n'
+    )
+    members = [
+        {"name": f"{n}-mcp", "path": f"servers/{n}", "toolchain": "command", "test": True, "fast": False,
+         "deploy": "mcp", "deploy_now": True, "workers": 2, "waits": [], "pwaits": []}
+        for n in "ab"
+    ]  # fmt: skip
+    # The step's shell, as a runner holds it: group.sh is its child, and only it is signalled.
+    step = tmp_path / "step.sh"
+    step.write_text(f'bash "{action}/group.sh" >"{tmp_path}/log" 2>&1\ntrue\n')
+    p = subprocess.Popen(
+        ["bash", "-e", str(step)], cwd=repo,
+        env={**env, "MEMBERS": json.dumps(members), "HEAD_SHA": head, "SHIP": "true"},
+    )  # fmt: skip
+    tree = []
+    try:
+        until(tmp_path, "uploaded a")
+        until(tmp_path, "test b")
+        time.sleep(1)
+        tree = descendants(p.pid)
+        p.send_signal(signal.SIGINT)
+        time.sleep(0.5)
+        p.send_signal(signal.SIGTERM)
+        p.wait(timeout=30)
+        assert (tmp_path / "env").read_text().splitlines()[-1] == "SHIPPED=a-mcp"
+    finally:
+        for pid in tree:  # the runner's last step: the whole tree
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        p.kill()
+
+
+def test_members_shipping_at_once_each_write_a_line_that_holds_the_last_in_group_order(tmp_path):
+    names = [f"m{i:02}" for i in range(40)]
+    (tmp_path / ".order").write_text("".join(f"{n}\n" for n in names))
+    script = f'. {HERE}/lib.sh; for n in {" ".join(reversed(names))}; do shipped "$n" & done; wait'
+    subprocess.run(
+        ["bash", "-c", script], check=True,
+        env={**ENV, "CHANGE_SHIPPED": str(tmp_path), "GITHUB_ENV": str(tmp_path / "env")},
+    )  # fmt: skip
+    lines = [line.removeprefix("SHIPPED=").split() for line in (tmp_path / "env").read_text().splitlines()]
+    assert len(lines) == 40 and lines[-1] == names
+    for before, after in zip(lines, lines[1:]):
+        assert set(before) < set(after) and after == sorted(after)
+
+
+@pytest.mark.parametrize("releases", ["0", "-1", "two"])
+def test_a_group_refuses_to_release_fewer_than_one_at_a_time(tmp_path, releases):
+    p = releasing_group(tmp_path, "a", {"CHANGE_RELEASES": releases})
+    out = p.communicate(timeout=60)[0]
+    assert p.returncode == 1 and "CHANGE_RELEASES must be 1 or more" in out and not events(tmp_path)
+
+
+def test_mcp_sh_in_two_halves_releases_what_it_releases_whole(tmp_path):
+    repo, head, env = servers(tmp_path, "a")
+
+    def mcp(*args: str, **more: str) -> subprocess.CompletedProcess:
+        return subprocess.run(["bash", str(HERE / "mcp.sh"), "servers/a", "a-mcp", head, *args], cwd=repo,
+                              env={**env, **more}, capture_output=True, text=True)  # fmt: skip
 
     (tmp_path / "keyring").write_text("#!/bin/sh\nexit 1\n")
     (tmp_path / "sleep").write_text("#!/bin/sh\n")
     for f in ("keyring", "sleep"):
         (tmp_path / f).chmod(0o755)
-    r = subprocess.run(["bash", str(HERE / "mcp.sh"), "servers/one", "one-mcp", head], cwd=repo,
-                       env={**env, "CHANGE_INDEX_PASSWORD_FILE": ""}, capture_output=True, text=True)  # fmt: skip
+    r = mcp(CHANGE_INDEX_PASSWORD_FILE="")
     assert r.returncode != 0 and not (tmp_path / "released").exists(), r.stdout + r.stderr
-    mcp()
-    mcp("build", CHANGE_OUT=str(tmp_path / "out"))
+
+    def ok(*args: str, **more: str) -> None:
+        r = mcp(*args, **more)
+        assert r.returncode == 0, r.stdout + r.stderr
+
+    ok()
+    ok("build", CHANGE_OUT=str(tmp_path / "out"))
     assert not run(repo, "git", "status", "--porcelain")
     assert len((tmp_path / "released").read_text().splitlines()) == 1
-    mcp("release", CHANGE_OUT=str(tmp_path / "out"))
+    (tmp_path / ".order").write_text("a-mcp\n")
+    ok("release", CHANGE_OUT=str(tmp_path / "out"), CHANGE_SHIPPED=str(tmp_path))
     whole, halves = (tmp_path / "released").read_text().splitlines()
-    assert whole == halves and whole.startswith("one one_mcp-")
+    assert whole == halves and whole.startswith("a a_mcp-")
+    assert (tmp_path / "env").read_text() == "SHIPPED=a-mcp\n"

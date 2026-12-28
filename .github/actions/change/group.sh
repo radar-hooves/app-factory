@@ -13,15 +13,15 @@ need MEMBERS HEAD_SHA
 ship=${SHIP:-false} releases=${CHANGE_RELEASES:-2} green=() red=() names=()
 CHANGE_FLAKE_ROOTS=$(mktemp -d) GRADLE_PASSED=$(mktemp) wheels=$(mktemp -d)
 export CHANGE_FLAKE_ROOTS GRADLE_PASSED
-declare -A done_rc=() bad=() out=() releasing=()  # releasing: pid => member
-shipped() {  # <name>: it is out; SHIPPED keeps the group's order
-  local n list=()
-  out[$1]=1
-  for n in "${names[@]}"; do [ -z "${out[$n]:-}" ] || list+=("$n"); done
-  echo "SHIPPED=${list[*]}" >>"${GITHUB_ENV:-/dev/null}"
-}
+declare -A done_rc=() bad=() releasing=()  # releasing: pid => member
+[[ $releases =~ ^[1-9][0-9]*$ ]] || die "CHANGE_RELEASES must be 1 or more, not '$releases'"
 running() { jobs -rp | grep -c . || true; }
-reap() {  # each release that has ended: its log, whole, and its verdict
+report() {  # <name>: its release's log, whole
+  echo "::group::release $1"
+  cat "$wheels/$1/log"
+  echo "::endgroup::"
+}
+reap() {  # each release that has ended: its log and its verdict
   local pid n rc live
   live=" $(jobs -rp | tr '\n' ' ') "
   for pid in "${!releasing[@]}"; do
@@ -29,29 +29,27 @@ reap() {  # each release that has ended: its log, whole, and its verdict
     n=${releasing[$pid]} rc=0
     wait "$pid" || rc=$?
     unset "releasing[$pid]"
-    echo "::group::release $n"
-    cat "$wheels/$n/log"
-    echo "::endgroup::"
-    if [ "$rc" = 0 ]; then shipped "$n"; else bad[$n]=1; fi
+    report "$n"
+    [ "$rc" = 0 ] || bad[$n]=1
   done
 }
-# However the leg ends, no release it started outlives it, and what each had said is printed.
+# A leg that ends early (an error, a signal to this shell) stops its releases and prints what each
+# said. A runner's cancel signals only the step's shell and then kills the tree, so nothing here
+# runs: SHIPPED is written where a member ships (lib.sh), and the logs not yet printed are lost,
+# the host keeping its own record of each release.
 halt() {
   local pid
-  reap  # one that ended while a member was still testing is out, not cut off
   for pid in "${!releasing[@]}"; do kill "$pid" 2>/dev/null || true; done
   wait
-  for pid in "${!releasing[@]}"; do
-    printf '::group::release %s (cut off)\n' "${releasing[$pid]}"
-    cat "$wheels/${releasing[$pid]}/log"
-    echo "::endgroup::"
-  done
+  for pid in "${!releasing[@]}"; do report "${releasing[$pid]}"; done
   rm -rf "$CHANGE_FLAKE_ROOTS" "$GRADLE_PASSED" "$wheels"
 }
 trap halt EXIT
 # `-` for no base: read's tab IFS folds an empty field into its neighbour.
 rows=$(jq -r '.[] | [.name, (.path | if . == "" then "." end), .toolchain, .test, .deploy, .deploy_now,
   .workers, (.base // "-"), (.fast // false), (.select // "" | if . == "" then "-" end), ((.waits + .pwaits) | join(" "))] | @tsv' <<<"$MEMBERS")
+CHANGE_SHIPPED=$wheels/.shipped
+mkdir "$CHANGE_SHIPPED" && cut -f1 <<<"$rows" >"$CHANGE_SHIPPED/.order"
 gnames=() gpaths=()
 while IFS=$'\t' read -r name path toolchain test _; do
   [ "$toolchain" = gradle ] && [ "$test" = true ] || continue
@@ -107,7 +105,7 @@ while IFS=$'\t' read -r name path toolchain test deploy now workers base fast se
   reap
   if [ -n "$release" ]; then
     while [ "$(running)" -ge "$releases" ]; do wait -n || true; reap; done
-    TWINE_PASSWORD=$TWINE_PASSWORD CHANGE_OUT=$wheels/$name timeout 1200 \
+    TWINE_PASSWORD=$TWINE_PASSWORD CHANGE_OUT=$wheels/$name CHANGE_SHIPPED=$CHANGE_SHIPPED timeout 1200 \
       "$here/mcp.sh" "$path" "$name" "$HEAD_SHA" release >"$wheels/$name/log" 2>&1 &
     releasing[$!]=$name
   fi
