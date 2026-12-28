@@ -141,13 +141,9 @@ worker_connections = 1000
 # and FORWARDED_ALLOW_IPS is not consulted. Naming the proxy or an RFC1918 range
 # hands a caller any address it asserts. Gunicorn takes the empty string for [].
 forwarded_allow_ips = ""
-# Recycling a worker is a hygiene default, not a universal one. A service whose
-# worker holds process-local state a restart cannot rebuild — an unlocked vault
-# session, a supervised child process — comes back from a recycle unable to serve,
-# and it is the recycle rather than the load that breaks it. Setting both to 0
-# disables recycling; every other app leaves the default and never thinks about it.
-max_requests = int(os.getenv("GUNICORN_MAX_REQUESTS", "1000"))
-max_requests_jitter = int(os.getenv("GUNICORN_MAX_REQUESTS_JITTER", "100"))
+# No max_requests: at the limit a uvicorn worker stops accepting, then waits for
+# every open stream with no bound, so a one-worker app answers nothing until the
+# arbiter aborts it at `timeout` (measured 28/12/2026: up to 61 s).
 
 timeout = 60
 graceful_timeout = 30
@@ -156,7 +152,7 @@ keepalive = 2
 preload_app = True
 # reuse_port stays off. On, every worker gets its own SO_REUSEPORT listener and
 # the kernel resets whatever is queued on it when that worker exits, so each
-# max_requests recycle 502s the connections a cold SPA load has just opened,
+# worker exit 502s the connections a cold SPA load has just opened,
 # which SvelteKit renders as its 500 page. Measured 06/09/2026: two route chunks
 # reset within 3 ms of a worker closing its socket. Off, the master's one shared
 # socket is drained by the surviving workers.
@@ -209,8 +205,8 @@ def worker_int(worker) -> None:
 def on_exit(server) -> None:
     """Log final shutdown, then run app_hooks.on_exit if the app defines one.
 
-    Only the arbiter knows the application has ended (a worker cannot tell a
-    recycle from a shutdown), so an app supervising a child process ends it here.
+    Only the arbiter knows the application has ended (a worker cannot tell its own
+    restart from a shutdown), so an app supervising a child process ends it here.
     Guarded: a shutdown hook must never raise.
     """
     server.log.info("{{ project_name }} shutdown complete")

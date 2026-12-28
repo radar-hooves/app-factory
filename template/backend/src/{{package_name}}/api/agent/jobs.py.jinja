@@ -915,7 +915,7 @@ async def reconcile_orphaned_jobs(db_session_factory: sessionmaker[Session]) -> 
     that worker, so a stale heartbeat means no process will ever move the row
     out of `running` on its own. A LIVE job held by another worker keeps its
     heartbeat fresh and is never touched, whichever worker sweeps and
-    whenever — so a worker booting or recycling beside a running job leaves
+    whenever — so a worker booting beside a running job leaves
     it alone. Each job settled here reaches `app_hooks.agent_job_settled`.
     """
 
@@ -936,9 +936,7 @@ async def shutdown() -> None:
 
     Its CLIs cannot outlive it usefully — their stdout is this process's pipe
     — so each run ends now, recorded as the worker's shutdown rather than left
-    for a sweep to find stale. An app that starts long jobs keeps gunicorn's
-    worker recycling off (`GUNICORN_MAX_REQUESTS=0`, `gunicorn.conf.py`), so
-    this runs at a deploy rather than every thousand requests.
+    for a sweep to find stale.
     """
     for local in list(_runs.values()):
         local.shutting_down = True

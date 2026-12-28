@@ -117,9 +117,7 @@ every 60 s, on whichever worker claims the period, and settles a job whose
 heartbeat has gone stale as `failed` — never a live job another worker holds.
 A failed tick is logged and retried, so a worker boots with no database
 reachable. On
-shutdown a worker kills its own runs and settles them `failed`. An app that
-starts long jobs sets `GUNICORN_MAX_REQUESTS=0` (`gunicorn.conf.py`), or a
-worker recycle ends its runs every thousand requests.
+shutdown a worker kills its own runs and settles them `failed`.
 
 ## Streaming
 

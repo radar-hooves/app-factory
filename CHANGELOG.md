@@ -6,6 +6,11 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Fix: a one-worker app stopped answering for up to a minute each time its worker reached 1,000 requests with a stream open (consumer: every stamped app). At `max_requests` uvicorn closes its listener and waits for open streams with no bound, sending no heartbeat, until gunicorn aborts it (`WORKER TIMEOUT`, a core dump) and forks another. `gunicorn.conf.py` no longer sets `max_requests` or its jitter, so a worker runs until the app stops. Measured on a stamped app, one worker: 60.4 to 60.7 s unanswered with a stream open and 1.3 to 1.5 s with none before, no unanswered request after. Recycling was added for no recorded leak; a stamped app's worker grew 12 KB per 1,000 requests over 60,000. Consumer must change, in this order:
+
+- Take the Copier update, regenerate `.template-parity.json` and deploy.
+- Then drop `GUNICORN_MAX_REQUESTS` and `GUNICORN_MAX_REQUESTS_JITTER` from compose files and tests; nothing reads them. Dropped before the deploy, they turn recycling back on.
+
 Need: an app's ruled lasting differences stop expiring (consumer: a household app). `variants.yaml` records 44 for it: its integer and string record keys, the files of the factory's database roles and other parts it has not taken, its own frame, its page titles and its import aliases. Consumer must change: take the Copier update, or write the entries into `.template-parity.json`, and delete the matching `.canonical-exceptions` lines.
 
 Need: one build served under two brands writes its own words into the page before first paint, and heads its settings groups with them (consumer: a household app, app-factory#312). `app_hooks.PAGE_VALUES` is written into the served page's head as one escaped `<meta name content>` per entry. A stamped app's `src/lib/settings/app.ts` may export `settingsGroupLabels`, which `SettingsPage` (`@poodle64/ui` 2026.12.38) takes as `groupLabels`. A shell or manifest written with an app's words or name carries an ETag of what is sent, so it revalidates to a 304. An app with neither is served as before. Consumer must change: take the Copier update, regenerate `.template-parity.json` and take `@poodle64/ui` 2026.12.38; an app that wrote its own words into the page in `main.py` moves them to `PAGE_VALUES` and drops its edit and exception.
