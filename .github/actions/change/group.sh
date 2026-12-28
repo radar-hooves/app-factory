@@ -34,9 +34,9 @@ reap() {  # each release that has ended: its log and its verdict
   done
 }
 # A leg that ends early (an error, a signal to this shell) stops its releases and prints what each
-# said. A runner's cancel signals only the step's shell and then kills the tree, so nothing here
-# runs: SHIPPED is written where a member ships (lib.sh), and the logs not yet printed are lost,
-# the host keeping its own record of each release.
+# said. A runner's cancel never reaches this shell, so nothing may rely on this: SHIPPED is written
+# where a member ships (lib.sh), and a log not yet printed may be lost, the host keeping its own
+# record of each release.
 halt() {
   local pid
   for pid in "${!releasing[@]}"; do kill "$pid" 2>/dev/null || true; done

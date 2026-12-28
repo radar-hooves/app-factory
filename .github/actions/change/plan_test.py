@@ -3725,7 +3725,7 @@ def test_a_server_that_is_out_is_in_shipped_when_the_runner_cancels_the_leg(tmp_
         p.wait(timeout=30)
         assert (tmp_path / "env").read_text().splitlines()[-1] == "SHIPPED=a-mcp"
     finally:
-        for pid in tree:  # the runner's last step: the whole tree
+        for pid in tree:  # as the runner's cleanup does at job end
             try:
                 os.kill(pid, signal.SIGKILL)
             except ProcessLookupError:
