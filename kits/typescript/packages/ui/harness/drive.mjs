@@ -3843,16 +3843,17 @@ for (const width of [375, 320]) {
 		const danger = sections.find((s) => s.dataset.tone === 'destructive');
 		const description = users.querySelector('header p');
 		const footer = users.querySelector('[data-slot="panel-footer"]');
+		const footerBox = footer.getBoundingClientRect();
+		const footerStyle = getComputedStyle(footer);
+		const action = footer.lastElementChild.getBoundingClientRect();
 		const line = parseFloat(getComputedStyle(description).lineHeight);
 		return {
 			descriptionHeight: description.getBoundingClientRect().height,
 			descriptionLine: line,
-			footerTop: footer.getBoundingClientRect().top,
+			footerTop: footerBox.top,
 			bodyBottom: users.querySelector('header').nextElementSibling.getBoundingClientRect().bottom,
-			footerBorderTop: getComputedStyle(footer).borderTopWidth,
-			// Right-aligned: the last button's right edge is at the footer's
-			// edge, not its left one.
-			footerJustify: getComputedStyle(footer).justifyContent,
+			footerBorderTop: footerStyle.borderTopWidth,
+			actionRightInset: footerBox.right - action.right - parseFloat(footerStyle.paddingRight),
 			defaultBorder: getComputedStyle(users.querySelector('header')).borderBottomColor,
 			dangerBorder: getComputedStyle(danger.querySelector('header')).borderBottomColor,
 			dangerTitle: getComputedStyle(danger.querySelector('h2')).color,
@@ -3868,9 +3869,9 @@ for (const width of [375, 320]) {
 	check(
 		'settings: the footer sits below the body over a hairline, right-aligned',
 		panels.footerTop >= panels.bodyBottom - 0.5 &&
-			parseFloat(panels.footerBorderTop) > 0 &&
-			panels.footerJustify === 'flex-end',
-		`footer top ${panels.footerTop.toFixed(1)} vs body bottom ${panels.bodyBottom.toFixed(1)}, border ${panels.footerBorderTop}, justify ${panels.footerJustify}`
+			panels.footerBorderTop === '1px' &&
+			Math.abs(panels.actionRightInset) <= 0.5,
+		`footer top ${panels.footerTop.toFixed(1)} vs body bottom ${panels.bodyBottom.toFixed(1)}, border ${panels.footerBorderTop}, action ${panels.actionRightInset.toFixed(1)}px from right edge`
 	);
 	// A tone that resolved to the same colour is the dead affordance this package
 	// treats as worse than an absent one, and `border-destructive/25` compiling
