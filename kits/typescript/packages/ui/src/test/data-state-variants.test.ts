@@ -36,7 +36,7 @@ import { describe, expect, it } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { compile, distDir, walk } from './tailwind-probe';
+import { compile, distDir, ruleBlock, walk } from './tailwind-probe';
 import OverlayStates from './overlay-states.svelte';
 
 /**
@@ -110,24 +110,6 @@ function shippedVariants(): Map<string, string> {
 /** Attribute quoting is the compiler's business, not this gate's. */
 function normaliseQuotes(text: string): string {
 	return text.replace(/'/g, '"');
-}
-
-/** The emitted rule for `candidate`, brace-matched (custom variants nest). */
-function ruleBlock(css: string, candidate: string): string | null {
-	const pattern = [...candidate]
-		.map((char) => (/[\w-]/.test(char) ? char : `\\\\?\\${char}`))
-		.join('');
-	const start = new RegExp(`\\.${pattern}\\s*\\{`).exec(css);
-	if (!start) return null;
-	let depth = 0;
-	for (let i = start.index; i < css.length; i += 1) {
-		if (css[i] === '{') depth += 1;
-		else if (css[i] === '}') {
-			depth -= 1;
-			if (depth === 0) return css.slice(start.index, i + 1);
-		}
-	}
-	return null;
 }
 
 const shipped = shippedVariants();

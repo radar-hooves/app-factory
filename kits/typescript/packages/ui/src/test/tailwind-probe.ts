@@ -98,6 +98,21 @@ export function compile(candidates: string[], options: CompileOptions = {}): str
 	}
 }
 
+/** The emitted utility rule, including nested or flattened variant selectors. */
+export function ruleBlock(css: string, candidate: string): string | null {
+	const pattern = [...candidate]
+		.map((char) => (/[\w-]/.test(char) ? char : `\\\\?\\${char}`))
+		.join('');
+	const start = new RegExp(`\\.${pattern}(?=[:\\[,\\s{])[^{}]*\\{`).exec(css);
+	if (!start) return null;
+	let depth = 1;
+	for (let i = start.index + start[0].length; i < css.length; i += 1) {
+		if (css[i] === '{') depth += 1;
+		else if (css[i] === '}' && --depth === 0) return css.slice(start.index, i + 1);
+	}
+	return null;
+}
+
 /** The value of `prop` inside rule `.selector`, or null when the rule is absent. */
 export function declaration(css: string, selector: string, prop: string): string | null {
 	const escaped = selector.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');

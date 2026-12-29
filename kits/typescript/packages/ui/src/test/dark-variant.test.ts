@@ -19,37 +19,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { compile, distDir } from './tailwind-probe';
-
-/**
- * The rule text Tailwind emits for `candidate`, class-escaped, or null.
- *
- * Brace-matched rather than `[^}]*`, because a custom variant is emitted as
- * NESTED css — `.dark\:hidden { &:is(.dark *) { display: none } }` — so a
- * non-nesting pattern stops at the inner block's closing brace and reports the
- * variant selector missing from the very rule that carries it.
- */
-function ruleBlock(css: string, candidate: string): string | null {
-	// A class name in the output is CSS-escaped — `dark:hidden` is written
-	// `.dark\:hidden` — so each non-word character is matched with an OPTIONAL
-	// preceding backslash. Regex-escaping the candidate alone silently matches
-	// nothing and reads as "the utility generated no rule", which is the wrong
-	// diagnosis for the right symptom.
-	const pattern = [...candidate]
-		.map((char) => (/[\w-]/.test(char) ? char : `\\\\?\\${char}`))
-		.join('');
-	const start = new RegExp(`\\.${pattern}\\s*\\{`).exec(css);
-	if (!start) return null;
-	let depth = 0;
-	for (let i = start.index; i < css.length; i += 1) {
-		if (css[i] === '{') depth += 1;
-		else if (css[i] === '}') {
-			depth -= 1;
-			if (depth === 0) return css.slice(start.index, i + 1);
-		}
-	}
-	return null;
-}
+import { compile, distDir, ruleBlock } from './tailwind-probe';
 
 describe('the class-based dark variant', () => {
 	it('is declared by the shipped stylesheet, not left to the app', () => {
