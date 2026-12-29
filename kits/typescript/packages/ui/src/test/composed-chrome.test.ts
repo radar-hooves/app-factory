@@ -58,10 +58,8 @@ describe('AppDialog', () => {
 
 		await waitFor(() => {
 			expect(screen.getByTestId('dialog-open-changes')).toHaveTextContent('false');
+			expect(screen.queryByText('Harness dialog')).not.toBeInTheDocument();
 		});
-		// And the binding still moves — the two compose rather than replacing
-		// each other.
-		expect(screen.queryByText('Harness dialog')).not.toBeInTheDocument();
 	});
 });
 
