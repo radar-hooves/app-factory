@@ -11,9 +11,8 @@
 # nothing it reads differs from this push's, skips its test leg and ships on that test, whatever
 # else that run did. The repo's pre-commit job and its `repo typecheck` and `repo suites` legs skip on
 # a run that passed them on this very tree (lib.sh tested). Each reuse is in the plan's reasons.
-# Only a run that ships sweeps its libraries, each for what no other leg of the run does. On a run
-# that ships or lands, a changed library makes the repo suites due, over it and its dependents,
-# unless the repo root is a uv member.
+# Only a run that ships sweeps its libraries, each for what no other leg of the run does. A changed
+# library makes the repo suites due, over it and its dependents, unless the repo root is a uv member.
 # A pull request, or any other run that ships nothing, checks (plan.py --fast): its legs are
 # named `check <member>` and pass no tree on, so main's own run tests the member whole. A uv
 # member tests the files its change reaches (src/ or a flat layout); one it can select none for
@@ -158,11 +157,9 @@ else
   ! git -C "$repo" cat-file -e "$head:tests" 2>/dev/null || suite=true
   gate=$suite
   ! jq -e 'any(.members[]; .path == "" and .toolchain == "uv")' <<<"$known" >/dev/null || gate=false
-  due=false
-  [ "${#fast[@]}" -gt 0 ] || due=$gate
   # The repo suites check the contracts of changed_members: a published member's is among them.
-  plan=$(jq -c --argjson due "$due" '.libraries as $l
-    | [.members[] | select($due and ((.test and (.name | IN($l[]))) or (.library and (.name | IN($ARGS.positional[])))))] as $libs
+  plan=$(jq -c --argjson gate "$gate" '.libraries as $l
+    | [.members[] | select($gate and ((.test and (.name | IN($l[]))) or (.library and (.name | IN($ARGS.positional[])))))] as $libs
     | if $libs != [] then .repo_suites = true | .reasons.repo_suites += [$libs[] | "library " + .name] else . end
     | if .repo_suites then .changed_members |= (split(",") + $ARGS.positional + [$libs[] | .name, .dependents[]] | unique | join(",")) else . end' \
     --args "${planned_from[@]}" <<<"$plan")

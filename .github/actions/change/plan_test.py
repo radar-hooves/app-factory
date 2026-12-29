@@ -3094,17 +3094,38 @@ def pulled(tmp: Path, base: str, head: str) -> dict:
 
 
 @pytest.mark.parametrize(
-    "event, ref, due",
-    [("push", "refs/heads/main", True), ("workflow_dispatch", "refs/heads/x", True), ("pull_request", "", False)],
+    "event, ref",
+    [("push", "refs/heads/main"), ("workflow_dispatch", "refs/heads/x"), ("pull_request", "")],
     ids=["main", "landing", "pull-request"],
 )
-def test_a_changed_library_makes_the_repo_suites_due_over_its_dependents(mono, tmp_path, event, ref, due):
+def test_a_changed_library_makes_the_repo_suites_due_over_its_dependents(mono, tmp_path, event, ref):
     repo, _ = mono
     base = with_root_tests(repo)
     head = change(repo, {"packages/lib/lib.py": "x = 2\n"})
     extra = pulled(tmp_path, base, head) if event == "pull_request" else {"GITHUB_EVENT_NAME": event, "GITHUB_REF": ref}
     out = run_plan_sh(repo, head, [(base, "success")], tmp_path, **extra)
-    assert (out["repo"], out["changed"]) == (('["suites"]', "a,b,lib") if due else ("", "lib"))
+    assert (out["repo"], out["changed"]) == ('["suites"]', "a,b,lib")
+
+
+@pytest.mark.parametrize(
+    "dep, pin, expected",
+    [("ldep", True, ('["suites"]', "a,b,lib")), ("ldep", False, ('["suites"]', "a,b,lib")), ("dep", False, ("", "a"))],
+    ids=["library-manifest-and-lock", "lock-reaches-library", "lock-reaches-only-member"],
+)
+def test_a_pull_request_lock_change_runs_repo_suites_only_when_it_reaches_a_library(mono, tmp_path, dep, pin, expected):
+    repo, _ = mono
+    dist = tmp_path / "dist"
+    wheel(dist, "1.0", "ldep")
+    write(repo, {"packages/lib/pyproject.toml": project("lib", "ldep>=1")})
+    lock(repo, dist)
+    base = with_root_tests(repo)
+    if pin:
+        write(repo, {"packages/lib/pyproject.toml": project("lib", "ldep>=2")})
+    head = bump(repo, dist, dep)
+    paths = ("packages/lib/pyproject.toml", "uv.lock") if pin else ("uv.lock",)
+    assert planner.diff(str(repo), base, head) == paths
+    out = run_plan_sh(repo, head, [], tmp_path, **pulled(tmp_path, base, head))
+    assert (out["repo"], out["changed"]) == expected
 
 
 def test_a_library_a_red_run_published_keeps_the_repo_suites_due(mono, tmp_path):

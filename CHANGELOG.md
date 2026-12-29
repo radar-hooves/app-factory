@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Fix: pull requests run the repo suite for changed shared libraries and their dependents, including when a workspace relock selects the library (consumer: uv workspaces with root contract tests). Consumer must change: nothing.
+
 Fix: telemetry keeps ring on rustls 0.23.49 without pulling in AWS-LC's native build (consumer: desktop apps using the Rust kit). No app changes needed.
 
 Fix: Renovate updates the Tauri framework crates as one group and resolves their shared Cargo lock together (consumer: factory dependency updates).
