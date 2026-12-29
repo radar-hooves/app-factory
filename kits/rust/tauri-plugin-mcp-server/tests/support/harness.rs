@@ -81,7 +81,8 @@ pub fn builder() -> Builder<MockRuntime> {
 }
 
 pub fn context(identifier: &str, dir: &Path) -> tauri::Context<MockRuntime> {
-    // Err when already installed.
+    // Match telemetry's ring provider: AWS-LC failed to build on ARM.
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let mut context = mock_context(noop_assets());
     let config = context.config_mut();

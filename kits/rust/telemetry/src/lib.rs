@@ -625,6 +625,8 @@ fn exporter_noise_filter<S: 'static>() -> impl Filter<S> + 'static {
 /// It is a no-op once anything has installed one, which keeps the choice the
 /// application's wherever the application has made it.
 pub(crate) fn ensure_crypto_provider() {
+    // Keep ring for telemetry: the post-quantum advisory does not justify breaking the ARM build with AWS-LC.
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
 }
 
