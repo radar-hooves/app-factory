@@ -8,6 +8,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 Fix: telemetry keeps ring on rustls 0.23.49 without pulling in AWS-LC's native build (consumer: desktop apps using the Rust kit). No app changes needed.
 
+Fix: Renovate updates the Tauri framework crates as one group and resolves their shared Cargo lock together (consumer: factory dependency updates).
+
 Fix: the UI browser gate measures the settings footer's right alignment instead of comparing Chromium's spelling for it, and finds the Language select by its accessible label instead of its former role (consumer: factory dependency updates). The CSS gate accepts both nested and flattened Tailwind selectors. The dialogue check waits for both the close callback and removal from the DOM, and the Find test confirms deletion only after the dialogue receives focus. Renovate no longer holds back Tailwind or bits-ui for these test failures. No app changes needed.
 
 Need: a run that ships many members holds its runners for less time (consumer: a household uv monorepo). A group leg no longer waits out each MCP server's release before it starts the next member. It builds the wheels in turn, then runs the release and upload behind the members that follow, two at a time (`CHANGE_RELEASES` in the runner's environment). Each member keeps its test, its waits, its failure by name and its rollback, and each release's log prints as its own `release <member>` group when it ends. On stub releases of measured lengths, a relock shipping 81 members takes half the runner minutes.
