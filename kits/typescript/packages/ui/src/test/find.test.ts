@@ -251,6 +251,7 @@ describe('focus when the page removes late', () => {
 		const button = screen.getByRole('button', { name: 'Remove Last year' });
 		await fireEvent.click(button);
 		const dialog = await screen.findByRole('alertdialog');
+		await waitFor(() => expect(dialog).toContainElement(document.activeElement as HTMLElement));
 		await fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
 		return button;
 	}
