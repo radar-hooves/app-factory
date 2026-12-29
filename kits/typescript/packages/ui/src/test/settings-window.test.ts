@@ -166,7 +166,7 @@ describe('SettingsWindow Escape', () => {
 	it('closes an open select first, and the window on the next', async () => {
 		location.hash = 'words';
 		open();
-		const trigger = screen.getByRole('button', { name: 'Language' });
+		const trigger = screen.getByLabelText('Language');
 		trigger.focus();
 		await fireEvent.keyDown(trigger, { key: 'Enter' });
 		await screen.findByRole('listbox');

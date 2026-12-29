@@ -85,7 +85,7 @@ export async function checkSettingsWindow({ engines, check, baseURL, PROBE, SETT
 			check(`${name}: a new tab starts at the top`, top === 0, `${top}`);
 
 			await show('words');
-			await page.getByRole('button', { name: 'Language' }).click();
+			await page.getByLabel('Language', { exact: true }).click();
 			await page.getByRole('listbox').waitFor();
 			await page.keyboard.press('Escape');
 			await page.getByRole('listbox').waitFor({ state: 'detached' });
