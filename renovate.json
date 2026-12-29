@@ -29,16 +29,6 @@
       "allowedVersions": "<9"
     },
     {
-      "description": "Tailwind CSS 4.3.3 breaks the kit's own variant tests: `dark:hidden` and every `data-*` shorthand variant compile to no rule at all under it (packages/ui `dark-variant.test.ts` and `data-state-variants.test.ts`, 6 failures; green on 4.3.2 with everything else equal, measured 02/11/2026 on an otherwise-clean main). Retires when a release compiles them again.",
-      "matchPackageNames": ["tailwindcss", "@tailwindcss/**"],
-      "allowedVersions": "<4.3.3"
-    },
-    {
-      "description": "bits-ui 2.20 leaves a closed dialog's title in the document, so @poodle64/ui's `AppDialog` fails `reports its own dismissal through onOpenChange` (composed-chrome.test.ts; 2.19.5 passes, 2.20.2 fails, nothing else changed, measured 02/11/2026). Retires when ui's dialog or bits-ui is reconciled.",
-      "matchPackageNames": ["bits-ui"],
-      "allowedVersions": "<2.20"
-    },
-    {
       "description": "sysinfo 0.40 changes `System::new` to return a `Result`, so the telemetry kit stops compiling (`expected &mut System, found &mut Result<System, Error>`, measured 02/11/2026; 0.39.6 compiles). A code change to the kit, not a routine bump: it ships as its own telemetry release. Renovate also reported an artifact error on it, since cargo resolved 0.40.1 inside the three-day wait.",
       "matchPackageNames": ["sysinfo"],
       "allowedVersions": "<0.40"
