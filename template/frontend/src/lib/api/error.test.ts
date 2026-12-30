@@ -82,6 +82,32 @@ describe('extractApiError', () => {
 		});
 	});
 
+	describe('a refused module', () => {
+		it.each(['read', 'write'])(
+			'says in a sentence that %s access is missing and how to pick it up',
+			(grade) => {
+				const info = extractApiError({
+					error: 'forbidden',
+					message: `You do not have ${grade} access to the energy module`,
+					details: { module: 'energy', grade }
+				});
+				expect(info).toEqual({
+					title: 'No access',
+					description: `You do not have ${grade} access to the energy module. If you were given access since you signed in, sign out and sign in again.`
+				});
+			}
+		);
+
+		it('leaves any other refusal as it was', () => {
+			const info = extractApiError({
+				error: 'forbidden',
+				message: 'That record is sealed',
+				details: { sealed_by: 'an owner' }
+			});
+			expect(info).toEqual({ title: 'That record is sealed', description: 'an owner' });
+		});
+	});
+
 	describe("FastAPI's 422 ValidationError[]", () => {
 		it('renders a single field error as a readable summary', () => {
 			const info = extractApiError({

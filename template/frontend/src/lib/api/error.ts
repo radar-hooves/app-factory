@@ -17,6 +17,8 @@
  *     `_build_error_response`) — including the structured `details` mapping,
  *     which the backend ships and a caller could otherwise only render as
  *     [object Object];
+ *   - a refused module (`forbidden` with `details.module` and `.grade`), which
+ *     reads as the message and how to pick up access given since sign-in;
  *   - the same envelope produced synthetically by client.ts's error normaliser
  *     for a network failure or a timeout, which is why it is the SAME shape:
  *     a call site cannot tell a real 503 from an unreachable API, and should
@@ -65,6 +67,13 @@ export function formatErrorDetails(details: unknown): string | undefined {
 	if (typeof d.detail === 'string') return d.detail;
 	const values = Object.values(d).filter((v) => typeof v === 'string' || typeof v === 'number');
 	return values.length > 0 ? values.join(', ') : undefined;
+}
+
+// The details `require_module` (backend entitlements.py) refuses with.
+function isModuleRefusal(details: unknown): boolean {
+	if (!details || typeof details !== 'object') return false;
+	const d = details as Record<string, unknown>;
+	return typeof d.module === 'string' && typeof d.grade === 'string';
 }
 
 /**
@@ -150,6 +159,15 @@ function extractFromBody(
 		: undefined;
 
 	if (typeof d.message === 'string') {
+		// A sign-in keeps the access it began with, so access given since reads as
+		// refused. Say so; a redirect would loop for a person who has none.
+		if (d.error === 'forbidden' && isModuleRefusal(d.details)) {
+			return {
+				title: 'No access',
+				description: `${d.message}. If you were given access since you signed in, sign out and sign in again.`
+			};
+		}
+
 		// The backend's full envelope. When it carries `details`, the message is
 		// the headline and the details are the specifics — keeping both, rather
 		// than dropping the structured half the backend went to the trouble of
