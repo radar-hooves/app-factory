@@ -86,7 +86,7 @@
 		"@poodle64/design-tokens": "workspace:*",
 		"@poodle64/ui": "workspace:*",
 		"@sveltejs/kit": "^3.0.0",
-		"@sveltejs/package": "^3.0.0",
+		"@sveltejs/package": "^4.0.0",
 		"@sveltejs/vite-plugin-svelte": "^7.1.2",
 		"@testing-library/jest-dom": "^8.0.0",
 		"@testing-library/svelte": "^5.4.2",
