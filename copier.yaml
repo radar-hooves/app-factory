@@ -321,7 +321,7 @@ _tasks:
   # already shipped it at the version the app is updating from (the app removed it),
   # or when the app tracks its revision under another filename (alembic refuses the
   # duplicate). Anything else is new to the app and stays. Tracked files are never
-  # touched. Same guard as above: inert inside copier's temporary copies.
+  # touched.
   - when: "{{ skeleton == 'web' and _copier_operation == 'update' }}"
     command:
       - python3
@@ -334,7 +334,8 @@ _tasks:
         env = {**os.environ, "GIT_CONFIG_COUNT": str(n + 1), f"GIT_CONFIG_KEY_{n}": "safe.directory", f"GIT_CONFIG_VALUE_{n}": "*"}
         def git(*args, check=True):
             return subprocess.run(["git", *args], capture_output=True, text=True, env=env, check=check).stdout
-        top = git("rev-parse", "--show-toplevel", check=False).strip()
+        # copier's temporary copies are repositories with no commit yet, or none at all.
+        top = git("rev-parse", "--verify", "-q", "HEAD", check=False) and git("rev-parse", "--show-toplevel").strip()
         if not top or pathlib.Path(top).resolve() != pathlib.Path.cwd().resolve():
             raise SystemExit
         old = re.search(r"^_commit:\s*(\S+)", git("show", f"HEAD:{answers}"), re.M)[1]

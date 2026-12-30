@@ -52,3 +52,11 @@ def test_only_what_is_new_to_the_app_arrives(tmp_path: Path) -> None:
         "20261005_1800_aaa111_own_name.py",
         "20261101_0000_bbb222_new.py",
     ]
+
+
+def test_inert_in_a_temporary_copy_with_no_commit(tmp_path: Path) -> None:
+    file = tmp_path / "backend/alembic/versions/20260929_1200_ccc333_any.py"
+    _migration(file, "ccc333")
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(TASK["command"], cwd=tmp_path, check=True)
+    assert file.exists()
