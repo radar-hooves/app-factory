@@ -208,7 +208,7 @@ _exclude:
   # First-stamp seeds, rendered by `copier copy` alone. `_skip_if_exists` keeps an
   # app's edit of one, but a file the app deleted (its own domain replaces the
   # scaffold slice and its tests) is re-created by every update. Migrations are
-  # not listed here: the `_tasks` step above covers every one.
+  # not listed here: the `_tasks` step below covers every one.
   - "{% if _copier_operation != 'copy' %}backend/src/{{ package_name }}/api/example{% endif %}"
   - "{% if _copier_operation != 'copy' %}backend/src/{{ package_name }}/config/sections/example.py{% endif %}"
   - "{% if _copier_operation != 'copy' %}backend/tests/test_example.py{% endif %}"
