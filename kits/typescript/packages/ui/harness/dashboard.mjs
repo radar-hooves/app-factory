@@ -472,7 +472,7 @@ const midProbe = (page, id) => () =>
 	const desktopCards = await page.locator('[data-slot=dashboard-card]').evaluateAll(
 		(cards) => cards.map((card) => card.getBoundingClientRect().height)
 	);
-	check('wide grid: both cards use four grid rows', desktopCards.length === 2 && desktopCards.every((height) => height === 152),
+	check('wide grid: both cards use four grid rows', desktopCards.length === 2 && desktopCards.every((height) => height === 160),
 		`card heights ${desktopCards.join(', ')}px`);
 	await context.close();
 }

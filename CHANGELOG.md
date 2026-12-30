@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: the cards on a dashboard stand clearly apart (consumer: a household app). `@poodle64/ui` 2026.12.39 leaves 16 px between them, with 28 px rows. Saved layouts keep their arrangement. Consumer must change: take `@poodle64/ui` 2026.12.39.
+
 Fix: a person refused a module reads a sentence saying they have no access to it, and to sign out and in again if it was given since they signed in, in place of the bare module and grade (consumer: a household app). Every other error reads as before. Consumer must change: nothing.
 
 Need: an app that leaves out a slice, or whose own migrations supersede the factory's, takes an update whose migration chain is whole without deleting files by hand (consumer: a household app). An update re-created every migration the app had deleted. It now re-creates none the factory already shipped at the version the app is updating from; a migration newer than that version still arrives, and an app that removed its parent re-parents it. Consumer must change: nothing. An app that deleted a slice's migrations and takes the slice back restores them itself.

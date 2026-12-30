@@ -2,6 +2,14 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.39] - 2026-12-31
+
+Need: the cards on a dashboard stand clearly apart (consumer: a household app).
+
+### Changed
+
+- **`Dashboard` and `DashboardGrid` leave 16 px between cards**, and a row is 28 px (`gap` and `rowHeight`, were 8 and 32). Saved layouts are in cells and keep their arrangement. A card two rows tall keeps its height and each row beyond adds 4 px. No app changes beyond taking the version.
+
 ## [2026.12.38] - 2026-12-27
 
 Need: an app whose product names differ from its setting keys heads a settings group in its own words (consumer: a household app, app-factory#312).
