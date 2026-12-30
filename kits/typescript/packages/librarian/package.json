@@ -79,7 +79,7 @@
 		"sveltekit-superforms": "^2.30.0 || ^3.0.0"
 	},
 	"dependencies": {
-		"layerchart": "2.10.0",
+		"layerchart": "2.17.2",
 		"zod": "^4.6.7"
 	},
 	"devDependencies": {
@@ -112,7 +112,7 @@
 		"prepublishOnly": "pnpm run build",
 		"screenshots": "node scripts/screenshots.mjs"
 	},
-	"packageManager": "pnpm@12.20.0",
+	"packageManager": "pnpm@12.31.0",
 	"imports": {
 		"#lib": "./src/lib/index.js",
 		"#lib/*": "./src/lib/*"
