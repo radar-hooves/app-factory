@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: an app that leaves out a slice, or whose own migrations supersede the factory's, takes an update whose migration chain is whole without deleting files by hand (consumer: a household app). An update re-created every migration the app had deleted. It now re-creates none the factory already shipped at the version the app is updating from; a migration newer than that version still arrives. Consumer must change: nothing. An app that deleted a slice's migrations and takes the slice back restores them itself.
+
 Fix: pull requests run the repo suite for changed shared libraries and their dependents, including when a workspace relock selects the library (consumer: uv workspaces with root contract tests). Consumer must change: nothing.
 
 Fix: telemetry keeps ring on rustls 0.23.49 without pulling in AWS-LC's native build (consumer: desktop apps using the Rust kit). No app changes needed.

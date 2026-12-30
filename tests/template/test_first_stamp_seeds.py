@@ -28,13 +28,6 @@ def test_scaffold_slice_and_its_tests_are_copy_only() -> None:
     assert set(SEEDS) <= set(_gated())
 
 
-def test_every_seed_migration_exists_and_is_copy_only() -> None:
-    migrations = [g for g in _gated() if g.startswith("backend/alembic/versions/")]
-    assert migrations
-    for m in migrations:
-        assert (ROOT / "template" / (m + ".jinja")).exists() or (ROOT / "template" / m).exists(), m
-
-
 def test_android_seeds_are_copy_only() -> None:
     skipped = yaml.safe_load((ROOT / "copier.yaml").read_text())["_skip_if_exists"]
     base = ROOT / "skeletons/android"

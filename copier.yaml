@@ -206,17 +206,9 @@ _exclude:
   # Not a test, the element those tests and tests/elements/ prove the capability on.
   - "{% if not factory_selftest %}frontend/src/elements/selftest-card.svelte{% endif %}"
   # First-stamp seeds, rendered by `copier copy` alone. `_skip_if_exists` keeps an
-  # app's edit of one, but a file the app deleted (its own migrations replace the
-  # five seed revisions, its own domain replaces the scaffold slice and its tests)
-  # is re-created by every update. The migrations are the seeds an app's own baseline, users,
-  # feedback and agent-session history supersede; the later factory revisions
-  # reach an app by update and are not here.
-  - "{% if _copier_operation != 'copy' %}backend/alembic/versions/20260731_0000_825a4116c834_add_example_items_table.py{% endif %}"
-  - "{% if _copier_operation != 'copy' %}backend/alembic/versions/20260813_2010_d29753436024_add_deployment_environment_marker.py{% endif %}"
-  - "{% if _copier_operation != 'copy' %}backend/alembic/versions/20260820_1300_a1c4f7e29b03_add_users_workspaces_and_scoping.py{% endif %}"
-  - "{% if _copier_operation != 'copy' %}backend/alembic/versions/20260822_0900_c3f8a52d7b16_settle_the_admin_gate_at_the_identity_provider.py{% endif %}"
-  - "{% if _copier_operation != 'copy' %}backend/alembic/versions/20260911_1000_1c3b08a0ec2e_add_feedback_reports_table.py{% endif %}"
-  - "{% if _copier_operation != 'copy' %}backend/alembic/versions/20260912_1000_c272c6ce5f31_add_agent_sessions_table.py{% endif %}"
+  # app's edit of one, but a file the app deleted (its own domain replaces the
+  # scaffold slice and its tests) is re-created by every update. Migrations are
+  # not listed here: the `_tasks` step above covers every one.
   - "{% if _copier_operation != 'copy' %}backend/src/{{ package_name }}/api/example{% endif %}"
   - "{% if _copier_operation != 'copy' %}backend/src/{{ package_name }}/config/sections/example.py{% endif %}"
   - "{% if _copier_operation != 'copy' %}backend/tests/test_example.py{% endif %}"
@@ -324,29 +316,41 @@ _tasks:
                 subprocess.run(relock, cwd=p.parent, check=True)
         raise_floors("backend/pyproject.toml", r'(?P<pre>"(?P<name>[A-Za-z0-9._-]+)(?:\[[^\]]*\])?\s*)(?P<spec>[<>=!~][^"]*)(?P<post>")', ["uv", "lock"])
         raise_floors("frontend/package.json", r'(?P<pre>"(?P<name>@?[\w./-]+)":\s*")(?P<spec>[^"]+)(?P<post>")', ["pnpm", "install", "--lockfile-only"])
-  # A migration an app already carries under another filename (renamed to its own
-  # timeline) comes back from every update as a second file with the same revision
-  # id, which alembic refuses as a duplicate. Files untracked by git that share a
-  # revision with a tracked one are the update's re-creations: removed here.
+  # `_skip_if_exists` lists `backend/alembic/versions/`, so an update re-creates a
+  # migration the app deleted. An untracked file there is removed when the factory
+  # already shipped it at the version the app is updating from (the app removed it),
+  # or when the app tracks its revision under another filename (alembic refuses the
+  # duplicate). Anything else is new to the app and stays. Tracked files are never
+  # touched. Same guard as above: inert inside copier's temporary copies.
   - when: "{{ skeleton == 'web' and _copier_operation == 'update' }}"
     command:
       - python3
       - -c
       - |
-        import pathlib, re, subprocess
+        import os, pathlib, re, subprocess, sys
+        src, answers = sys.argv[1:]
+        # Renovate runs this over a clone another uid owns, where git refuses ("dubious ownership").
+        n = int(os.environ.get("GIT_CONFIG_COUNT", "0"))
+        env = {**os.environ, "GIT_CONFIG_COUNT": str(n + 1), f"GIT_CONFIG_KEY_{n}": "safe.directory", f"GIT_CONFIG_VALUE_{n}": "*"}
+        def git(*args, check=True):
+            return subprocess.run(["git", *args], capture_output=True, text=True, env=env, check=check).stdout
+        top = git("rev-parse", "--show-toplevel", check=False).strip()
+        if not top or pathlib.Path(top).resolve() != pathlib.Path.cwd().resolve():
+            raise SystemExit
+        old = re.search(r"^_commit:\s*(\S+)", git("show", f"HEAD:{answers}"), re.M)[1]
+        shipped = set(git("-C", src, "ls-tree", "--name-only", f"{old}:template/backend/alembic/versions").split())
         versions = pathlib.Path("backend/alembic/versions")
-        tracked = set(subprocess.run(["git", "ls-files", str(versions)], capture_output=True, text=True).stdout.split())
-        by_rev = {}
-        for f in versions.glob("*.py"):
+        tracked = set(git("ls-files", str(versions)).split())
+        def revision(f):
             m = re.search(r"^revision(?::[^=]+)?\s*=\s*[\"'](\w+)", f.read_text(), re.M)
-            if m:
-                by_rev.setdefault(m.group(1), []).append(f)
-        for fs in by_rev.values():
-            if any(str(f) in tracked for f in fs):
-                for f in fs:
-                    if str(f) not in tracked:
-                        f.unlink()
-                        print(f"carried already, not re-created: {f.name}")
+            return m and m[1]
+        carried = {revision(f) for f in versions.glob("*.py") if str(f) in tracked} - {None}
+        for f in versions.glob("*.py"):
+            if str(f) not in tracked and (f.name in shipped or revision(f) in carried):
+                f.unlink()
+                print(f"not re-created: {f.name}")
+      - "{{ _copier_conf.src_path }}"
+      - "{{ _copier_conf.answers_file }}"
 
 # Deletes the two layout-gate files each app wrote for itself. A migration, not a
 # task: an update re-applies the app's own files after _tasks, so they would return.
