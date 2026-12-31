@@ -27,7 +27,7 @@ An app is its own code plus packages it mounts. The factory publishes the packag
 ### `app-slices` (`kits/python/app-slices`)
 
 - **Does**: owns the web backend's packaged parts. Each gives a router the app includes with its own session, caller and gates; a part with more to it (chores) is one object the app builds, which gives the router, the MCP tool and the lifespan.
-- **Does**: owns those parts' tables, on the MetaData it shares with the app (`app_slices.db`), and their migrations, one Alembic branch (`app_slices/migrations/`) beside the app's own (`docs/development/migrations.md`). `app_slices.models` imports every table with its workspace exemption.
+- **Does**: owns those parts' tables, on the MetaData it shares with the app (`app_slices.db`), and their migrations, on an Alembic branch of its own (`app_slices/migrations/`) beside the app's (`docs/development/migrations.md`). `app_slices.models` imports every table with its workspace exemption.
 - **Does NOT**: edit or import an app, or hold a gate of its own.
 
 ### `agent-common` (`kits/python/agent-common`)
