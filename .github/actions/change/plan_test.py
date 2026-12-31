@@ -3212,6 +3212,50 @@ esac
     assert [l for l in ran if l.startswith("pytest")] == ([f"pytest {contract}"] if contract else [])
 
 
+@pytest.mark.parametrize("red", [True, False])
+@pytest.mark.parametrize("toolchain", ["uv", "pnpm"])
+def test_a_leg_runs_its_tests_only_once_the_type_check_passes(tmp_path, toolchain, red):
+    repo = tmp_path / "r"
+    init(repo, {
+        "uv.lock": "", "mypy.ini": "[mypy]\n", "tests/test_x.py": "",
+        "pnpm-lock.yaml": "", "package.json": '{"name": "m", "packageManager": "pnpm@1.0.0"}',
+    })  # fmt: skip
+    commit(repo)
+    top = os.path.realpath(repo)
+    meta = {"workspace_root": top, "members": [{"name": "m", "path": top}]}
+    log = tmp_path / "log"
+    error = "x.py:1: error: Incompatible types  [assignment]"
+    check = f'echo check >>"{log}"; [ -z "$RED" ] || {{ echo "{error}"; exit 1; }}'
+    stubs = {
+        "uv": f"""case "$*" in
+  "workspace metadata"*) echo '{json.dumps(meta)}';;
+  sync*) mkdir -p .venv;;
+  *"import xdist"*) exit 1;;
+  *"-m pytest"*) echo test >>"{log}";;
+  *mypy*) {check};;
+esac""",
+        "corepack": ":",
+        "pnpm": f"""case "$*" in
+  *" check") {check};;
+  *" test") echo test >>"{log}";;
+esac""",
+    }
+    for tool, body in stubs.items():
+        write(tmp_path / "bin", {tool: f"#!/bin/sh\n{body}\n"})
+        (tmp_path / "bin" / tool).chmod(0o755)
+    env = {
+        **ENV,
+        "PATH": f"{tmp_path / 'bin'}{os.pathsep}{ENV['PATH']}",
+        "HOME": str(tmp_path),
+        "GITHUB_STEP_SUMMARY": str(tmp_path / "sum"),
+        "RED": "1" if red else "",
+    }
+    r = subprocess.run([str(HERE / f"{toolchain}.sh"), "."], cwd=repo, env=env, capture_output=True, text=True)
+    assert (r.returncode != 0) == red, r.stdout + r.stderr
+    assert log.read_text().splitlines() == (["check"] if red else ["check", "test"])
+    assert (error in (tmp_path / "sum").read_text()) == red
+
+
 def jobs_plan(repo: Path, base: str, head: str, tmp: Path, *runs: tuple[str, list], red: bool = False, cancelled: str = "") -> dict:
     """plan.sh's outputs at head when the earlier runs (newest first: sha, jobs) are read through
     the real jq filters; a job is (name, conclusion, [(step name, step conclusion)]). `red`: they
