@@ -6,31 +6,43 @@ template-version: "2026-07-17"
 
 ## Problem Statement
 
-Apps built from one shape drift apart quietly. Every variant compiles, type-checks and passes its tests, so no gate sees it. Measured 14/08/2026 across ten apps: 125 files that should have been 13 carbon copies were 62 distinct versions (README).
+A household app is mostly the same app: sign-in, tenancy, an agent surface, scheduled work, a frame, pages for all of them. Copied into each app, that shared code was 1,071 files and 109,128 lines across ten apps (31/12/2026). One shared change rewrote about 50 files in each, and every app's own need pulled the shared copy in another direction.
 
 ## Value Proposition
 
-One copier source for every household full-stack app: FastAPI backend, SvelteKit SPA and embedded MCP surface, shipped as one container. A fix lands once here and reaches every app. A gate fails an app that edits what the factory owns, and an app that must differ argues it in `.canonical-exceptions`.
+Shared app code as versioned packages an app mounts, and a starter that a new app is given once and then owns.
+
+- An app takes a shared fix or feature by moving a version. No file in it is rewritten, and an app that does not use the part is not touched.
+- An app that wants something of its own builds it in the app and asks nothing of the factory.
+
+## What it ships
+
+- **Packages**: `app-slices` and `agent-common` (Python, the private index), `@poodle64/ui`, `@poodle64/librarian` and `@poodle64/design-tokens` (npm), and the Rust kits a desktop app takes by tag.
+- **Starters**: a web app, a desktop app and an Android module, stamped by copier.
+- **The change pipeline** (`change.yaml`): the one CI every household repo calls, stamped or not.
 
 ## Who consumes it
 
-- **Stamped apps.** Each app is a `copier copy` of a tagged release, then converges on later ones.
-- **Desktop apps** (Thoth, Bragi) stamp the desktop skeleton (`skeletons/desktop/`) and take shared code as kits.
-- **Android suite apps** (rootstock) stamp the android skeleton (`skeletons/android/`) into their own module.
-- **The estate's change pipeline** (`change.yaml`, `change-pipeline.yaml`) is the one CI every repo calls, stamped apps and the rest alike.
-- **The layout gate** (`template/frontend/tests/layout/`) renders a web app's changed pages, measures them and leaves their pictures, failing on a measured fault; it is part of the stamp, not of the change pipeline.
-- **Master-project's tools** (parity gate, converge) read this repo's `template/`, `slices.yaml` and `variants.yaml`.
+- **Web apps** mount the packages behind a FastAPI backend, a SvelteKit single-page app and an embedded MCP surface, shipped as one container.
+- **Desktop apps** take the Rust kits, the tokens and the components.
+- **Android apps** take a starter; their shared code is their own suite's.
 
 ## Core Principles
 
-1. **Law, executed.** `rules-library/platform/canonical-app-shape.md` states the shape; this repo is its executable form, and the two move together.
-2. **The app falls in line.** A difference earns a copier answer or a slice only when a second app needs it, or the operator rules it; otherwise the app takes the shape as it is, or raises it with the factory. Never a per-app file.
-3. **A fix lands once.** An app that cannot take it records the exception, dated, with a reason.
-4. **Shared code is a kit, not a copy.** Versioned, pinned, consumed through its own API.
+1. **The app wins.** A package offers a part; the app mounts it, leaves it out or puts its own in its place, in its own code.
+2. **Shared on the second need.** Something becomes shared when a second app needs the same thing, never in case one might.
+3. **One package per job, none for its own sake.** What FastAPI, SvelteKit, Alembic, pytest or a registry already does is not built again here.
+4. **A part is proven where it lives.** The package tests the part; an app tests that its own wiring holds.
+5. **A release leaves the last one working.** On the tables it changed, and beside the page or API released apart from it.
+
+## Until the last part has moved
+
+Chores, settings, the palette and dashboards are packages. The other parts are still copied from `template/`, so the parity gate, the slice map and the exceptions list still hold for them, and each goes with the part it serves. Order and sizes: [`docs/design/shared-parts.md`](../design/shared-parts.md).
 
 ## Non-Goals
 
-- **Per-app variants.** The operator ruled 06/11/2026 for no template variants (P09).
-- **Domain code.** An app owns its models, routes and views; the factory owns the shape under them.
-- **Onboarding documentation.** Docs are written for the next agent here; the file tree, copier questions and dependency list are not transcribed.
-- **A hand-cut tag.** `release.yaml` is the one publisher: at most once a day, when main's shipped paths changed and the self-test is green. A branch never tags.
+- **Per-app variants.** A difference is the app's own code, never an option here.
+- **Domain code.** An app owns its models, routes and views.
+- **A second copy.** A starter is never re-applied to an app it has already started.
+- **Record keys other than UUIDs** (P09).
+- **A hand-cut tag.** `release.yaml` is the one publisher.

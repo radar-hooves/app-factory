@@ -1,14 +1,14 @@
 # app-factory
 
-The copier source for every household full-stack app: FastAPI backend, SvelteKit SPA and embedded MCP surface, shipped as one container.
+Shared code for the household's apps, as versioned packages an app mounts, and the starters a new app is given.
 
 ## The Problem
 
-Ten apps built from one shape drift apart quietly. Every variant compiles, type-checks and passes its tests, so the divergence is invisible to every gate there is. It only shows when someone lines two repos up side by side, which nobody does. Measured on 2026-08-14: across ten apps, 125 files that should have been 13 carbon copies were 62 distinct versions.
+A household app is mostly the same app. Copied into each one, the shared code was 109,128 lines across ten apps on 31/12/2026, and one shared change rewrote about 50 files in each.
 
 ## The Solution
 
-One factory, and a gate that fails a repo which edits what the factory owns. `rules-library/platform/canonical-app-shape.md` states the shape as law; this repo is that law's executable form, and the two move together. A fix lands once here and reaches every app, and an app that must genuinely differ argues it in `.canonical-exceptions` rather than drifting.
+An app takes a shared part as a dependency and moves a version to get a fix. What it wants of its own it writes in its own code, and that wins. Chores, settings, the palette and dashboards work this way; the other parts are still copied from `template/` and gated until each has moved: [`docs/design/shared-parts.md`](docs/design/shared-parts.md).
 
 ## Installation
 

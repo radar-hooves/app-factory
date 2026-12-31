@@ -1,0 +1,43 @@
+vars: {
+  d2-config: {
+    layout-engine: elk
+    theme-id: 0
+    dark-theme-id: 200
+    pad: 10
+  }
+}
+direction: right
+**.style.font-size: 26
+(** -> **)[*].style.font-size: 26
+
+factory: app-factory {
+  style.font-size: 32
+  packages: packages {
+    grid-columns: 1
+    grid-gap: 12
+    py: "Python packages\napp-slices\nagent-common"
+    ts: "TypeScript packages\n@poodle64/ui\n@poodle64/librarian\n@poodle64/design-tokens"
+  }
+  starter
+}
+
+app: An app {
+  style.font-size: 32
+  grid-columns: 1
+  grid-gap: 55
+  lock: "manifest and lock"
+  main: "main.py mounts\nthe parts"
+  code: "its own code: tables,\nroutes, pages, chores"
+  settings: "settings/[...page] serves\nthe package's pages"
+  alembic: "alembic.ini lists both\nmigration directories"
+}
+
+db: "database\none alembic_version,\ntwo branches" {shape: cylinder}
+
+factory.packages -> app.lock: "a version\nmoves"
+factory.starter -> app: "given\nonce" {style.stroke-dash: 5}
+app.code -> app.main: "own router wins"
+app.code -> app.settings: "own route wins"
+# unseen: ranks the database after the app and leaves room for the label below
+app -> db: "app and package migrations" {style.opacity: 0}
+app.alembic -> db: "app and\npackage\nmigrations"
