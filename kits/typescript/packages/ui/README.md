@@ -1400,7 +1400,7 @@ Exports on the instance (`bind:this`): `fit()`, `focus(id)` (select and frame th
 
 ## Pages an app serves
 
-`@poodle64/ui/pages` is the registry of the settings pages this package ships (today `chores`, from `@poodle64/ui/chores`), keyed by path under `/settings`: title, page type, nav row, the entitlement it needs and the component. An app serves them all from `routes/(protected)/settings/[...page]` and builds its nav rows from the same object, so a new page needs no app edit. Every page takes `PageProps` (`fetch`, `can`, `onunauthorized`). The app's own `settings/<path>/+page.svelte` replaces a page; dropping its key leaves it out.
+Each part exports the settings pages it ships as one group, keyed by path under `/settings`: title, page type, nav row, the entitlement it needs and the component (`choresPages` from `@poodle64/ui/chores`). An app spreads the groups of the parts it mounts into one registry, typed by `@poodle64/ui/pages`, serves it from `routes/(protected)/settings/[...page]` with the component keyed on the path, and builds its nav rows from it, so a page a part adds needs no app edit. A part the app does not import ships none of its code. Every page takes `PageProps` (`apiRoot`, `fetch`, `can`, `onunauthorized`) and finds its routes under `apiRoot`. The app's own `settings/<path>/+page.svelte` replaces a page; dropping its key leaves it out.
 
 `@poodle64/ui/errors` reads a failed call as `{ title, description }` (`extractApiError`, `describeApiError`).
 

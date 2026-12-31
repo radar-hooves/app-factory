@@ -14,7 +14,11 @@ what stops a new table quietly shipping with no access predicate
 (`rules-library/platform/tenancy.md`).
 """
 
-from app_slices.models import WORKSPACE_EXEMPT as KIT_WORKSPACE_EXEMPT
+# One line per app-slices part this app mounts, with its migrations in `alembic.ini`.
+from app_slices.chores.models import WORKSPACE_EXEMPT as CHORES_EXEMPT
+from app_slices.dashboards.models import WORKSPACE_EXEMPT as DASHBOARDS_EXEMPT
+from app_slices.rate_limit.models import WORKSPACE_EXEMPT as RATE_LIMIT_EXEMPT
+from app_slices.settings.models import WORKSPACE_EXEMPT as SETTINGS_EXEMPT
 
 {% if 'agent' not in omitted_slices -%}
 from {{ package_name }}.api.agent.conversations import AgentConversation
@@ -32,7 +36,6 @@ from {{ package_name }}.api.users.models import User
 from {{ package_name }}.api.workspaces.models import Workspace, WorkspaceMembership
 from {{ package_name }}.db.base import Base
 from {{ package_name }}.db.environment import DeploymentEnvironmentMarker
-from {{ package_name }}.rate_limit_storage import RateLimitCounter
 
 # Models that legitimately carry no workspace column at all, each with the reason
 # it does not. Three kinds qualify and no fourth
@@ -67,8 +70,10 @@ from {{ package_name }}.rate_limit_storage import RateLimitCounter
 # a bare integer and a discriminator that takes referential integrity off the
 # ledger. Neither is worth a tidier table list.
 WORKSPACE_EXEMPT: dict[type, str] = {
-    **KIT_WORKSPACE_EXEMPT,
-    RateLimitCounter: "no per-workspace division: deployment-wide caller/route quotas, enforced before identity or workspace resolution",
+    **CHORES_EXEMPT,
+    **DASHBOARDS_EXEMPT,
+    **RATE_LIMIT_EXEMPT,
+    **SETTINGS_EXEMPT,
     User: "identity — a user exists before any workspace, and membership is resolved from this table",
     Workspace: "the workspace itself — rows are scoped TO it",
     WorkspaceMembership: "the grant that resolution reads; scoping it by workspace would be circular",

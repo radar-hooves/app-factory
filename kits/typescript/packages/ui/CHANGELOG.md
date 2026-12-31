@@ -8,13 +8,17 @@ Need: an app takes a change to a shared page, or a new one, by moving its manife
 
 ### Added
 
-- **`@poodle64/ui/chores`** exports `ChoresPage`, the page the factory template used to stamp.
-- **`@poodle64/ui/pages`**, the registry of the package's settings pages, each with its component.
+- **`@poodle64/ui/chores`** exports `ChoresPage`, the page the factory template used to stamp, and `choresPages`, the part's settings pages by path.
+- **`@poodle64/ui/pages`**, the types of a settings page and of what an app hands it (`apiRoot`, `fetch`, `can`, `onunauthorized`). A page builds its URLs from `apiRoot`.
 - **`@poodle64/ui/errors`**, `extractApiError` / `describeApiError` / `formatErrorDetails`.
+
+### Fixed
+
+- **`PaletteEditor` sends the session to an API on another origin**, as the pages do.
 
 ### Consumer must change
 
-- Nothing for an app that keeps its own pages. To take the package's: serve `settings/[...page]` from the registry, build the nav rows from it, and delete `settings/chores/` (a route of the app's own wins over the package's).
+- Nothing for an app that keeps its own pages. To take the package's: spread the groups of the parts it mounts into one registry, serve `settings/[...page]` from it (keyed on the path, handing each page `apiRoot`), build the nav rows from it, and delete `settings/chores/` (a route of the app's own wins over the package's).
 - An app taking the template release imports the error helpers from `@poodle64/ui/errors` or `#lib/api/index.js`: `src/lib/api/error.ts` is gone.
 
 ## [2026.12.39] - 2026-12-31

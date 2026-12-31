@@ -2,14 +2,14 @@ import Palette from '@poodle64/ui/icons/palette';
 import SlidersHorizontal from '@poodle64/ui/icons/sliders-horizontal';
 import Users from '@poodle64/ui/icons/users';
 import { toItems, type NavSource } from '@poodle64/ui/app-shell';
-import { settingsPages as packaged } from '@poodle64/ui/pages';
+{% if 'chores' not in omitted_slices %}import { choresPages } from '@poodle64/ui/chores';
+{% endif %}import type { SettingsPageEntry } from '@poodle64/ui/pages';
 import { shell } from '#lib/shell.js';
 import { auth } from '#lib/auth.svelte.js';
 import { appSettingsSections } from './app';
 
-/** The package's settings pages this app takes, which settings/[...page] serves. */
-export const settingsPages = { ...packaged };{% if 'chores' in omitted_slices %}
-delete settingsPages.chores;{% endif %}
+/** The package's settings pages this app takes, a group per part, which settings/[...page] serves. */
+export const settingsPages: Record<string, SettingsPageEntry> = {% if 'chores' not in omitted_slices %}{ ...choresPages }{% else %}{}{% endif %};
 
 /**
  * Everything the settings destination lists: this app's own groups (`./app`),

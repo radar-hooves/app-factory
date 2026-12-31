@@ -31,6 +31,7 @@ vi.mock('$app/navigation', async (importOriginal) => ({
 }));
 vi.mock('#lib/api/index.js', () => ({
 	api: { GET: fake.GET, POST: vi.fn(), PATCH: vi.fn(), PUT: fake.PUT, DELETE: fake.DELETE },
+	apiRoot: () => '/api',
 	// The page's ask goes through the global fetch the tests stub.
 	apiFetch: (...args: Parameters<typeof fetch>) => fetch(...args)
 }));

@@ -1,15 +1,17 @@
 /**
- * The settings pages this package ships. An app serves them all from one route
- * (`settings/[...page]`) and lists them from here, so a page added here reaches
- * it by taking the version.
+ * What a page this package ships is, and what an app hands it. Each part exports
+ * its own group, keyed by path under /settings (`choresPages` from
+ * `@poodle64/ui/chores`): an app spreads the groups of the parts it mounts into
+ * one registry, serves it from one route (`settings/[...page]`) and lists it, so
+ * a page a part adds reaches the app by taking the version.
  */
 import type { Component } from 'svelte';
-import ClockClockwise from '#lib/icons/clock-clockwise.svelte';
-import ChoresPage from '../chores/chores-page.svelte';
 import type { IconComponent, PageType } from '../ui/app-shell/index.js';
 
 /** What the app hands every page. */
 export type PageProps = {
+	/** The root of the app's API, under which a page finds its part's routes. */
+	apiRoot: string;
 	/** The request function; the app's own where its API client stamps every call. */
 	fetch?: typeof fetch;
 	/** Whether the caller holds a module entitlement. */
@@ -27,17 +29,4 @@ export type SettingsPageEntry = {
 	/** The entitlement the nav row needs. */
 	module: string;
 	component: Component<PageProps>;
-};
-
-/** Keyed by path under /settings. */
-export const settingsPages: Record<string, SettingsPageEntry> = {
-	chores: {
-		title: 'Chores',
-		// A tool page, not the panel its settings siblings are: the table takes the frame.
-		pageType: 'tool',
-		label: 'Chores',
-		icon: ClockClockwise,
-		module: 'admin',
-		component: ChoresPage
-	}
 };

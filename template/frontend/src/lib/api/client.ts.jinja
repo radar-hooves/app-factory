@@ -11,7 +11,7 @@ import createClient from 'openapi-fetch';
 import type { Middleware } from 'openapi-fetch';
 
 // The app's own SLOW_PATHS entries are added by app.ts as it loads.
-import './app';
+import * as app from './app';
 import type { paths } from './schema';
 import { SLOW_PATHS } from './slow-paths';
 
@@ -19,6 +19,19 @@ export const api = createClient<paths>({
 	baseUrl: import.meta.env.VITE_API_URL ?? '',
 	credentials: 'include'
 });
+
+/**
+ * The root of the app's API, for every URL not typed from schema.d.ts:
+ * VITE_API_URL, then where the backend mounts its slices, which app.ts states as
+ * `API_PREFIX` when `app_hooks.API_PREFIX` is not '/api'. A function, so app.ts
+ * has loaded by the time it is read, whichever of the two was imported first.
+ */
+export function apiRoot(): string {
+	const { API_PREFIX = '/api' } = app as { API_PREFIX?: string };
+	const prefix = API_PREFIX.replace(/^\/+|\/+$/g, '');
+	const base = (import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '');
+	return prefix ? `${base}/${prefix}` : base;
+}
 
 // The workspace this browser is acting in, held HERE rather than in the auth
 // store so the store can import the client without a cycle. A value of null
@@ -69,18 +82,20 @@ const scopeMiddleware: Middleware = {
 };
 
 /**
- * `fetch` with the workspace and View as colleague headers `api` sends, for every
- * caller that cannot go through `api`: the librarian `Chat`'s ask, and the kit's
- * settings page, report widget and alert bell (each takes a `fetch` prop).
+ * `fetch` as `api` sends it, for every caller that cannot go through `api`: the
+ * librarian `Chat`'s ask, and the kit's pages, report widget and alert bell (each
+ * takes a `fetch` prop). To the API's origin it adds the workspace and View as
+ * colleague headers and the session, which a VITE_API_URL elsewhere would
+ * otherwise drop; any other origin gets the request as it was handed over.
  */
 export const apiFetch: typeof fetch = (input, init) => {
-	const scope = scopeHeaders();
-	if (scope.length === 0) return fetch(input, init);
+	const url = new URL(input instanceof Request ? input.url : input, location.href);
+	if (url.origin !== new URL(apiRoot(), location.href).origin) return fetch(input, init);
 	const headers = new Headers(
 		init?.headers ?? (input instanceof Request ? input.headers : undefined)
 	);
-	for (const [name, value] of scope) headers.set(name, value);
-	return fetch(input, { ...init, headers });
+	for (const [name, value] of scopeHeaders()) headers.set(name, value);
+	return fetch(input, { credentials: 'include', ...init, headers });
 };
 
 // Track timeout IDs by request identity (survives request.clone()).

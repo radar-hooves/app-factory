@@ -16,5 +16,8 @@
  * with `Object.assign(SLOW_PATHS, { '/api/items/{id}': 180_000 })` and
  * `import { SLOW_PATHS } from './slow-paths'`; the client imports this file, so
  * the entry is in force whichever module the call came through.
+ *
+ * A backend that mounts its slices elsewhere than '/api' (`app_hooks.API_PREFIX`)
+ * says so here too, as `export const API_PREFIX = '/v1'`.
  */
 export {};

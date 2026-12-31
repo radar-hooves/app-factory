@@ -127,7 +127,8 @@ backend() {
 
 # A floor is the oldest release the template's code runs on, and `uv sync` takes the newest, so a floor
 # below what the template calls ships green. The household packages and SQLAlchemy install at their
-# floors, everything else as locked; the types are checked there and every module imported.
+# floors, the kits from the release each floor names, everything else as locked; the types are checked
+# there and every module and migration imported.
 floors() {
 	cd "$SCRATCH-floors/backend"
 	python3 "$root/tests/template/pin_to_floors.py" .
@@ -136,7 +137,9 @@ floors() {
 	uv run --no-sync pytest -qq --collect-only
 	# By file, not pkgutil: the app's subpackages are namespace packages, which walk_packages passes over.
 	FACTORY_SELFTEST_VEND=off uv run --no-sync python -c '
-import importlib, pathlib
+import importlib, pathlib, runpy
+for file in pathlib.Path("alembic/versions").glob("*.py"):
+    runpy.run_path(str(file))
 for file in pathlib.Path("src").rglob("*.py"):
     importlib.import_module(".".join(file.relative_to("src").with_suffix("").parts).removesuffix(".__init__"))'
 }

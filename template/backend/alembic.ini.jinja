@@ -5,11 +5,14 @@ file_template = %%(year)d%%(month).2d%%(day).2d_%%(hour).2d%%(minute).2d_%%(rev)
 timezone = UTC
 truncate_slug_length = 40
 output_encoding = utf-8
-# The app's chain, and the branch app-slices ships (`app-factory docs/development/migrations.md`).
+# The app's chain, and one branch for each app-slices part it mounts (`app-factory docs/development/migrations.md`).
 version_locations =
     %(here)s/alembic/versions
-    app_slices:migrations
-# Not `os`: its ":" would split `app_slices:migrations`.
+    app_slices:chores/migrations
+    app_slices:dashboards/migrations
+    app_slices:rate_limit/migrations
+    app_slices:settings/migrations
+# Not `os`: its ":" would split `app_slices:chores/migrations`.
 path_separator = newline
 
 # Placeholder — env.py overrides this at runtime from application config.

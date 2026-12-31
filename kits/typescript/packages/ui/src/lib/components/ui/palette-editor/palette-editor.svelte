@@ -149,7 +149,7 @@
 		try {
 			response = await (send ?? fetch)(`${endpoint}/`, {
 				...init,
-				credentials: 'same-origin',
+				credentials: 'include',
 				signal: AbortSignal.timeout(30_000)
 			});
 		} catch {

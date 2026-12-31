@@ -1,7 +1,7 @@
 """Runtime settings: declared in code where they are used, overridden by an operator on one page.
 
-Mount: include `router(...)` in the app's API router and import `models` in
-`db/registry.py`. Configure: `router`'s arguments. Add: `declare_setting` in an
+Mount: include `router(...)` in the app's API router, import `models` in
+`db/registry.py` and list `migrations` in `alembic.ini`. `palette` is this part's too. Configure: `router`'s arguments. Add: `declare_setting` in an
 `api/<domain>/settings.py`, read back with `get_value`. Design:
 `app-factory docs/design/settings.md`.
 """

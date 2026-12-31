@@ -1,7 +1,7 @@
 """User-arranged dashboards: a grid of an app's own components that a person arranges and an agent edits.
 
-Mount: include `router(...)` in the app's API router under `/dashboards` and import `models` in
-`db/registry.py`. Configure: `router`'s arguments. Add: `declare_component` and `declare_preset`
+Mount: include `router(...)` in the app's API router under `/dashboards` import `models` in
+`db/registry.py` and list `migrations` in `alembic.ini`. Configure: `router`'s arguments. Add: `declare_component` and `declare_preset`
 in an `api/<domain>/dashboards.py`. Design: `app-factory docs/design/dashboards.md`.
 """
 

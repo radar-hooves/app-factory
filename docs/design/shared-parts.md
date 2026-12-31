@@ -22,7 +22,7 @@ Each kept the copy. A copy needs a gate to notice edits, an exception list for t
 
 | Package | Grows to hold |
 | --- | --- |
-| `app-slices` (Python) | Every backend part: server core, identity and tenancy, the machine surface, chores, alerts, feedback, settings, dashboards; `files` and `agent` as extras, so an app without them installs neither's dependencies |
+| `app-slices` (Python) | Every backend part: server core, identity and tenancy, the machine surface, chores, rate limiting, alerts, feedback, settings, dashboards; `files` and `agent` as extras, so an app without them installs neither's dependencies |
 | `agent-common` (Python) | Unchanged: the agent's own driver, which `app-slices[agent]` depends on |
 | `@poodle64/ui` | Every page but chat, the frame, the API client, and the lint, Vite and Playwright configuration as subpaths |
 | `@poodle64/librarian` | The chat pages |
@@ -34,7 +34,8 @@ Every file the template copied on 31/12/2026, 399 files and 55,428 lines, falls 
 | --- | ---: | ---: | ---: | --- |
 | **To a package** | | | | |
 | Chores (moved) | 14 | 1,336 | 1,634 | `api/chores/`, `mcp/dispatchers/chores`, the chores page and their tests |
-| Server core | 48 | 3,335 | 4,168 | The rest of `backend/src/`, `gunicorn.conf.py`, `entrypoint.sh`, `alembic/env.py`, and every backend test not named below |
+| Rate limiting (moved) | 3 | 283 | 380 | `rate_limit`, `rate_limit_storage` and their test |
+| Server core | 45 | 3,052 | 3,788 | The rest of `backend/src/`, `gunicorn.conf.py`, `entrypoint.sh`, `alembic/env.py`, and every backend test not named below |
 | Test harness | 37 | 0 | 3,959 | `backend/tests/conftest.py` and `support/`, `frontend/src/test/`, `frontend/tests/` |
 | Identity and tenancy | 43 | 3,769 | 2,493 | `api/{users,workspaces,admin}/`, `db/{base,scoping,registry}`, `deps`, `entitlements`, `security_events`, the auth store, `view-as/`, `workspaces/`, the members page |
 | Machine surface | 15 | 1,652 | 1,615 | `mcp/`, `exchange`, and their settings |
@@ -55,6 +56,19 @@ Every file the template copied on 31/12/2026, 399 files and 55,428 lines, falls 
 
 ## How each hard part works
 
+### What a part is given
+
+A part takes what it needs through its constructor, and nothing process-wide configures it. An app builds each object where it composes itself, so two apps in one process, or `create_app(settings=...)` in a test, each get their own.
+
+A part that must exist at import, because routes are decorated with it, is built without settings and given them when the app is. Rate limiting was that case: it read its settings at import, out of reach of `create_app(settings=...)`.
+
+```python
+limiter = RateLimiter(engine=get_engine, key=..., unavailable=...)    # at import: routes use limiter.limit("5/minute")
+check = limiter.install(app, default=..., enabled=...)                # in create_app, from the settings it was given
+```
+
+`Chores` is still built at import, from callables that read the app's `get_settings()`; `create_app` builds it once `main.py` is the app's own, in rollout (d). Secrets are the next one. `vend.py` reads the broker's address and the app's prefix at import; in rollout (b) they become the arguments of one `Broker(...)` that the app's settings base class holds.
+
 ### Routers, tools and scheduled work
 
 The app builds one object for a part and mounts what it wants, as [fastapi-users](https://fastapi-users.github.io/fastapi-users/latest/configuration/routers/auth/) does:
@@ -73,29 +87,30 @@ async with chores.lifespan(app): ...
 
 ### Pages
 
-SvelteKit has no supported way for a package to supply routes ([sveltejs/kit#6031](https://github.com/sveltejs/kit/issues/6031) is open). The app owns one catch-all, `settings/[...page]`, that serves whatever the package's registry lists, and the navigation reads the same registry. Payload, Sanity Studio and Clerk give Next apps the same single file.
+SvelteKit has no supported way for a package to supply routes ([sveltejs/kit#6031](https://github.com/sveltejs/kit/issues/6031) is open). The app owns one catch-all, `settings/[...page]`, that serves the page groups the app lists, one group for each part it mounts, and the navigation reads the same list. Payload, Sanity Studio and Clerk give Next apps the same single file.
 
 - SvelteKit sorts a catch-all last, so a route the app writes itself wins. That is how it replaces a page; it leaves one out by dropping its key.
-- The registry imports its pages statically. Loading each on demand cost a second round trip (849 ms against 336, with 200 ms added per file); static costs the other settings pages about 16 KB.
+- The page is keyed on its path. Two paths served by one component would otherwise share an instance, and the second would never load.
+- The app hands every page its API root, so a base URL or another prefix is stated once.
+- A group imports its pages statically. Loading each on demand cost a second round trip (849 ms against 336, with 200 ms added per file); static costs the other settings pages about 16 KB.
 - A page brings its own types. `schema.d.ts` describes only the routes the app wrote, or a new field in a package would force an edit in every app.
 
 ### Tables
 
-`app_slices/migrations/` is the package's Alembic branch, listed beside the app's directory in `alembic.ini`, as Django apps and Neutron's sub-projects ship theirs.
+**An app lists what it mounts.** Each part has its own models, workspace exemptions, migrations directory and Alembic branch, named after it. An app imports a part's models in `db/registry.py` and adds its directory to `alembic.ini`, as a Django project lists its apps. A part it does not list adds no table, no migration and no page. Of the nine apps read here, two lack a part's tables, and one branch for the whole package would have stopped them starting.
 
-- **The package cannot take over the old migrations.** Of the nine apps read here, all but one carry them with parents of their own, or lack some. They stay in each app as its history and are never touched again.
-- **The branch starts from the last one.** Its first revision has no parent and `depends_on = "3f9a1c7d52e8"`, which Alembic resolves by id whatever that revision's parent is. An app must hold that revision first; one app read here does not yet.
-- **`path_separator` must be `newline`.** With `os`, which on Linux is `:`, `app_slices:migrations` splits into two paths that do not exist, and Alembic skips the package's migrations without an error.
+- **The package cannot take over the old migrations.** Of those nine, all but one carry them with parents of their own, or lack some. They stay in each app as its history and are never touched again.
+- **Every branch starts from the last one.** Its first revision has no parent and `depends_on = "3f9a1c7d52e8"`, which Alembic resolves by id whatever that revision's parent is. An app must hold that revision first; one app read here does not yet.
+- **`path_separator` must be `newline`.** With `os`, which on Linux is `:`, a package's path splits into two that do not exist, and Alembic skips its migrations without an error.
 - **A new app** starts from one file that carries that same id and creates the tables as they stood then.
-- **OPEN, before the first package revision ships: one branch, or one per part.** Built as one, it assumes every app has every part's tables. Two apps read here do not: one never took the agent's, and one has chores' alone. A revision that alters a table an app lacks would stop that app starting. Recommended: a directory, a branch, a model list and a page group for each part, so an app lists what it mounts. No revision has shipped, so changing it costs a move of one empty directory now.
-- One table of versions, not one per package as Airflow's providers keep: a foreign key across the two then has an order.
+- **One table of versions**, not one per part as Airflow's providers keep: a foreign key from the app to a part, or back, then has an order. Going back pays for it (below).
 
 ### Sign-in, users and tenancy
 
 Tried on a rendered app: users, workspaces, the scoping hooks and entitlements moved into the package, about 2,700 lines, with only imports changed in the app. The nine backend test files for this area gave 124 passes before and after. `exchange` was stubbed, not moved, and the frontend half was not tried.
 
 - **The app's own tables** hold foreign keys to `users` and take the workspace mixin. Reads are filtered, and an unbound session still raises.
-- **Settings.** The package reads the app's through one call at the foot of its `config.py`, `configure(name=..., get_settings=...)`. That is one piece of process-wide state, as Django has, and the only one.
+- **Settings** arrive through constructors. The trial used one process-wide call instead; it was refused, because two modules read settings before it could run.
 - **Another way to sign in** replaces `get_identity`, which every gate stands on. Replacing `get_current_user` alone leaves two answers to who is asking.
 - **More about a person** is the app's own table keyed on `users.id`.
 
@@ -109,7 +124,7 @@ What changes is the timing. An app with whole-number keys can take chores, which
 
 - **The package proves the part**, on its own Postgres, and again mounted in a rendered app (`factory-selftest.yaml`).
 - **The app proves its wiring**: the app starts, every route is gated, migrations reach the heads, the generated types match, the schedule is alive.
-- Those wiring tests are the package's too, run from it with `pytest --pyargs`, and its fixtures are a pytest plugin. In the trial the 892-line `conftest.py` became 7 lines, and the route walk ran from the installed package across four workers. Pytest shows a plugin's fixtures to such tests, but not `tests/conftest.py`'s.
+- **Those wiring tests are written once, in the package, and run as the app's own.** The app's `tests/` holds one line for each part, importing its wiring tests, and its `conftest.py` names the package's fixtures in `pytest_plugins`. Run from the installed package with `--pyargs`, or found through an entry point, they would not see what the app's `conftest.py` overrides.
 
 ### A bad release
 
@@ -117,10 +132,12 @@ What changes is the timing. An app with whole-number keys can take chores, which
 | --- | --- | --- |
 | Before publishing | The package's suite, and the self-test that mounts it in a rendered app | In use |
 | Reaching an app | One pull request per app that merges only on that app's own checks | In use |
-| Reaching every app at once | Nothing: household packages have no waiting period, and the private index gives no upload dates for one to use | **OPEN**, below |
+| Reaching every app at once | One app takes a release the day it is published; the others take it at the next 01:00 look | To set in the household's Renovate preset |
 | Going back | Revert the pull request, and refuse the version (`allowedVersions`) or Renovate offers it again. The older release starts on the newer tables without migrating, so a release must leave the last one working on them | Proven below, with a limit |
 
-**OPEN: one app first.** Publish to a staging index, let one app take it, and promote it with `devpi push` once that app is live and healthy; for npm, publish under `next` and move `latest`. Both are the registries' own features; npm's [trusted publishing](https://docs.npmjs.com/trusted-publishers) covers moving a tag once each package's publisher is allowed to, so no token is needed. It costs one promotion job and up to a day's wait. The household preset also holds `@poodle64/ui` for a manual merge, which has to go, or every shared page waits on a person.
+**One app first.** The private index gives no upload dates, so Renovate cannot hold a release by its age. It can by its schedule: one app updates at any time, and publishing starts Renovate; the rest update only at the 01:00 look. December's releases were mostly cut between 05:50 and 10:20, which leaves that app 14 to 19 hours; one cut by hand late in the evening leaves an hour or two, so a hand release waits for morning. If that app is not healthy, one `allowedVersions` line in the preset stops the rest. The preset's manual hold on `@poodle64/ui` goes, or every shared page waits on a person.
+
+**A package rolled back past its own migration stops the app's new migrations too.** One table of versions holds every branch, and Alembic will not run any of them while it holds a revision the image does not know. The start then compares the database with the models: it refuses, naming what is missing, if a table or column they need is not there, and otherwise starts and logs that no migration ran. It cannot see a missing index or a data migration. So a rollback is a stopgap: fix forward, and ship no app migration meanwhile.
 
 The page and its API are separate releases. A page must accept a field that is not there yet, and an API must not drop one in the release that stops showing it.
 
@@ -149,49 +166,54 @@ The move itself touched 35 files in the app, once.
 
 **What it found.**
 
-- **Going back is a stopgap.** While the older package runs, Alembic does not know the database's revision, so the start skips every migration, the app's own included. Fix forward, and ship no app migration meanwhile.
-- **Leaving a chore or a package page out still edits a file the factory owns** (`chores.py`, `sections.ts`), so the parity gate refuses it today. The first becomes a few lines of the app's `main.py` with the starter (row 7), the second part of its `shell.ts`.
-- **An app is not stamped with the test that a run by hand needs `admin:write`.** While the factory owns the composition its self-test covers that. The package's wiring tests must reach the app before the app owns `main.py`.
+- **Leaving a chore or a package page out still edits a file the factory owns** (`chores.py`, `sections.ts`), so the parity gate refuses it today. Both become the app's in rollout (d).
 
 ## Order
 
-Each row is one package release, then every app, one landing at a time. A part's copy is deleted in the change that takes it. The rows follow the imports between the files, read on 31/12/2026, so two of them join parts of the table above that import each other.
+Four rollouts, each one landing for every app. A part's copy is deleted in the change that takes it.
 
-| # | Release | Lines to move | Waits for | Beside it |
-| --- | --- | ---: | --- | --- |
-| 1 | Server core, with `db/base` and `db/scoping`, which its sessions and rate limits stand on; without the health route and `alembic/env.py`, which need identity | 7,440 | nothing | 2, 3 |
-| 2 | The frame, the API client and the frontend half of sign-in (each imports the other), with the frontend test harness | 6,772 | nothing | 1, 3 |
-| 3 | Tool configuration | 3,382 | nothing | 1, 2 |
-| 4 | The backend half of identity and tenancy, and the machine surface: `deps` and `security_events` need `exchange`, and the MCP gate needs both back. With the backend test harness, the health route and `alembic/env.py` | 9,946 | 1 | 2, 3 |
-| 5 | Alerts, feedback and files | 1,933 | 2, 4 | – |
-| 6 | Agent and chat, which raises alerts | 13,141 | 5 | – |
-| 7 | The starter, then delete the policing | 8,432 kept or cut | 6 | 8 |
-| 8 | Desktop and Android starters | 3,803 | 3 | 7 |
+| Rollout | Lines to move | Waits for |
+| --- | ---: | --- |
+| (a) The frame, the API client, the frontend half of sign-in, the frontend test harness and tool configuration | 10,154 | nothing |
+| (b) Server core, identity and tenancy, the machine surface and the backend test harness, with the entrypoint and the gunicorn settings | 16,723 | nothing; beside (a) |
+| (c) Alerts, feedback, files, agent and chat | 15,074 | (a), (b) |
+| (d) The starter, the desktop and Android starters, then deleting the policing | 12,235 kept or cut | (c) |
 
-Server core goes first though identity changes more, because every later part imports its settings, sessions and errors.
+The imports between the files, read on 31/12/2026, allow each merge and force two: `deps` and `security_events` need `exchange` while the MCP gate needs both back, and the frame and the auth store need each other. They show one seam between (a) and (b): Playwright starts the backend through `tests/support/e2e_server.py`, which (b) moves. (a) keeps that command in the app's own `app-web-server.ts`, and (b) changes it there.
+
+**What the apps edit once.** Files an app owns that import what leaves, counted in 8 apps at their main branch on 31/12/2026.
+
+| Rollout | Files | Import lines | Of which a rename script cannot do |
+| --- | ---: | ---: | ---: |
+| (a) | 579 (6 to 310 an app) | 718 | 31 |
+| (b) | 1,525 (11 to 798 an app) | 2,712 | 186 |
+
+- So (a) and (b) each ship with their rename script, run once and thrown away. What is left by hand is mostly tests that patch or mock a module by its path, reads of a module's attributes, and private names.
+- Files still copied until (c) import what (b) takes, 18 to 33 an app. They change in the same landing, from the template.
+- A test that forbids an import by its old name passes once the name is gone, checking nothing. Look for those first.
+- The `app_hooks` seams become constructor arguments in (b): four that every app defines, and up to four more in any one.
 
 **When the policing goes.**
 
-- **The slice map and `omitted_slices`**: after 6. Leaving a part out is then a line in `main.py`.
-- **The parity gate, convergence and the update step**: when no app's `.template-parity.json` lists a file, which is the end of 7. Not before: until then they are what carries each deletion to the apps.
-- **Exceptions (`variants.yaml`)**: a file's entry goes with the release that owns the file, once that app can take it (below). The entries for an extra directory at an app's root belong to no package; they go with the check that reads them.
+- **The slice map and `omitted_slices`**: after (c). Leaving a part out is then a line in `main.py`.
+- **The parity gate, convergence and the update step**: when no app's `.template-parity.json` lists a file, in (d). Not before: until then they carry each deletion to the apps.
+- **Exceptions (`variants.yaml`)**: a file's entry goes with the rollout that owns the file, once that app can take it. The entries for an extra directory at an app's root belong to no package; they go with the check that reads them.
 
-**The app with whole-number keys** has entries of a second kind, which converting its keys does not clear. Each must be met before the row it blocks; read from `variants.yaml`, not from the app.
+**The app with whole-number keys** has entries of a second kind, which converting its keys does not clear. Read from `variants.yaml`, not from the app.
 
-| Row | It must first |
+| Rollout | It must first |
 | --- | --- |
-| 1 | Take the separate database roles; drop or have accepted the extra arguments it passes `vend.py`; set an audience wherever it sets a userinfo address; convert its keys, since the workspace mixin in `db/base` types them |
-| 2 | Settle its own frame: logo files, no operator bell, its account menu and sign-out |
-| 3 | Move hundreds of imports off its own path aliases |
-| 4 to 6 | Convert its keys, and take invitations and addressed alerts |
+| (a) | Move hundreds of imports off its own path aliases; settle its own frame: logo files, no operator bell, its account menu and sign-out |
+| (b) | Convert its keys and take invitations; take the separate database roles; drop, or have accepted, the extra arguments it passes `vend.py`; set an audience wherever it sets a userinfo address |
+| (c) | Take addressed alerts |
 
-**Desktop** needs its lint and build configuration from 3, and its release and signing scripts moved from the skeleton into a shared action or the Rust kit. Its Rust code is already packages. **Android** needs nothing moved: one of its 15 files is still converged, and that becomes the app's.
+**Dockerfile.** No base image. The entrypoint and the gunicorn settings, which change with the server, come from `app-slices` in (b); the rest of the file is the app's.
+
+**Desktop** needs its lint and build configuration from (a), and its release and signing scripts moved from the skeleton into a shared action or the Rust kit. Its Rust code is already packages. **Android** needs nothing moved: one of its 15 files is still converged, and that becomes the app's.
 
 ## Not settled
 
-- Whether shared Dockerfile steps belong in a base image. The file is given once here; it had 8 changes in December, which would each be a hand edit in an app.
-- The pytest plugin was loaded with `-p`; its entry point was not tried.
 - Alembic's package-relative path works, but its own source notes that nothing upstream tests it. Ours does (`kits/python/app-slices/tests/test_migrations.py`).
+- An app whose API is not under `/api` moves the package's pages with one line, but the frame's own typed calls still name `/api` until (a).
 - The frontend half of sign-in, workspace switching and the client's headers have not been tried from a package.
-- `exchange` and the MCP gate have not been moved together; the import cycle between them says they must be.
-- The index's promotion was read about, not tried.
+- `exchange` and the MCP gate have not been moved together.

@@ -102,6 +102,7 @@ jobs:
 
   # A push or dispatch on a tree a green run of this workflow already passed (the landing
   # gate, before main's push at the same commit) runs nothing again: plan.sh's tested() lookup.
+  # The floors lane reads the release tags too, so the job's name carries the newest one.
   reuse:
     name: Look for a green run on this tree
     if: ${{ github.event_name != 'pull_request' && inputs.macos-signing-identity == '' }}
@@ -112,16 +113,20 @@ jobs:
       actions: read
     outputs:
       reused: ${{ steps.reuse.outputs.reused }}
+      newest: ${{ steps.reuse.outputs.newest }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.0
       - id: reuse
         env:
           GH_TOKEN: ${{ github.token }}
-        run: .github/actions/change/reuse.sh factory-selftest.yaml 'Render a scratch app and run its own suite'
+        run: |
+          newest=$(git ls-remote --tags --refs --sort=-v:refname origin 'v*' | sed -n '1s#.*/##p')
+          echo "newest=$newest" >>"$GITHUB_OUTPUT"
+          .github/actions/change/reuse.sh factory-selftest.yaml "Render a scratch app and run its own suite $newest"
 
   render-and-test:
-    name: Render a scratch app and run its own suite
+    name: Render a scratch app and run its own suite ${{ needs.reuse.outputs.newest }}
     needs: reuse
     if: ${{ !cancelled() && needs.reuse.outputs.reused != 'true' && !github.event.pull_request.head.repo.fork && inputs.macos-signing-identity == '' }}
     runs-on: ['self-hosted', 'household', 'linux']

@@ -27,7 +27,8 @@ An app is its own code plus packages it mounts. The factory publishes the packag
 ### `app-slices` (`kits/python/app-slices`)
 
 - **Does**: owns the web backend's packaged parts. Each gives a router the app includes with its own session, caller and gates; a part with more to it (chores) is one object the app builds, which gives the router, the MCP tool and the lifespan.
-- **Does**: owns those parts' tables, on the MetaData it shares with the app (`app_slices.db`), and their migrations, on an Alembic branch of its own (`app_slices/migrations/`) beside the app's (`docs/development/migrations.md`). `app_slices.models` imports every table with its workspace exemption.
+- **Does**: owns each part's tables, on the MetaData it shares with the app (`app_slices.db`), with that part's own models, workspace exemptions, migrations directory and Alembic branch. An app lists the parts it mounts in `db/registry.py` and `alembic.ini` (`docs/development/migrations.md`).
+- **Does**: ships each part's wiring tests, which an app imports into its own `tests/`.
 - **Does NOT**: edit or import an app, or hold a gate of its own.
 
 ### `agent-common` (`kits/python/agent-common`)
@@ -36,7 +37,7 @@ An app is its own code plus packages it mounts. The factory publishes the packag
 
 ### `@poodle64/ui`, `@poodle64/librarian`, `@poodle64/design-tokens` (`kits/typescript`)
 
-- **Does**: the components and frame, the conversation surface, and the tokens. `@poodle64/ui/pages` lists the pages the package ships; the app serves them from one catch-all route and builds its navigation from the same list.
+- **Does**: the components and frame, the conversation surface, and the tokens. Each part exports the group of pages it ships; the app lists the groups it takes, serves them from one catch-all route and builds its navigation from the same list.
 - **Does NOT**: supply a route. SvelteKit reads routes from the app alone, so an app's own page at the same path wins.
 
 ### `kits/rust`

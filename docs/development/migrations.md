@@ -13,18 +13,26 @@ factory:                ╲─ depends_on ── d943 ── f002               
 
 - The first factory migration after `e1f7a3b4c5d6` sets `down_revision = None`, `branch_labels = ("factory",)` and `depends_on = "e1f7a3b4c5d6"`, the last revision that was chained by hand. Each later one sets `down_revision` to its factory predecessor and nothing else. None names a revision an app wrote.
 - A factory migration that touches an app table (`users`, `workspaces`) adds that table's factory revision to `depends_on`, never the app's.
-- A database holds a row per head that no other head depends on: the app chain's, the factory branch's and, once it has a revision, the package's. Everything that migrates runs `alembic upgrade heads` (entrypoint, `conftest.py`, the chat e2e server); `upgrade head` refuses two heads.
+- A database holds a row per head that no other head depends on: the app chain's, the factory branch's and one for each mounted part's branch that has a revision. Everything that migrates runs `alembic upgrade heads` (entrypoint, `conftest.py`, the chat e2e server); `upgrade head` refuses two heads.
 - An app writes its own migration with `alembic revision --autogenerate --head <its head>`; bare `revision` refuses two heads. It never writes a merge. A rollback names its target (`downgrade -1` and `stamp head` refuse two heads).
 - `tests/migrations/test_migration_branch.py` holds the rule: no factory revision after `e1f7a3b4c5d6` chains onto anything but the factory or a barrier, and each barrier chains onto the app chain's last hand-chained revision or barrier.
 
-## The package's branch
+## The package's branches
 
-A kit's table changes in the kit. `app_slices/migrations/`, shipped in the wheel, is one Alembic branch for the whole package, listed beside the app's own directory in `alembic.ini` (`version_locations`, `path_separator = newline`), so an app takes a new column by moving its manifest and lock.
+A kit's table changes in the kit. Each `app-slices` part with tables (`chores`, `dashboards`, `rate_limit`, `settings`) ships `app_slices/<part>/migrations/` in the wheel, one Alembic branch labelled with the part's name, so an app takes a new column by moving its manifest and lock. An app mounts a part by listing it twice: its `models` (with their `WORKSPACE_EXEMPT`) in `db/registry.py`, and its branch in `alembic.ini` (`app_slices:<part>/migrations` under `version_locations`, `path_separator = newline`). An app without a part has neither, so has none of its tables. `dashboards` and `settings` reference `users`.
 
-- The first revision has `down_revision = None`, `branch_labels = ("app_slices",)` and `depends_on = "3f9a1c7d52e8"`, the last shared revision every app holds, whatever its parent there. Each later one sets `down_revision` to its predecessor. The revisions up to `3f9a1c7d52e8` stay in each app as its history.
+- A branch's first revision has `down_revision = None`, `branch_labels = ("<part>",)` and `depends_on = "3f9a1c7d52e8"`, the last shared revision every app holds, whatever its parent there. Each later one sets `down_revision` to its predecessor. The revisions up to `3f9a1c7d52e8` stay in each app as its history.
 - A model change ships its revision in the same release; `kits/python/app-slices/tests/test_migrations.py` fails one that does not.
-- An app's `revision --autogenerate --head <its head>` writes into the app's own directory and proposes nothing for the package's tables; it is refused while a package revision is unapplied.
-- A rollback past a package revision starts without migrating, as for any revision the image does not carry (`entrypoint.sh`).
-- A history squashed into one file keeps the id `3f9a1c7d52e8`, which the branch resolves its dependency by, and describes the package's tables as they stood before the branch: a squash that already holds a branch's column has that revision add it twice.
+- An app's `revision --autogenerate --head <its head>` writes into the app's own directory and proposes nothing for a mounted part's tables; it is refused while a part's revision is unapplied.
+- A history squashed into one file keeps the id `3f9a1c7d52e8`, which the branches resolve their dependency by, and describes the parts' tables as they stood before them: a squash that already holds a branch's column has that revision add it twice.
+
+## A rollback
+
+A database migrated by a newer image or package is at a revision this image cannot locate, and one `alembic_version` holds every branch, so no migration runs, the app's own included. `entrypoint.sh` then asks `app_slices.rollback`, which compares the database with this image's models (Alembic's `compare_metadata`, no revision lookup):
+
+- A table or column the models need is missing: the start is refused (exit 1), naming it. Fix forward, or downgrade with the newer image first.
+- Nothing is missing (extra tables and columns are what a rollback looks like): the app starts, and logs at ERROR that it is behind the database and no migration ran.
+
+It sees tables and columns only: an unapplied migration that changes data, an index, a constraint or a type starts.
 
 An app with its own code reading `ScriptDirectory.get_current_head()` or `MigrationContext.get_current_revision()` (a version page, an admin migration status page, a custom e2e server) reads `get_heads()` and `get_current_heads()` instead: both raise once `alembic_version` holds two rows. The first factory branch migration is `d943d70b8845`.

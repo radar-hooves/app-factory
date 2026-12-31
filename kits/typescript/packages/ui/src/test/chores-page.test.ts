@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { toast } from 'svelte-sonner';
 
-import { settingsPages } from '#lib/components/pages/index.js';
+import { choresPages } from '#lib/components/chores/index.js';
 import ChoresPage from '#lib/components/chores/chores-page.svelte';
 import Shell from './chores-page.svelte';
 
@@ -38,7 +38,7 @@ function listing(chores: unknown[], act: () => Response = () => reply(RUN)) {
 	});
 }
 
-const admin = { fetch: send, can: () => true };
+const admin = { apiRoot: '/api', fetch: send, can: () => true };
 
 beforeEach(() => {
 	send.mockReset();
@@ -46,8 +46,8 @@ beforeEach(() => {
 });
 
 describe('the chores page', () => {
-	it('is what the registry serves at /settings/chores', () => {
-		expect(settingsPages.chores!.component).toBe(ChoresPage);
+	it('is the part\'s page group, serving /settings/chores', () => {
+		expect(choresPages.chores!.component).toBe(ChoresPage);
 	});
 
 	it('lists each chore with its period, next due and last run', async () => {
@@ -89,7 +89,7 @@ describe('the chores page', () => {
 	it('offers Run now only to a caller who can write admin, and runs the chore', async () => {
 		listing([CHORE]);
 		const can = vi.fn(() => true);
-		render(ChoresPage, { fetch: send, can });
+		render(ChoresPage, { ...admin, can });
 		await fireEvent.click(await screen.findByTestId('chore-run'));
 
 		expect(can).toHaveBeenCalledWith('admin', true);
@@ -112,7 +112,7 @@ describe('the chores page', () => {
 
 	it('hides Run now from a read-only admin', async () => {
 		listing([CHORE]);
-		render(ChoresPage, { fetch: send, can: (_: string, write?: boolean) => !write });
+		render(ChoresPage, { ...admin, can: (_: string, write?: boolean) => !write });
 
 		await screen.findByTestId('chore-select');
 		expect(screen.queryByTestId('chore-run')).toBeNull();
@@ -126,13 +126,13 @@ describe('the chores page', () => {
 		expect(await screen.findByText('No chores declared')).toBeTruthy();
 	});
 
-	it('reads from the endpoint it is given, and hands a 401 to the app', async () => {
+	it("reads under the app's API root, and hands a 401 to the app", async () => {
 		send.mockResolvedValue(reply({ error: 'unauthorised', message: 'Sign in.' }, 401));
 		const onunauthorized = vi.fn();
-		render(ChoresPage, { ...admin, endpoint: '/v1/chores', onunauthorized });
+		render(ChoresPage, { ...admin, apiRoot: 'https://api.test/v1', onunauthorized });
 
 		expect(await screen.findByText('Unauthorised: Sign in.')).toBeInTheDocument();
-		expect(urls()).toEqual(['GET /v1/chores/']);
+		expect(urls()).toEqual(['GET https://api.test/v1/chores/']);
 		expect(onunauthorized).toHaveBeenCalled();
 	});
 

@@ -138,6 +138,13 @@ describe('PaletteEditor', () => {
 		);
 	});
 
+	it('sends the session to an API on another origin', async () => {
+		serve();
+		render(PaletteEditor, { endpoint: 'https://api.test/api/palette' });
+		await screen.findByLabelText('Page background, hex');
+		expect(vi.mocked(fetch).mock.calls[0]?.[1]?.credentials).toBe('include');
+	});
+
 	it('refuses to save body text the operator made unreadable, and names it', async () => {
 		serve();
 		render(PaletteEditor);

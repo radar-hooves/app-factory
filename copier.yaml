@@ -154,7 +154,6 @@ _exclude:
   - "{% if not factory_selftest %}backend/tests/test_agent_jobs_api.py{% endif %}"
   - "{% if not factory_selftest %}backend/tests/test_agent_settings.py{% endif %}"
   - "{% if not factory_selftest %}backend/tests/test_app_posture.py{% endif %}"
-  - "{% if not factory_selftest %}backend/tests/test_chores_wiring.py{% endif %}"
   - "{% if not factory_selftest %}backend/tests/test_dashboards_api.py{% endif %}"
   - "{% if not factory_selftest %}backend/tests/test_database_settings.py{% endif %}"
   - "{% if not factory_selftest %}backend/tests/test_db_roles.py{% endif %}"

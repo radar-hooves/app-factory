@@ -16,6 +16,7 @@ const redirectToAuthentik = vi.fn();
 
 vi.mock('#lib/api/client.js', () => ({
 	api: { GET: vi.fn(), POST: vi.fn() },
+	apiRoot: () => '/api',
 	redirectToAuthentik: (...args: unknown[]) => redirectToAuthentik(...args),
 	setActiveWorkspaceId: vi.fn(),
 	getActiveWorkspaceId: vi.fn(() => null)

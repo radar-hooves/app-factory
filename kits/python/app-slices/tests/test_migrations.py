@@ -1,7 +1,7 @@
 """The package's Alembic branch, run from an app's `alembic.ini` as the factory stamps it.
 
 The baseline below is this package's tables as every app already holds them. A model changed here
-without a revision in `app_slices/migrations/` leaves a difference after `upgrade heads`.
+without a revision in its part's `migrations/` leaves a difference after `upgrade heads`.
 """
 
 import shutil
@@ -11,7 +11,10 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import app_slices
-import app_slices.models  # -- every kit model, onto the metadata
+import app_slices.chores.models
+import app_slices.dashboards.models
+import app_slices.rate_limit.models
+import app_slices.settings.models  # -- every part's models, onto the metadata
 import pytest
 from alembic import command
 from alembic.autogenerate import compare_metadata
@@ -58,6 +61,13 @@ BASELINE = textwrap.dedent(
 
     def upgrade():
         op.create_table("users", sa.Column("id", sa.Uuid(), primary_key=True))
+        op.create_table(
+            "rate_limit_counters",
+            sa.Column("key", sa.Text(), primary_key=True),
+            sa.Column("count", sa.BigInteger(), nullable=False),
+            _at("expires_at", nullable=False),
+        )
+        op.create_index("ix_rate_limit_counters_expires_at", "rate_limit_counters", ["expires_at"])
         op.create_table(
             "chores",
             sa.Column("name", sa.String(100), primary_key=True),
@@ -149,13 +159,17 @@ def test_upgrading_an_app_gives_it_the_tables_the_models_describe(
     assert differences == []
 
 
-def test_the_branch_hangs_off_the_shared_revision(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_each_parts_branch_hangs_off_the_shared_revision(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
-    shipped = Path(app_slices.__file__).parent / "migrations"
     script = ScriptDirectory.from_config(_app(tmp_path))
-    own = [r for r in script.walk_revisions() if Path(r.path).parent == shipped]
-    roots = [r for r in own if r.down_revision is None]
-    assert len(roots) == bool(own)
-    for revision in roots:
-        assert (revision.branch_labels, revision.dependencies) == ({"app_slices"}, SHARED)
-    assert all(r.dependencies is None for r in own if r.down_revision is not None)
+    revisions = list(script.walk_revisions())
+    kit = Path(app_slices.__file__).parent
+    shipped = sorted(kit.glob("*/migrations"))
+    assert [path.parent.name for path in shipped] == ["chores", "dashboards", "rate_limit", "settings"]
+    for directory in shipped:
+        own = [r for r in revisions if Path(r.path).parent == directory]
+        roots = [r for r in own if r.down_revision is None]
+        assert len(roots) == bool(own)
+        for revision in roots:
+            assert (revision.branch_labels, revision.dependencies) == ({directory.parent.name}, SHARED)
+        assert all(r.dependencies is None for r in own if r.down_revision is not None)

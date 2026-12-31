@@ -22,7 +22,7 @@ from {{ package_name }}.api.alerts.schemas import AlertRaise
 {%- endif %}
 from {{ package_name }}.config import get_settings
 from {{ package_name }}.db.session import get_engine, get_session_factory
-from {{ package_name }}.rate_limit_storage import CHORES as RATE_LIMIT_CHORES
+from {{ package_name }}.rate_limit import limiter
 {%- if 'alerts' not in omitted_slices %}
 
 
@@ -39,7 +39,7 @@ class _Alerts:
 
 def _declared() -> tuple[Chore, ...]:
     """The factory's chores and the app's (`app_hooks.CHORES`)."""
-    rate_limit = RATE_LIMIT_CHORES if get_settings().security.rate_limit_enabled else ()
+    rate_limit = (limiter.chore,) if get_settings().security.rate_limit_enabled else ()
     return ({% if 'agent' not in omitted_slices %}*AGENT_CHORES, {% endif %}*rate_limit, *getattr(app_hooks, "CHORES", ()))
 
 

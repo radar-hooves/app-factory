@@ -62,3 +62,10 @@ class SettingChange(KitBase):
     changed_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+
+
+#: Why each table has no workspace column; an app's `db/registry.py` spreads it into its own.
+WORKSPACE_EXEMPT: dict[type, str] = {
+    SettingOverride: "app-level settings row: a runtime setting is deployment-wide, read and written under the reserved admin entitlement (app-factory docs/design/settings.md)",
+    SettingChange: "app-level settings row: the append-only audit trail for SettingOverride, same scope",
+}

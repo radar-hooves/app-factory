@@ -33,8 +33,6 @@ dependencies = [
     "tenacity>=9.0.0",
     # pyyaml: the MCP actor allow-list loader (mcp/actors.py).
     "pyyaml>=6.0.2",
-    # slowapi: the app's one rate limiter, sharing counters through its PostgreSQL engine.
-    "slowapi>=0.1.10",
     # gunicorn: production process manager (entrypoint.sh, gunicorn.conf.py).
     "gunicorn>=26.0.0",
     # api-common: logging.py's one telemetry call; the extra adds the OTLP exporter and instrumentation.
@@ -56,8 +54,8 @@ dependencies = [
     "agent-common>=2026.11.26",
 {%- endif %}
     # app-slices: the factory's shared web slices (kits/python/app-slices),
-    # mounted rather than stamped: chores, runtime settings, the palette and dashboards.
-    "app-slices>=2026.12.55",
+    # mounted rather than stamped: chores, the rate limiter, runtime settings, the palette and dashboards.
+    "app-slices>=2026.12.56",
 {%- if 'agent' not in omitted_slices %}
     # library: the household api-client of the library's caller door, which
     # agent-common's `Collections` reads through; transitive-only, so declared for

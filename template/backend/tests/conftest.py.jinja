@@ -21,11 +21,15 @@ import time
 import uuid
 from collections.abc import AsyncGenerator, Callable, Generator
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from filelock import FileLock
 
 logger = logging.getLogger(__name__)
+
+# The wiring tests app-slices ships and this suite runs as its own (`test_chores_wiring.py`).
+pytest_plugins = ["app_slices.wiring"]
 
 os.environ.setdefault("DEBUG", "true")
 
@@ -582,14 +586,15 @@ def _schema_cache_path(backend_root: Path) -> Path | None:
     """
     if _EPHEMERAL_POSTGRES is None:
         return None
-    import app_slices.migrations
+    import app_slices
 
     try:
         inputs = sorted({path for pattern in _SCHEMA_CACHE_INPUTS for path in backend_root.glob(pattern)})
         inputs += sorted(_app_modules_reached(backend_root, [path for path in inputs if path.suffix == ".py"]))
         digest = hashlib.sha256(_POSTGRES_IMAGE.encode())
-        for path in sorted(Path(app_slices.migrations.__path__[0]).glob("*.py")):
-            digest.update(f"{path.name}\0".encode())
+        kit = Path(app_slices.__path__[0])
+        for path in sorted(kit.glob("*/migrations/*.py")):
+            digest.update(f"{path.relative_to(kit)}\0".encode())
             digest.update(path.read_bytes())
         for path in inputs:
             digest.update(f"{path.relative_to(backend_root)}\0".encode())
@@ -885,6 +890,24 @@ async def client(app, session: Session) -> AsyncGenerator[AsyncClient]:
     ) as ac:
         yield ac
     app.dependency_overrides.pop(get_session, None)
+
+
+@pytest.fixture
+def chores_wiring() -> SimpleNamespace:
+    """What `app_slices.chores.wiring` proves this app wired."""
+    from {{ package_name }} import app_hooks, main
+    from {{ package_name }}.chores import chores
+    from {{ package_name }}.config import get_settings
+    from {{ package_name }}.mcp.server import create_mcp_server
+
+    return SimpleNamespace(
+        chores=chores,
+        main=main,
+        hooks=app_hooks,
+        mcp=create_mcp_server,
+        security=get_settings().security,
+        surface={{ 'False' if 'chores' in omitted_slices else 'True' }},
+    )
 
 
 # ── The app's surface, bound a second time (see _adopt_app_fixtures above) ────

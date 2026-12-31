@@ -17,6 +17,7 @@ from app_slices import dashboards, palette, settings
 from app_slices.dashboards import declare as dashboards_declare
 from app_slices.dashboards.models import Dashboard
 from app_slices.db import metadata
+from app_slices.rate_limit import models as _rate_limit_models  # noqa: F401 -- its table, on the metadata
 from app_slices.settings import declare
 from app_slices.settings.models import SettingChange, SettingOverride
 from fastapi import Depends, FastAPI, Header, HTTPException, params

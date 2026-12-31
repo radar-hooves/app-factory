@@ -30,18 +30,17 @@ Shared app code as versioned packages an app mounts, and a starter that a new ap
 ## Core Principles
 
 1. **The app wins.** A package offers a part; the app mounts it, leaves it out or puts its own in its place, in its own code.
-2. **Shared on the second need.** Something becomes shared when a second app needs the same thing, never in case one might.
+2. **Shared on the second need; a difference is the app's own code; a part too wide to replace is split.** Something becomes shared when a second app needs the same thing. What one app wants differently it writes itself, and the package never grows an option for it. If it cannot, because replacing the part would mean rewriting most of it, the part is cut smaller.
 3. **One package per job, none for its own sake.** What FastAPI, SvelteKit, Alembic, pytest or a registry already does is not built again here.
 4. **A part is proven where it lives.** The package tests the part; an app tests that its own wiring holds.
 5. **A release leaves the last one working.** On the tables it changed, and beside the page or API released apart from it.
 
 ## Until the last part has moved
 
-Chores, settings, the palette and dashboards are packages. The other parts are still copied from `template/`, so the parity gate, the slice map and the exceptions list still hold for them, and each goes with the part it serves. Order and sizes: [`docs/design/shared-parts.md`](../design/shared-parts.md).
+Chores, rate limiting, settings, the palette and dashboards are packages. The other parts are still copied from `template/`, so the parity gate, the slice map and the exceptions list still hold for them, and each goes with the part it serves. Order and sizes: [`docs/design/shared-parts.md`](../design/shared-parts.md).
 
 ## Non-Goals
 
-- **Per-app variants.** A difference is the app's own code, never an option here.
 - **Domain code.** An app owns its models, routes and views.
 - **A second copy.** A starter is never re-applied to an app it has already started.
 - **Record keys other than UUIDs** (P09).

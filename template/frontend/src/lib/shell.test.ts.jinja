@@ -26,6 +26,7 @@ import { shell } from './shell.js';
 
 vi.mock('#lib/api/client.js', () => ({
 	api: { GET: vi.fn(), POST: vi.fn() },
+	apiRoot: () => '/api',
 	redirectToAuthentik: vi.fn(),
 	setActiveWorkspaceId: vi.fn(),
 	getActiveWorkspaceId: vi.fn(() => null)

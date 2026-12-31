@@ -1,28 +1,23 @@
-"""Trusted proxy keys, shared PostgreSQL ceilings and fail-closed recovery."""
+"""Trusted proxy keys, and this app's wiring of app-slices' limiter, which tests its own behaviour."""
 
 from __future__ import annotations
 
-import json
-import os
-import select
-import subprocess
-import sys
-from collections.abc import Generator
-from concurrent.futures import ThreadPoolExecutor
-from contextlib import ExitStack
 from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
-from fastapi import Request
+from fastapi import FastAPI, Request
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 
 import {{ package_name }}.app_hooks as app_hooks
 import {{ package_name }}.rate_limit as rate_limit
 from {{ package_name }}.config import get_settings
+from {{ package_name }}.db.session import get_engine
+from {{ package_name }}.main import create_app
 from {{ package_name }}.proxy_trust import client_ip, client_ip_from_scope, peer_is_trusted
-from {{ package_name }}.rate_limit import rate_limit_handler, rate_limit_key
+from {{ package_name }}.rate_limit import limiter, rate_limit_key
 
 from tests.support.api import API
 
@@ -140,241 +135,53 @@ class TestKeyFunction:
         req = _request("203.0.113.9")
         assert rate_limit._key_func(req) == "account:7"
         with caplog.at_level("WARNING"):
-            rate_limit_handler(req, SimpleNamespace(retry_after=5))  # type: ignore[arg-type]
+            limiter.handler(req, SimpleNamespace(retry_after=5))  # type: ignore[arg-type]
         assert any(r.__dict__.get("client_key") == "account:7" for r in caplog.records)
 
 
-class TestRateLimitResponse:
-    def test_429_carries_retry_after(self) -> None:
-        """security-standards.md requires Retry-After on every 429."""
-        req = _request("203.0.113.9")
-        response = rate_limit_handler(req, SimpleNamespace(retry_after=30))  # type: ignore[arg-type]
-        assert response.status_code == 429
-        assert response.headers["Retry-After"] == "30"
-
-    def test_429_retry_after_defaults_when_absent(self) -> None:
-        req = _request("203.0.113.9")
-        response = rate_limit_handler(req, Exception("no retry_after"))
-        assert response.status_code == 429
-        assert int(response.headers["Retry-After"]) > 0
-
-    def test_429_is_logged_as_a_security_event(self, caplog: pytest.LogCaptureFixture) -> None:
-        req = _request("203.0.113.9")
-        with caplog.at_level("WARNING"):
-            rate_limit_handler(req, SimpleNamespace(retry_after=5))  # type: ignore[arg-type]
-        assert any(r.message == "Rate limit exceeded" for r in caplog.records)
+def _limited(*, default: str = "3/hour", enabled: bool = True) -> FastAPI:
+    settings = get_settings()
+    security = settings.security.model_copy(update={"rate_limit_default": default, "rate_limit_enabled": enabled})
+    return create_app(settings=settings.model_copy(update={"security": security}))
 
 
-# Each worker imports its own production limiter and app. Only PG shares state.
-_WORKER = """
-import asyncio
-import json
-import os
-import sys
-import threading
-
-from fastapi import APIRouter, Depends, Request
-from httpx import ASGITransport, AsyncClient
-from sqlalchemy import Engine, event
-
-from {{ package_name }} import app_hooks, rate_limit
-
-app_hooks.rate_limit_key = lambda request: os.environ["RATE_LIMIT_TEST_KEY"]
-rate_limit.limiter = rate_limit.build_limiter()
-from pathlib import Path
-
-from {{ package_name }} import main
-
-# A built frontend mounts a catch-all after the routes, which would answer the test routes below.
-main._FRONTEND_BUILD = Path("/nonexistent")
-app = main.create_app()
-router = APIRouter()
-
-@event.listens_for(Engine, "before_cursor_execute")
-def check_counter_thread(connection, cursor, statement, parameters, context, executemany):
-    if statement.lstrip().startswith("INSERT INTO rate_limit_counters"):
-        assert threading.current_thread() is not threading.main_thread(), "counter write ran on the request event loop"
-
-@router.get("/plain")
-async def plain():
-    return {"ok": True}
-
-@router.get("/cheap")
-@rate_limit.limiter.limit("2/hour")
-async def cheap(request: Request):
-    return {"ok": True}
-
-@router.get("/exempt")
-@rate_limit.limiter.exempt
-async def exempt():
-    return {"ok": True}
-
-app.include_router(router, prefix="/rate-limit-test", dependencies=[Depends(rate_limit.enforce_default_rate_limit)])
-
-async def run():
+async def _codes(app: FastAPI, path: str, times: int = 6) -> list[int]:
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        for line in sys.stdin:
-            results = []
-            for path in json.loads(line):
-                response = await client.get(path)
-                results.append([response.status_code, response.headers.get("retry-after")])
-            print("RATE_LIMIT_RESULT " + json.dumps([os.getpid(), results]), flush=True)
-
-asyncio.run(run())
-"""
-
-
-class _Worker:
-    def __init__(self, key: str, *, enabled: bool = True) -> None:
-        env = os.environ.copy()
-        env.update(
-            {
-                "RATE_LIMIT_TEST_KEY": key,
-                "{{ project_name | upper | replace('-', '_') }}_RATE_LIMIT_ENABLED": str(enabled).lower(),
-                "{{ project_name | upper | replace('-', '_') }}_RATE_LIMIT_DEFAULT": "3/hour",
-                # Ambient SlowAPI knobs must not weaken the factory policy.
-                "RATELIMIT_STORAGE_URL": "memory://",
-                "RATELIMIT_SWALLOW_ERRORS": "true",
-                "RATELIMIT_IN_MEMORY_FALLBACK_ENABLED": "true",
-            }
-        )
-        self.process = subprocess.Popen(
-            [sys.executable, "-u", "-c", _WORKER],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            # Driver errors may contain connection detail; keep them out of
-            # assertion reports and the runner's transcript.
-            stderr=subprocess.DEVNULL,
-            bufsize=0,
-            env=env,
-        )
-        self.pid = self.process.pid
-
-    def request(self, paths: list[str]) -> list[list[int | str | None]]:
-        assert self.process.stdin is not None
-        assert self.process.stdout is not None
-        self.process.stdin.write((json.dumps(paths) + "\n").encode())
-        self.process.stdin.flush()
-        pending = b""
-        while True:
-            assert select.select([self.process.stdout], [], [], 30)[0], "rate limiter worker timed out"
-            chunk = os.read(self.process.stdout.fileno(), 65536)
-            assert chunk, "rate limiter worker exited before responding"
-            pending += chunk
-            while b"\n" in pending:
-                line, pending = pending.split(b"\n", 1)
-                if line.startswith(b"RATE_LIMIT_RESULT "):
-                    pid, results = json.loads(line.removeprefix(b"RATE_LIMIT_RESULT "))
-                    assert pid == self.pid
-                    return results
-
-    def close(self) -> None:
-        self.process.terminate()
-        try:
-            self.process.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            self.process.kill()
-            self.process.wait(timeout=5)
-        if self.process.stdin is not None:
-            self.process.stdin.close()
-        if self.process.stdout is not None:
-            self.process.stdout.close()
-
-
-@pytest.fixture
-def limiter_workers(session: Session) -> Generator[tuple[list[_Worker], str]]:
-    # session binds the suite's ephemeral migrated PG before children inherit
-    # its credentials. Each test has a distinct persisted bucket key.
-    key = f"rate-limit-test-{uuid4().hex}"
-    workers = []
-    with ExitStack() as stack:
-        for _ in range(2):
-            worker = _Worker(key)
-            stack.callback(worker.close)
-            workers.append(worker)
-        assert len({worker.pid for worker in workers}) == 2
-        yield workers, key
-    engine = create_engine(get_settings().database.database_url)
-    try:
-        with engine.begin() as connection:
-            connection.execute(text("DELETE FROM rate_limit_counters WHERE key LIKE :key"), {"key": f"%{key}%"})
-    finally:
-        engine.dispose()
+        return [(await client.get(path)).status_code for _ in range(times)]
 
 
 @pytest.mark.integration
-class TestSharedPostgresLimit:
-    @pytest.mark.parametrize(("path", "ceiling"), [("plain", 3), ("cheap", 2)])
-    def test_one_ceiling_across_actual_processes_and_window_rollover(self, limiter_workers, path, ceiling) -> None:
-        workers, key = limiter_workers
-        paths = [f"/rate-limit-test/{path}"] * 5
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            results = list(pool.map(lambda worker: worker.request(paths), workers))
-        codes = [row[0] for result in results for row in result]
-        assert codes.count(200) == ceiling, codes
-        assert codes.count(429) == 10 - ceiling, codes
-        assert all(int(row[1]) > 0 for result in results for row in result if row[0] == 429)
+class TestThisAppsLimit:
+    """`main.py` installs the limiter with the settings `create_app` was given, on the API router."""
 
-        # Expire the persisted window without sleeping. The same processes
-        # must observe expiry rather than retain local counters.
-        engine = create_engine(get_settings().database.database_url)
-        try:
-            with engine.begin() as connection:
-                changed = connection.execute(
-                    text(
-                        "UPDATE rate_limit_counters SET expires_at = statement_timestamp() - interval '1 second' "
-                        "WHERE key LIKE :key"
-                    ),
-                    {"key": f"%{key}%"},
-                )
-                assert changed.rowcount > 0
-            with ThreadPoolExecutor(max_workers=2) as pool:
-                results = list(pool.map(lambda worker: worker.request(paths), workers))
-            codes = [row[0] for result in results for row in result]
-            assert codes.count(200) == ceiling, codes
-            assert codes.count(429) == 10 - ceiling, codes
-        finally:
-            engine.dispose()
+    @pytest.fixture(autouse=True)
+    def _bucket(self, session: Session, monkeypatch: pytest.MonkeyPatch):
+        # `session` binds the suite's migrated database. Counters are committed, so each test has its own bucket.
+        key = f"rate-limit-test-{uuid4().hex}"
+        monkeypatch.setattr(app_hooks, "rate_limit_key", lambda request: key, raising=False)
+        yield
+        with get_engine().begin() as connection:
+            connection.execute(text("DELETE FROM rate_limit_counters WHERE key LIKE :key"), {"key": f"%{key}%"})
 
-    def test_counter_outage_is_503_health_survives_and_shared_ceiling_recovers(self, limiter_workers) -> None:
-        workers, _ = limiter_workers
-        path = "/rate-limit-test/plain"
-        assert workers[0].request([path])[0][0] == 200
-        engine = create_engine(get_settings().database.database_url)
-        try:
-            with engine.begin() as connection:
-                connection.execute(text("ALTER TABLE rate_limit_counters RENAME TO rate_limit_counters_unavailable"))
-            try:
-                for worker in workers:
-                    results = worker.request([path, "/rate-limit-test/cheap", f"{API}/system/health"])
-                    assert [row[0] for row in results] == [503, 503, 200], results
-                    assert all(int(row[1]) > 0 for row in results[:2])
-            finally:
-                with engine.begin() as connection:
-                    connection.execute(
-                        text("ALTER TABLE rate_limit_counters_unavailable RENAME TO rate_limit_counters")
-                    )
-            # The first hit remains counted; neither worker gained a fresh
-            # in-memory allowance during the outage or after recovery.
-            codes = [row[0] for worker in workers for row in worker.request([path] * 3)]
-            assert codes.count(200) == 2, codes
-            assert codes.count(429) == 4, codes
-            assert [row[0] for row in workers[0].request([f"{API}/system/health"] * 6)] == [200] * 6
-        finally:
-            engine.dispose()
+    async def test_two_apps_in_one_process_each_hold_their_own_limit(self) -> None:
+        three, five = _limited(default="3/hour"), _limited(default="5/hour")
+        off = _limited(default="1/hour", enabled=False)
+        # No identity headers: refused by the route, after the limiter has counted it.
+        path = f"{API}/users/me"
+        assert (await _codes(three, path)).count(429) == 3
+        assert (await _codes(five, path)).count(429) == 1
+        assert 429 not in await _codes(off, path)
 
-    def test_explicit_exemption_bypasses_default(self, limiter_workers) -> None:
-        workers, _ = limiter_workers
-        assert [row[0] for worker in workers for row in worker.request(["/rate-limit-test/exempt"] * 5)] == [200] * 10
+    async def test_probes_are_never_throttled(self) -> None:
+        app = _limited(default="1/hour")
+        for probe in ("health", "database-environment"):
+            assert await _codes(app, f"{API}/system/{probe}") == [200] * 6, probe
 
-    def test_the_database_environment_probe_is_never_throttled(self, limiter_workers) -> None:
-        workers, _ = limiter_workers
-        path = f"{API}/system/database-environment"
-        assert [row[0] for worker in workers for row in worker.request([path] * 5)] == [200] * 10
-
-    def test_disabled_limiter_never_throttles(self, session: Session) -> None:
-        worker = _Worker(f"rate-limit-disabled-{uuid4().hex}", enabled=False)
-        try:
-            assert [row[0] for row in worker.request(["/rate-limit-test/plain"] * 6)] == [200] * 6
-        finally:
-            worker.close()
+    async def test_counters_out_of_reach_refuse_with_this_apps_503(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        app = _limited()
+        with monkeypatch.context() as broken:
+            broken.setattr(limiter._storage, "_engine", lambda: create_engine("postgresql+psycopg://x@127.0.0.1:1/x"))
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+                refused = await client.get(f"{API}/users/me")
+        assert (refused.status_code, refused.headers["retry-after"]) == (503, "1")
+        assert refused.json()["error"] == "service_unavailable"

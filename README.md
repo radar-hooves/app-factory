@@ -8,7 +8,7 @@ A household app is mostly the same app. Copied into each one, the shared code wa
 
 ## The Solution
 
-An app takes a shared part as a dependency and moves a version to get a fix. What it wants of its own it writes in its own code, and that wins. Chores, settings, the palette and dashboards work this way; the other parts are still copied from `template/` and gated until each has moved: [`docs/design/shared-parts.md`](docs/design/shared-parts.md).
+An app takes a shared part as a dependency and moves a version to get a fix. What it wants of its own it writes in its own code, and that wins. Chores, rate limiting, settings, the palette and dashboards work this way; the other parts are still copied from `template/` and gated until each has moved: [`docs/design/shared-parts.md`](docs/design/shared-parts.md).
 
 ## Installation
 

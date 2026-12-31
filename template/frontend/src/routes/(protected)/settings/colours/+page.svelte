@@ -6,12 +6,13 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import PaletteEditor from '@poodle64/ui/palette-editor';
-	import { apiFetch, redirectToAuthentik } from '#lib/api/index.js';
+	import { apiFetch, apiRoot, redirectToAuthentik } from '#lib/api/index.js';
 	import { appPalette } from '#lib/settings/palette.js';
 </script>
 
 <PaletteEditor
 	extra={appPalette}
+	endpoint={`${apiRoot()}/palette`}
 	fetch={apiFetch}
 	onunauthorized={() => redirectToAuthentik(page.url.pathname + page.url.search)}
 />

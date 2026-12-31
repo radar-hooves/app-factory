@@ -40,3 +40,9 @@ class Dashboard(KitBase):
     updated_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
+
+
+#: Why each table has no workspace column; an app's `db/registry.py` spreads it into its own.
+WORKSPACE_EXEMPT: dict[type, str] = {
+    Dashboard: "personal-subject: the person who arranged it — one person's arrangement of a page; merging two members onto one row breaks the feature",
+}

@@ -1,6 +1,7 @@
 export {
 	api,
 	apiFetch,
+	apiRoot,
 	redirectToAuthentik,
 	getActiveWorkspaceId,
 	setActiveWorkspaceId,

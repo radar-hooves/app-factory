@@ -9,7 +9,7 @@ requires-python = ">=3.15"
 dependencies = [
     # >=0.137: openapi.py walks included routers (`iter_route_contexts`).
     "fastapi>=0.137.0",
-    # alembic: the package ships its own branch (app_slices/migrations).
+    # alembic: each part with tables ships its own branch (app_slices/<part>/migrations).
     "alembic>=1.18.4",
     # cronsim: the slots of a chore's `At`.
     "cronsim>=2.7",
@@ -19,6 +19,9 @@ dependencies = [
     "pydantic>=2.13.4",
     # httpx: settings.gateway_models, a model_alias setting's `GET {base_url}/models`.
     "httpx>=0.28.1",
+    # slowapi: rate_limit, over a `limits` storage of this package's own.
+    "slowapi>=0.1.10",
+    "limits>=5.8.0",
 ]
 
 [build-system]

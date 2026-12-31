@@ -50,7 +50,6 @@ from {{ package_name }}.config.sections.agent import AgentSettings
 from {{ package_name }}.config.sections.exchange import ExchangeSettings
 from {{ package_name }}.db.session import get_session_factory
 from {{ package_name }}.exchange import Asker, Asking, Exchange, Issued
-from {{ package_name }}.rate_limit import limiter
 
 from tests.support import attachments, fake_agent_cli, fake_authentik, fake_library
 from tests.support.api import API
@@ -1977,9 +1976,9 @@ async def test_the_turn_ceiling_counts_the_whole_database_not_this_process(
 
 
 @pytest.fixture
-def ask_rate_limited(monkeypatch: pytest.MonkeyPatch) -> None:
+def ask_rate_limited(app, monkeypatch: pytest.MonkeyPatch) -> None:
     """The limiter on, as the app runs it (the suite turns it off), at two asks a minute."""
-    monkeypatch.setattr(limiter, "enabled", True)
+    monkeypatch.setattr(app.state.rate_limit, "enabled", True)
     monkeypatch.setattr(get_settings().agent, "ask_rate_limit", "2/minute")
 
 
@@ -2002,10 +2001,10 @@ async def test_the_ask_limit_is_per_person_even_from_one_address(client: AsyncCl
 
 
 async def test_the_ask_limit_follows_the_rate_limit_switch(
-    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+    app, client: AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(get_settings().agent, "ask_rate_limit", "1/minute")
-    assert limiter.enabled is False  # the suite's own setting, `<APP>_RATE_LIMIT_ENABLED=false`
+    assert app.state.rate_limit.enabled is False  # the suite's own setting, `<APP>_RATE_LIMIT_ENABLED=false`
     admin = _person("chat-helper", "admin")
     for question in ("one", "two", "three"):
         assert (await _ask(client, "helper", question, admin)).status_code == 200

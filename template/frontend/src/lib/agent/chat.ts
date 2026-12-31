@@ -27,7 +27,7 @@ import type { DescribeTool } from '@poodle64/librarian/transcript';
 import type { Visual } from '@poodle64/librarian/visuals';
 import { goto, preloadCode } from '$app/navigation';
 import { resolve } from '$app/paths';
-import { api, apiFetch } from '#lib/api/index.js';
+import { api, apiFetch, apiRoot } from '#lib/api/index.js';
 
 /** A persona as `GET /api/agent/personas` lists it. */
 export interface Persona {
@@ -130,8 +130,6 @@ export function costFormat({ showCost, formatCost }: ChatExtensions) {
 	return formatCost ?? ((usd: number) => `about US$${usd.toFixed(2)}`);
 }
 
-const BASE = import.meta.env.VITE_API_URL ?? '';
-
 async function data<T>(
 	call: Promise<{ data?: unknown; error?: unknown; response: Response }>
 ): Promise<T> {
@@ -154,7 +152,7 @@ export function fileName(disposition: string | null, fallback: string): string {
 /** One version of a document the persona wrote, as `source` or a rendered format. */
 function artefactUrl(id: string, name: string, version: number, format: string): string {
 	const query = new URLSearchParams({ name, version: String(version), format });
-	return `${BASE}/api/agent/conversations/${encodeURIComponent(id)}/artefact?${query}`;
+	return `${apiRoot()}/agent/conversations/${encodeURIComponent(id)}/artefact?${query}`;
 }
 
 export function chatTransport(persona: Persona): ChatTransport {
@@ -170,7 +168,7 @@ export function chatTransport(persona: Persona): ChatTransport {
 				collection,
 				group,
 				edit,
-				endpoint: `${BASE}/api/agent/${persona.id}/ask`,
+				endpoint: `${apiRoot()}/agent/${persona.id}/ask`,
 				fetch: apiFetch
 			}),
 		read: (id) =>

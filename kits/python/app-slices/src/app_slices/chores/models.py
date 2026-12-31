@@ -20,7 +20,7 @@ INTERRUPTED = "interrupted"
 class ChoreState(KitBase):
     """When a declared chore is next due: one row per name, on the database's clock.
 
-    Not workspace-scoped: a chore is the app's, not a workspace's (`app_slices.models`).
+    Not workspace-scoped: a chore is the app's, not a workspace's (`WORKSPACE_EXEMPT`).
     """
 
     __tablename__ = "chores"
@@ -50,3 +50,10 @@ class ChoreRun(KitBase):
     ended_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     outcome: Mapped[str] = mapped_column(String(16), nullable=False)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+#: Why each table has no workspace column; an app's `db/registry.py` spreads it into its own.
+WORKSPACE_EXEMPT: dict[type, str] = {
+    ChoreState: "no per-workspace division: when each chore the app declares is next due, one row per chore for the whole deployment",
+    ChoreRun: "no per-workspace division: the record of a chore's run, which is the app's and names no workspace",
+}

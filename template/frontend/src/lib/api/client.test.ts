@@ -219,6 +219,46 @@ describe('apiFetch', () => {
 	});
 });
 
+describe("the app's API root", () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+		vi.unstubAllEnvs();
+		vi.doUnmock('./app');
+		vi.resetModules();
+	});
+
+	const load = async (base: string, app: { API_PREFIX?: string } = {}) => {
+		vi.stubEnv('VITE_API_URL', base);
+		vi.doMock('./app', () => ({ API_PREFIX: undefined, ...app }));
+		vi.resetModules();
+		return import('./client');
+	};
+
+	it('is VITE_API_URL with the prefix the app states, /api when it states none', async () => {
+		expect((await load('')).apiRoot()).toBe('/api');
+		expect((await load('https://api.test/')).apiRoot()).toBe('https://api.test/api');
+		expect((await load('', { API_PREFIX: '/v1/' })).apiRoot()).toBe('/v1');
+		expect((await load('https://api.test', { API_PREFIX: '' })).apiRoot()).toBe('https://api.test');
+	});
+
+	it("gives the API's origin the scope headers and the session, and no other", async () => {
+		const sent = vi.fn().mockResolvedValue(new Response());
+		vi.stubGlobal('fetch', sent);
+		const client = await load('https://api.test');
+		client.setActiveWorkspaceId('w-1');
+
+		await client.apiFetch('https://api.test/api/alerts/');
+		await client.apiFetch(new URL('https://elsewhere.test/file'));
+		await client.apiFetch('/favicon.svg');
+
+		const [ours, foreign, page] = sent.mock.calls.map(([, init]) => init);
+		expect((ours.headers as Headers).get('X-Workspace-Id')).toBe('w-1');
+		expect(ours.credentials).toBe('include');
+		expect(foreign).toBeUndefined();
+		expect(page).toBeUndefined();
+	});
+});
+
 describe('the sign-in redirect', () => {
 	afterEach(() => {
 		vi.unstubAllGlobals();

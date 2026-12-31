@@ -20,7 +20,7 @@
 {% endraw %}{% if 'feedback' not in omitted_slices %}{% raw %}	import { ReportWidget } from '@poodle64/ui/feedback';
 {% endraw %}{% endif %}{% raw %}	import { LoadingState } from '@poodle64/ui/loading-state';
 	import { page } from '$app/state';
-	import { {% endraw %}{% if 'feedback' not in omitted_slices %}apiFetch, {% endif %}{% raw %}redirectToAuthentik } from '#lib/api/index.js';
+	import { {% endraw %}{% if 'feedback' not in omitted_slices %}apiFetch, apiRoot, {% endif %}{% raw %}redirectToAuthentik } from '#lib/api/index.js';
 	import AppFrame from '#lib/app-frame.svelte';
 	import { shell } from '#lib/shell.js';
 	import * as app from '#lib/art.js';
@@ -120,9 +120,9 @@
 <!-- The feedback widget, for whoever is actually signed in — there is nobody
      to attribute a report to before then. The endpoint is named because the
      widget's own default, /api/feedback, is not the route: the router serves
-     /api/feedback/, and the SPA's static mount at / answers the slashless POST
+     it with a trailing slash, and the SPA's static mount at / answers the slashless POST
      with a 405 before any redirect could add the slash (master-project#335). -->
 {#if auth.user}
-	<ReportWidget fetch={apiFetch} endpoint="/api/feedback/" team={shell.brand.title} />
+	<ReportWidget fetch={apiFetch} endpoint={`${apiRoot()}/feedback/`} team={shell.brand.title} />
 {/if}
 {% endraw %}{% endif -%}

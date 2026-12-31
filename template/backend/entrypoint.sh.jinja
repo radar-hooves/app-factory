@@ -10,12 +10,14 @@ set -e
 echo "Running database migrations..."
 cd /app/backend
 # A database at a revision this image does not carry was migrated by a newer
-# build, so this start is a rollback onto that build's schema: start without
-# migrating rather than refuse to start at all. Any other failure stops here.
+# build, so this start is a rollback onto that build's schema and no migration
+# can run. It starts only if the database lacks nothing this image's models need
+# (`app_slices.rollback`). Any other failure stops here.
 if ! out=$(alembic upgrade heads 2>&1); then
   printf '%s\n' "$out"
   case "$out" in
-    *"Can't locate revision"*) echo "Database is ahead of this image (a rollback): starting without migrating." ;;
+    *"Can't locate revision"*)
+      (cd /app && python -m app_slices.rollback {{ package_name }}.db.registry:Base {{ package_name }}.db.session:get_engine) ;;
     *) exit 1 ;;
   esac
 else

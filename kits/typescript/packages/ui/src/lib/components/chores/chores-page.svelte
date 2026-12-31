@@ -26,7 +26,7 @@
 	import { StatusBadge } from '../ui/status-badge/index.js';
 	import * as Table from '../ui/table/index.js';
 
-	/** What `GET <endpoint>/` and `GET <endpoint>/{name}/runs` answer. */
+	/** What `GET <apiRoot>/chores/` and `GET <apiRoot>/chores/{name}/runs` answer. */
 	type Run = {
 		id: string;
 		trigger: 'schedule' | 'hand';
@@ -44,13 +44,7 @@
 		last_run: Run | null;
 	};
 
-	let {
-		/** The app's chores routes, defaulting to where the factory mounts them. */
-		endpoint = '/api/chores',
-		fetch: send,
-		can,
-		onunauthorized
-	}: PageProps & { endpoint?: string } = $props();
+	let { apiRoot, fetch: send, can, onunauthorized }: PageProps = $props();
 
 	const RECENT_RUNS = 10;
 
@@ -98,7 +92,7 @@
 		run.trigger === 'hand' ? `by hand${run.actor ? `, ${run.actor}` : ''}` : 'on schedule';
 
 	const request = <T,>(path: string, init?: RequestInit) =>
-		call<T>(send, `${endpoint}${path}`, init, onunauthorized);
+		call<T>(send, `${apiRoot}/chores${path}`, init, onunauthorized);
 
 	async function load() {
 		const result = await request<Chore[]>('/');
