@@ -2,9 +2,9 @@
  * API error extraction utility.
  *
  * Maps whatever a failed call hands back to a { title, description } shape:
- * `toastApiError()` (sibling `error-toast.ts`) puts it straight into
- * svelte-sonner, and `describeApiError()` below flattens it to the one string
- * a banner, an `ErrorState` or a prefixed message takes.
+ * an app's `toastApiError()` puts it straight into svelte-sonner, and
+ * `describeApiError()` below flattens it to the one string a banner, an
+ * `ErrorState` or a prefixed message takes.
  *
  * `description` is REQUIRED, not optional. A toast with no description renders
  * a bare title, so an optional field pushes a `?? 'something'` onto every call
@@ -19,8 +19,9 @@
  *     [object Object];
  *   - a refused module (`forbidden` with `details.module` and `.grade`), which
  *     reads as the message and how to pick up access given since sign-in;
- *   - the same envelope produced synthetically by client.ts's error normaliser
- *     for a network failure or a timeout, which is why it is the SAME shape:
+ *   - the same envelope produced synthetically by the caller (`call.ts`, an
+ *     app's API client) for a network failure or a timeout, which is why it is
+ *     the SAME shape:
  *     a call site cannot tell a real 503 from an unreachable API, and should
  *     not have to;
  *   - FastAPI's bare `{ detail }` from a raw HTTPException, string or (a 422)
@@ -30,10 +31,6 @@
  *   - a proxy's HTML error page (nginx, Cloudflare), which must never render
  *     raw into a toast;
  *   - a plain string body.
- *
- * A raw fetch rejection (TypeError, AbortError) never reaches here: client.ts's
- * `errorNormaliserMiddleware` turns every one into the backend-envelope shape
- * first, so this file carries no branch for the throw itself.
  */
 
 export interface ApiErrorInfo {
@@ -42,7 +39,7 @@ export interface ApiErrorInfo {
 }
 
 // Codes the client's normalisers emit for a throwing request or an unreadable 2xx, mapped to
-// the title a user should see. Keep in step with client.ts.
+// the title a user should see. Keep in step with call.ts and the app's client.ts.
 // `as const satisfies` and not a `Record<string, string>` annotation: under
 // noUncheckedIndexedAccess the annotation widens the keys, so a direct
 // NORMALISED_TITLES.timeout reads as possibly undefined.
@@ -202,9 +199,7 @@ function extractFromBody(
 
 /**
  * The flattened string a banner, an `ErrorState` or a prefixed message takes:
- * `${title}: ${description}`. The toast idiom is `toastApiError()` instead
- * (sibling `error-toast.ts`, which needs svelte-sonner and so stays out of
- * this file).
+ * `${title}: ${description}`.
  */
 export function describeApiError(
 	error: unknown,

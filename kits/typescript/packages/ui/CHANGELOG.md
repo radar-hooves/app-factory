@@ -2,6 +2,21 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2026.12.40] - 2026-12-31
+
+Need: an app takes a change to a shared page, or a new one, by moving its manifest and lock (consumer: a household app).
+
+### Added
+
+- **`@poodle64/ui/chores`** exports `ChoresPage`, the page the factory template used to stamp.
+- **`@poodle64/ui/pages`**, the registry of the package's settings pages, each with its component.
+- **`@poodle64/ui/errors`**, `extractApiError` / `describeApiError` / `formatErrorDetails`.
+
+### Consumer must change
+
+- Nothing for an app that keeps its own pages. To take the package's: serve `settings/[...page]` from the registry, build the nav rows from it, and delete `settings/chores/` (a route of the app's own wins over the package's).
+- An app taking the template release imports the error helpers from `@poodle64/ui/errors` or `#lib/api/index.js`: `src/lib/api/error.ts` is gone.
+
 ## [2026.12.39] - 2026-12-31
 
 Need: the cards on a dashboard stand clearly apart (consumer: a household app).

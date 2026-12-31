@@ -5,10 +5,12 @@ file_template = %%(year)d%%(month).2d%%(day).2d_%%(hour).2d%%(minute).2d_%%(rev)
 timezone = UTC
 truncate_slug_length = 40
 output_encoding = utf-8
-version_locations = %(here)s/alembic/versions
-# Alembic 1.16+ warns on every run without this, and its legacy fallback splits
-# paths on spaces as well as os.pathsep.
-path_separator = os
+# The app's chain, and the branch app-slices ships (`app-factory docs/development/migrations.md`).
+version_locations =
+    %(here)s/alembic/versions
+    app_slices:migrations
+# Not `os`: its ":" would split `app_slices:migrations`.
+path_separator = newline
 
 # Placeholder — env.py overrides this at runtime from application config.
 sqlalchemy.url = driver://user:pass@localhost/dbname

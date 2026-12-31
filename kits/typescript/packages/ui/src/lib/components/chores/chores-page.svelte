@@ -8,26 +8,49 @@
 	what would be refused.
 -->
 <script lang="ts">
-	import ArrowsClockwise from '@poodle64/ui/icons/arrows-clockwise';
-	import ClockClockwise from '@poodle64/ui/icons/clock-clockwise';
-	import Play from '@poodle64/ui/icons/play';
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
-	import { Button } from '@poodle64/ui/button';
-	import { EmptyState } from '@poodle64/ui/empty-state';
-	import { ErrorState } from '@poodle64/ui/error-state';
-	import { LoadingState } from '@poodle64/ui/loading-state';
-	import { PageAside } from '@poodle64/ui/app-shell';
-	import { Panel } from '@poodle64/ui/panel';
-	import { StatusBadge } from '@poodle64/ui/status-badge';
-	import * as Table from '@poodle64/ui/table';
-	import { formatDateTime } from '@poodle64/ui/format';
-	import { api, describeApiError, toastApiError } from '#lib/api/index.js';
-	import type { components } from '#lib/api/schema.js';
-	import { auth } from '#lib/auth.svelte.js';
+	import ArrowsClockwise from '#lib/icons/arrows-clockwise.svelte';
+	import ClockClockwise from '#lib/icons/clock-clockwise.svelte';
+	import Play from '#lib/icons/play.svelte';
+	import { call } from '#lib/call.js';
+	import { describeApiError, extractApiError } from '#lib/errors.js';
+	import { formatDateTime } from '#lib/format.js';
+	import type { PageProps } from '../pages/index.js';
+	import { PageAside } from '../ui/app-shell/index.js';
+	import { Button } from '../ui/button/index.js';
+	import { EmptyState } from '../ui/empty-state/index.js';
+	import { ErrorState } from '../ui/error-state/index.js';
+	import { LoadingState } from '../ui/loading-state/index.js';
+	import { Panel } from '../ui/panel/index.js';
+	import { StatusBadge } from '../ui/status-badge/index.js';
+	import * as Table from '../ui/table/index.js';
 
-	type Chore = components['schemas']['ChoreRead'];
-	type Run = components['schemas']['ChoreRunRead'];
+	/** What `GET <endpoint>/` and `GET <endpoint>/{name}/runs` answer. */
+	type Run = {
+		id: string;
+		trigger: 'schedule' | 'hand';
+		actor: string | null;
+		started_at: string;
+		outcome: keyof typeof OUTCOMES;
+		note: string | null;
+	};
+	type Chore = {
+		name: string;
+		purpose: string;
+		period_seconds: number | null;
+		schedule: string | null;
+		next_due: string | null;
+		last_run: Run | null;
+	};
+
+	let {
+		/** The app's chores routes, defaulting to where the factory mounts them. */
+		endpoint = '/api/chores',
+		fetch: send,
+		can,
+		onunauthorized
+	}: PageProps & { endpoint?: string } = $props();
 
 	const RECENT_RUNS = 10;
 
@@ -39,7 +62,7 @@
 	let runs = $state<Run[] | 'loading'>('loading');
 	let runsFailure = $state<string | null>(null);
 
-	const canRun = $derived(auth.can('admin', true));
+	const canRun = $derived(can('admin', true));
 
 	const OUTCOMES = {
 		succeeded: { status: 'success', label: 'Succeeded' },
@@ -74,14 +97,18 @@
 	const who = (run: Run) =>
 		run.trigger === 'hand' ? `by hand${run.actor ? `, ${run.actor}` : ''}` : 'on schedule';
 
+	const request = <T,>(path: string, init?: RequestInit) =>
+		call<T>(send, `${endpoint}${path}`, init, onunauthorized);
+
 	async function load() {
-		const { data, error } = await api.GET('/api/chores/');
+		const result = await request<Chore[]>('/');
 		loading = false;
-		if (error || !data) {
-			failure = describeApiError(error, 'Could not load the chores');
+		if ('failure' in result) {
+			failure = describeApiError(result.error, 'Could not load the chores');
 			return;
 		}
 		failure = null;
+		const { data } = result;
 		chores = data;
 		if (!data.some((c) => c.name === selected)) {
 			const first = data[0]?.name ?? null;
@@ -96,29 +123,27 @@
 		selected = name;
 		runs = 'loading';
 		runsFailure = null;
-		const { data, error } = await api.GET('/api/chores/{name}/runs', {
-			params: { path: { name }, query: { limit: RECENT_RUNS } }
-		});
+		const result = await request<Run[]>(`/${encodeURIComponent(name)}/runs?limit=${RECENT_RUNS}`);
 		if (selected !== name) return;
-		if (error || !data) {
-			runsFailure = describeApiError(error, 'Could not load the runs');
+		if ('failure' in result) {
+			runsFailure = describeApiError(result.error, 'Could not load the runs');
 			return;
 		}
-		runs = data;
+		runs = result.data;
 	}
 
 	async function runNow(chore: Chore) {
 		running = chore.name;
-		const { error, response } = await api.POST('/api/chores/{name}/run', {
-			params: { path: { name: chore.name } }
-		});
+		const result = await request<Run>(`/${encodeURIComponent(chore.name)}/run`, { method: 'POST' });
 		running = null;
-		if (error) {
-			toastApiError(
-				error,
-				response.status === 409 ? 'Already running' : 'Could not run the chore',
-				response.status === 409 ? `${titleOf(chore.name)} is running now.` : undefined
+		if ('failure' in result) {
+			const busy = result.status === 409;
+			const info = extractApiError(
+				result.error,
+				busy ? 'Already running' : 'Could not run the chore',
+				busy ? `${titleOf(chore.name)} is running now.` : undefined
 			);
+			toast.error(info.title, { description: info.description });
 		} else {
 			toast.success(`${titleOf(chore.name)} started`);
 		}

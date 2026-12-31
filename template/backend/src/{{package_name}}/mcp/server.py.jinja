@@ -34,12 +34,12 @@ from fastmcp import FastMCP
 from fastmcp.server.middleware import AuthMiddleware
 
 from {{ package_name }} import api
+{%- if 'chores' not in omitted_slices %}
+from {{ package_name }}.chores import chores
+{%- endif %}
 from {{ package_name }}.mcp.auth import ActorGateMiddleware, person_may, requires, resolve_actor
 {%- if 'alerts' not in omitted_slices %}
 from {{ package_name }}.mcp.dispatchers.alerts import register_alert_tools
-{%- endif %}
-{%- if 'chores' not in omitted_slices %}
-from {{ package_name }}.mcp.dispatchers.chores import register_chore_tools
 {%- endif %}
 from {{ package_name }}.mcp.dispatchers.dashboards import register_dashboard_tools
 {%- if 'feedback' not in omitted_slices %}
@@ -82,7 +82,7 @@ def create_mcp_server() -> FastMCP:
     register_alert_tools(mcp)
 {%- endif %}
 {%- if 'chores' not in omitted_slices %}
-    register_chore_tools(mcp)
+    chores.register_tool(mcp, meta=requires("admin", write=True), actor=resolve_actor)
 {%- endif %}
     # Inert until the app declares a component, so an app with no dashboards keeps its tool count.
     dashboards.discover(api)

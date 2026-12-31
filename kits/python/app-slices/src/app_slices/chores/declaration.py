@@ -1,8 +1,6 @@
 """What an app declares to run on a period: a `Chore`, and the rules a declaration must meet.
 
-An app lists its own in `app_hooks.CHORES`; the factory's are declared beside
-the code that needs them (`api/agent/chores.py`). `runner.declared()` joins
-them and refuses to start the app on a bad one.
+`Chores.declared()` refuses a bad one, and the app with it.
 """
 
 import asyncio
@@ -62,12 +60,12 @@ class Chore:
 
 
 # The event that stops this process's `runner.supervise`, held here so a chore can
-# read it without importing the runner, which imports the chores that need it.
+# read it without holding the app's `Chores`, which imports the chores that need it.
 _stopping: asyncio.Event | None = None
 
 
 def set_stopping(event: asyncio.Event | None) -> None:
-    """Record the event that stops this process's supervisor; `runner.supervise` owns it."""
+    """Record the event that stops this process's supervisor; `Chores.supervise` owns it."""
     global _stopping
     _stopping = event
 

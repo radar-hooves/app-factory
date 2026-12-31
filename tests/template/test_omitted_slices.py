@@ -43,7 +43,7 @@ def test_choices_are_exactly_the_slices_slices_yaml_maps() -> None:
     assert sorted(_question()["choices"]) == sorted(_slices())
 
 
-RENDERED_OUT = {"agent", "feedback", "alerts", "chores", "files"}
+RENDERED_OUT = {"agent", "feedback", "alerts", "files"}
 
 
 def _excluded() -> dict[str, list[str]]:
@@ -95,9 +95,7 @@ def test_the_chores_surface_leaves_with_its_slices_and_the_runner_stays() -> Non
     """An app with no users slice (no entitlements to gate chores on) and a full MCP tool budget omits it."""
     app = render(omitted_slices="[users, chores]")
     src = app / "backend/src/factory_selftest"
-    assert not (src / "api/chores/router.py").exists()
-    assert not (src / "mcp/dispatchers/chores.py").exists()
-    assert (src / "api/chores/runner.py").exists()
+    assert "chores.lifespan(app)" in (src / "main.py").read_text()
     assert not (app / "frontend/src/routes/(protected)/settings/chores").exists()
 
     def naming(pattern: bytes, *trees: str) -> list[str]:
@@ -105,7 +103,7 @@ def test_the_chores_surface_leaves_with_its_slices_and_the_runner_stays() -> Non
         return [str(p.relative_to(app)) for p in files if re.search(pattern, p.read_bytes())]
 
     assert naming(rb"settings/chores", "frontend/src", "frontend/tests") == []
-    assert naming(rb"chores\.router|dispatchers\.chores", "backend/src") == []
+    assert naming(rb"chores\.(router|register_tool)\(", "backend/src") == []
     assert sys.version_info >= (3, 15), "the stamp's Python"
     for path in (p for tree in ("src", "tests") for p in (app / "backend" / tree).rglob("*.py")):
         compile(path.read_bytes(), str(path), "exec")

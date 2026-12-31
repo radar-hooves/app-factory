@@ -525,7 +525,7 @@ def _check_test_database_at_heads(backend_root: Path) -> None:
 # ── The migrated schema, replayed only when a migration changed ─────────────
 # The replay is 23 s of every run on a chain of a few hundred revisions, and nothing it
 # produces differs between two runs of the same migrations. The result is kept as a
-# pg_dump, keyed on every file that decides it: a new or edited migration, env.py, alembic.ini, or
+# pg_dump, keyed on every file that decides it: a new or edited migration (app-slices' own too), env.py, alembic.ini, or
 # any app module they import (the roles module that settles the runtime role among them)
 # is a different key, so it is always
 # replayed and its real DDL always runs. Only the ephemeral container is cached: it is
@@ -582,10 +582,15 @@ def _schema_cache_path(backend_root: Path) -> Path | None:
     """
     if _EPHEMERAL_POSTGRES is None:
         return None
+    import app_slices.migrations
+
     try:
         inputs = sorted({path for pattern in _SCHEMA_CACHE_INPUTS for path in backend_root.glob(pattern)})
         inputs += sorted(_app_modules_reached(backend_root, [path for path in inputs if path.suffix == ".py"]))
         digest = hashlib.sha256(_POSTGRES_IMAGE.encode())
+        for path in sorted(Path(app_slices.migrations.__path__[0]).glob("*.py")):
+            digest.update(f"{path.name}\0".encode())
+            digest.update(path.read_bytes())
         for path in inputs:
             digest.update(f"{path.relative_to(backend_root)}\0".encode())
             digest.update(path.read_bytes())

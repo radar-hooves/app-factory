@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { describeApiError, extractApiError, formatErrorDetails } from './error';
+import { describeApiError, extractApiError, formatErrorDetails } from '#lib/errors.js';
 
 // The scaffold's example unit test — extend it as this app's own error shapes
 // appear, rather than deleting it: every case below is a shape the factory's

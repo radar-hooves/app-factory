@@ -1,13 +1,13 @@
 """The committed frontend types describe the backend this commit serves.
 
-`frontend/src/lib/api/schema.d.ts` is generated from `/openapi.json` and nothing
-else checks it is current: a backend change to the API ships with a frontend typed
-against the old one. This compares the app's live OpenAPI document with the
-committed file: the paths, the operation each path serves, the component schemas
+`frontend/src/lib/api/schema.d.ts` is generated from the OpenAPI document of the
+routes this app wrote (`app_slices.openapi`; a kit types its own) and nothing else
+checks it is current: a backend change to the API ships with a frontend typed
+against the old one. This compares that document with the committed file: the paths, the operation each path serves, the component schemas
 and each schema's fields. Seconds, no Node. Types and enum members are not
 compared; regenerating is the fix either way.
 
-Regenerate against a running backend and commit the generator's output as written;
+Regenerate and commit the generator's output as written;
 `.prettierignore` names the file, so never run prettier on it:
 `cd frontend && pnpm generate:api`
 """
@@ -16,6 +16,7 @@ import re
 from pathlib import Path
 
 import pytest
+from app_slices.openapi import app_openapi
 from fastapi import FastAPI
 
 _TYPES = Path(__file__).resolve().parents[2] / "frontend" / "src" / "lib" / "api" / "schema.d.ts"
@@ -72,7 +73,7 @@ def committed() -> tuple[dict[str, set[str]], dict[str, set[str] | None]]:
 
 
 def live(app: FastAPI) -> tuple[dict[str, set[str]], dict[str, set[str] | None]]:
-    spec = app.openapi()
+    spec = app_openapi(app)
     paths = {
         path: {op["operationId"] for method, op in item.items() if method in _METHODS}
         for path, item in spec["paths"].items()

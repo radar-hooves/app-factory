@@ -6,6 +6,16 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: an app takes a change to a shared part by moving its manifest and lock, never by carrying a copy (consumer: a household app). Chores is the first: `app-slices` owns its router, MCP tool, runner, tables and their migrations (`app_slices/migrations/`, one Alembic branch for the package), and the template carries only `chores.py`, which builds one `Chores`. Routes, operationIds, schema and table names are unchanged, and no table changes. An app's `schema.d.ts` now describes only the routes the app wrote (`python -m app_slices.openapi`), so a kit's field changes no app file. Consumer must change:
+
+- Take the Copier update and regenerate `.template-parity.json`; it raises the `app-slices` floor and removes `api/chores/` and `mcp/dispatchers/chores.py`.
+- Set `generate:api` in `frontend/package.json` to the template's line, then run it.
+- Import `Chore`, `At`, `current_stopping`, `ConflictError` and `NotFoundError` from `app_slices.chores`, in `app_hooks.py` and wherever else the app imported `api.chores`; run and supervise through `<package>.chores.chores`, and take the models from `app_slices.chores.models`.
+- Where the update conflicts with an app's own lines: `db/registry.py` imports `WORKSPACE_EXEMPT as KIT_WORKSPACE_EXEMPT` from `app_slices.models`, spreads it first and drops the `Dashboard`, `ChoreState`, `ChoreRun`, `SettingOverride` and `SettingChange` imports and entries; `api/main.py` includes `chores.router(session=, actor=, read=, write=)` and `mcp/server.py` calls `chores.register_tool(...)`, both as the template has them.
+- The app's migration history holds revision `3f9a1c7d52e8` (a squash keeps that id).
+- Code that types a `/api/chores`, `/api/settings`, `/api/palette` or `/api/dashboards` call from `schema.d.ts` declares its own type.
+- `cronsim` leaves `backend/pyproject.toml` unless the app imports it.
+
 Need: the cards on a dashboard stand clearly apart (consumer: a household app). `@poodle64/ui` 2026.12.39 leaves 16 px between them, with 28 px rows. Saved layouts keep their arrangement. Consumer must change: take `@poodle64/ui` 2026.12.39.
 
 Fix: a person refused a module reads a sentence saying they have no access to it, and to sign out and in again if it was given since they signed in, in place of the bare module and grade (consumer: a household app). Every other error reads as before. Consumer must change: nothing.

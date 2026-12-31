@@ -1,54 +1,84 @@
 """Chores: one run per period across every process, recorded, alerting once per distinct state.
 
-The runner claims through its own sessions and a dedicated lock connection on the
+The runner claims through its own sessions and dedicated lock connections on the
 real engine, so what it writes is committed. `chore_tables` empties the tables
-around each test; the rollback `session` fixture only binds the database.
+around each test. The alert sink here keeps what the alerts slice would: one
+alert per key, unread when raised, gone when cleared.
 """
 
 import asyncio
 import datetime
-{%- if 'chores' not in omitted_slices %}
-import json
-{%- endif %}
 import threading
-from collections.abc import Callable, Generator
-from typing import Any
+from collections.abc import AsyncIterator, Callable, Generator, Iterator
+from dataclasses import dataclass
+from typing import Annotated, Any
 from zoneinfo import ZoneInfo
 
-{% if 'chores' not in omitted_slices %}import httpx
-{% endif %}import pytest
-{% if 'chores' not in omitted_slices %}from httpx import AsyncClient
-{% endif %}from sqlalchemy import event, {% if 'alerts' not in omitted_slices %}func, {% endif %}select, text{% if 'alerts' not in omitted_slices %}, update{% endif %}
-from sqlalchemy.engine import Connection
+import pytest
+from app_slices.chores import At, Chore, Chores, ConflictError, NotFoundError, runner
+from app_slices.chores.models import FAILED, HAND, INTERRUPTED, RUNNING, SCHEDULE, SUCCEEDED, ChoreRun
+from fastapi import FastAPI, Header, HTTPException, params
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import Connection, Engine, event, select, text
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
-from {{ package_name }} import app_hooks
-{%- if 'alerts' not in omitted_slices %}
-from {{ package_name }}.api.alerts.models import Alert
-{%- endif %}
-from {{ package_name }}.api.chores import runner
-from {{ package_name }}.api.chores.declaration import At, Chore
-from {{ package_name }}.api.chores.models import FAILED, HAND, INTERRUPTED, RUNNING, SCHEDULE, SUCCEEDED, ChoreRun
-from {{ package_name }}.config import get_settings
-from {{ package_name }}.db.session import get_engine, get_session_factory
-from {{ package_name }}.exceptions import ConflictError, NotFoundError
-from {{ package_name }}.main import create_app
-{%- if 'chores' not in omitted_slices %}
-
-from tests.support.api import API
-from tests.support.machine_token import AUDIENCE, machine_token
-
-ADMIN = {"x-authentik-uid": "the-admin", "x-authentik-username": "the-admin", "x-authentik-entitlements": "admin:write"}
-READ_ONLY_ADMIN = {**ADMIN, "x-authentik-entitlements": "admin"}
-USERINFO_URL = "https://idp.test/application/o/userinfo/"
-{%- endif %}
-
+WRITE = {"x-user": "the-admin", "x-grade": "write"}
+READ = {"x-user": "the-admin", "x-grade": "read"}
+ZONE = ZoneInfo("Australia/Sydney")
 ONE_DAY = datetime.timedelta(days=1)
 ONE_HOUR = datetime.timedelta(hours=1)
 DAILY = At("0 7 * * *")
+#: The suite's engine, for the helpers below.
+ENGINE: list[Engine] = []
+#: What the running test declares.
+DECLARED: list[Chore] = []
 
 Declare = Callable[..., Chore]
+
+
+@dataclass
+class Alert:
+    title: str
+    body: str
+    raised: int
+    read_at: int | None = None
+
+
+class Sink:
+    def __init__(self) -> None:
+        self.alerts: dict[str, Alert] = {}
+        self.raised = 0
+
+    def raise_alert(self, session: Session, *, key: str, title: str, body: str, link: str) -> None:
+        assert link == "/settings/chores"
+        self.raised += 1
+        self.alerts[key] = Alert(title, body, self.raised)
+
+    def clear_alert(self, session: Session, key: str) -> None:
+        self.alerts.pop(key, None)
+
+
+SINK = Sink()
+chores: Chores
+
+
+@pytest.fixture(autouse=True)
+def _chores(engine: Engine) -> None:
+    """A fresh `Chores` per test, declaring what the test declares."""
+    global chores, SINK
+    ENGINE[:] = [engine]
+    DECLARED.clear()
+    SINK = Sink()
+    factory = sessionmaker(engine, expire_on_commit=False)
+    chores = Chores(
+        declared=lambda: tuple(DECLARED),
+        engine=lambda: engine,
+        sessions=lambda: factory,
+        zone=lambda: ZONE,
+        scheduled=lambda: True,
+        alerts=SINK,
+    )
 
 
 def _chore(
@@ -70,40 +100,68 @@ def _chore(
 
 
 def _wipe() -> None:
-    with get_engine().begin() as connection:
+    with ENGINE[0].begin() as connection:
         connection.execute(text("DELETE FROM chore_runs"))
         connection.execute(text("DELETE FROM chores"))
-{%- if 'alerts' not in omitted_slices %}
-        connection.execute(text("DELETE FROM alerts"))
-{%- endif %}
 
 
 @pytest.fixture
-def chore_tables(session: Session) -> Generator[None]:
+def chore_tables(_chores: None) -> Generator[None]:
     _wipe()
     yield
-    runner._interrupt_all()
+    chores._interrupt_all()
     _wipe()
 
 
 @pytest.fixture
-def declare(monkeypatch: pytest.MonkeyPatch, chore_tables: None) -> Declare:
-    """Declare chores as the app's and return the first; the factory's own stay declared beside them."""
-
-    def _declare(*chores: Chore) -> Chore:
-        monkeypatch.setattr(app_hooks, "CHORES", chores, raising=False)
-        return chores[0]
+def declare(chore_tables: None) -> Declare:
+    def _declare(*declared: Chore) -> Chore:
+        DECLARED[:] = declared
+        return declared[0]
 
     return _declare
 
 
+def _gate(*grades: str) -> params.Depends:
+    def check(x_grade: Annotated[str | None, Header()] = None) -> None:
+        if x_grade not in grades:
+            raise HTTPException(status_code=403)
+
+    return params.Depends(check)
+
+
+@dataclass
+class Caller:
+    username: str
+
+
+def _caller(x_user: Annotated[str, Header()]) -> Caller:
+    return Caller(x_user)
+
+
+@pytest.fixture
+async def client(engine: Engine) -> AsyncIterator[AsyncClient]:
+    def get_session() -> Iterator[Session]:
+        with Session(engine) as db:
+            yield db
+            db.commit()
+
+    app = FastAPI()
+    app.include_router(
+        chores.router(session=get_session, actor=_caller, read=_gate("read", "write"), write=_gate("write")),
+        prefix="/api/chores",
+    )
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as http:
+        yield http
+
+
 def _load(name: str = "probe") -> list[ChoreRun]:
-    with get_session_factory()() as session:
+    with Session(ENGINE[0]) as session:
         return list(session.scalars(select(ChoreRun).where(ChoreRun.chore == name).order_by(ChoreRun.started_at)))
 
 
 def _make_due(name: str = "probe") -> None:
-    with get_engine().begin() as connection:
+    with ENGINE[0].begin() as connection:
         connection.execute(
             text("UPDATE chores SET next_due = now() - interval '1 second' WHERE name = :n"), {"n": name}
         )
@@ -111,7 +169,7 @@ def _make_due(name: str = "probe") -> None:
 
 def _foreign_lock(name: str) -> Any:
     """Hold the chore's lock on a connection of our own, as another process would."""
-    connection = get_engine().connect()
+    connection = ENGINE[0].connect()
     assert connection.execute(runner._LOCK, {"class_id": runner.LOCK_CLASS, "name": name}).scalar()
     connection.commit()
     return connection
@@ -128,10 +186,10 @@ async def _settled(name: str = "probe") -> list[ChoreRun]:
 
 def _fail(chore: Chore, note: str = "boom") -> None:
     """Claim a due run of `chore` and settle it failed, as the runner does."""
-    run = runner._begin(chore, SCHEDULE, None)
+    run = chores._begin(chore, SCHEDULE, None)
     assert run is not None
-    runner._finish(chore, run.id, FAILED, note)
-    runner._unlock(chore.name)
+    chores._finish(chore, run.id, FAILED, note)
+    chores._unlock(chore.name)
 
 
 # ── Once per period ──────────────────────────────────────────────────────────
@@ -147,7 +205,7 @@ def test_claimers_at_once_start_one_run(chore_tables: None, period: datetime.tim
 
     def _claimer() -> None:
         barrier.wait()
-        started.append(runner._begin(chore, SCHEDULE, None))
+        started.append(chores._begin(chore, SCHEDULE, None))
 
     threads = [threading.Thread(target=_claimer) for _ in range(8)]
     for thread in threads:
@@ -157,36 +215,36 @@ def test_claimers_at_once_start_one_run(chore_tables: None, period: datetime.tim
 
     assert len([run for run in started if run is not None]) == 1
     assert len(_load()) == 1
-    runner._unlock("probe")
+    chores._unlock("probe")
 
 
 def test_a_claimer_that_lost_the_period_starts_nothing(chore_tables: None) -> None:
     chore = _chore()
-    assert runner._begin(chore, SCHEDULE, None) is not None
-    runner._unlock("probe")
+    assert chores._begin(chore, SCHEDULE, None) is not None
+    chores._unlock("probe")
 
     # What a process sees that read the chore as due before the first claimed it and took the lock after.
-    assert runner._begin(chore, SCHEDULE, None) is None
+    assert chores._begin(chore, SCHEDULE, None) is None
     assert len(_load()) == 1
-    assert "probe" not in runner._held
+    assert "probe" not in chores._held
 
 
 def test_a_period_shortened_since_the_last_run_is_clamped(chore_tables: None) -> None:
-    assert runner._begin(_chore(period=datetime.timedelta(hours=1)), SCHEDULE, None) is not None
-    runner._unlock("probe")
+    assert chores._begin(_chore(period=datetime.timedelta(hours=1)), SCHEDULE, None) is not None
+    chores._unlock("probe")
 
     shorter = _chore(period=datetime.timedelta(seconds=30))
-    assert runner._is_due(shorter)
-    assert runner._begin(shorter, SCHEDULE, None) is not None
-    runner._unlock("probe")
-    with get_engine().connect() as connection:
-        left = connection.execute(text("SELECT extract(epoch FROM next_due - now()) FROM chores")).scalar_one()
+    assert chores._is_due(shorter)
+    assert chores._begin(shorter, SCHEDULE, None) is not None
+    chores._unlock("probe")
+    with ENGINE[0].connect() as connection:
+        left: float = connection.execute(text("SELECT extract(epoch FROM next_due - now()) FROM chores")).scalar_one()
     assert 0 < left <= 30
-    assert not runner._is_due(shorter)
+    assert not chores._is_due(shorter)
 
 
 def test_a_scheduled_claim_forgets_runs_past_the_history_bound(chore_tables: None) -> None:
-    with get_engine().begin() as connection:
+    with ENGINE[0].begin() as connection:
         connection.execute(
             text(
                 "INSERT INTO chore_runs (id, chore, trigger, started_at, ended_at, outcome) VALUES "
@@ -195,8 +253,8 @@ def test_a_scheduled_claim_forgets_runs_past_the_history_bound(chore_tables: Non
             )
         )
 
-    assert runner._begin(_chore(), SCHEDULE, None) is not None
-    runner._unlock("probe")
+    assert chores._begin(_chore(), SCHEDULE, None) is not None
+    chores._unlock("probe")
 
     assert len(_load()) == 2
 
@@ -218,8 +276,8 @@ async def test_a_sync_chore_runs_off_the_loop_and_an_async_one_on_it(declare: De
 
     declare(_chore("sync-probe", _sync), _chore("async-probe", _async))
 
-    await runner.run_by_hand("sync-probe", "someone")
-    await runner.run_by_hand("async-probe", "someone")
+    await chores.run_by_hand("sync-probe", "someone")
+    await chores.run_by_hand("async-probe", "someone")
     [sync_run] = await _settled("sync-probe")
     [async_run] = await _settled("async-probe")
 
@@ -237,22 +295,22 @@ async def test_a_failing_run_records_the_exception(declare: Declare) -> None:
 
     declare(_chore(run_once=_boom))
 
-    await runner.run_by_hand("probe", "someone")
+    await chores.run_by_hand("probe", "someone")
 
     [run] = await _settled()
-    await asyncio.gather(*runner._tasks)  # the row settles before the task unlocks
+    await asyncio.gather(*chores._tasks)  # the row settles before the task unlocks
     assert (run.outcome, run.note) == (FAILED, "ValueError: no way")
-    assert "probe" not in runner._held
+    assert "probe" not in chores._held
 
 
 async def test_a_hand_run_names_its_actor_and_leaves_the_schedule_alone(declare: Declare) -> None:
     declare(_chore())
 
-    run = await runner.run_by_hand("probe", "the-admin")
+    run = await chores.run_by_hand("probe", "the-admin")
     assert (run.trigger, run.actor, run.outcome) == (HAND, "the-admin", RUNNING)
     await _settled()
 
-    with get_engine().connect() as connection:
+    with ENGINE[0].connect() as connection:
         assert connection.execute(text("SELECT count(*) FROM chores")).scalar_one() == 0
 
 
@@ -260,7 +318,7 @@ async def test_a_hand_run_of_an_unknown_chore_is_not_found(declare: Declare) -> 
     declare(_chore())
 
     with pytest.raises(NotFoundError):
-        await runner.run_by_hand("nope", "someone")
+        await chores.run_by_hand("nope", "someone")
 
 
 async def test_a_hand_run_is_refused_while_another_process_runs_the_chore(declare: Declare) -> None:
@@ -268,7 +326,7 @@ async def test_a_hand_run_is_refused_while_another_process_runs_the_chore(declar
     foreign = _foreign_lock("probe")
     try:
         with pytest.raises(ConflictError, match="probe is already running"):
-            await runner.run_by_hand("probe", "someone")
+            await chores.run_by_hand("probe", "someone")
     finally:
         runner._release_connection(foreign, "probe")
 
@@ -281,7 +339,7 @@ async def test_cancelling_a_hand_request_mid_claim_still_executes_and_releases_t
     claiming = threading.Event()
     proceed = threading.Event()
     completed = threading.Event()
-    begin = runner._begin
+    begin = chores._begin
 
     def _blocked_begin(*args: Any) -> ChoreRun | None:
         claiming.set()
@@ -291,9 +349,9 @@ async def test_cancelling_a_hand_request_mid_claim_still_executes_and_releases_t
         finally:
             completed.set()
 
-    monkeypatch.setattr(runner, "_begin", _blocked_begin)
+    monkeypatch.setattr(chores, "_begin", _blocked_begin)
     declare(_chore())
-    request = asyncio.create_task(runner.run_by_hand("probe", "someone"))
+    request = asyncio.create_task(chores.run_by_hand("probe", "someone"))
     try:
         assert await asyncio.to_thread(claiming.wait, 10)
         request.cancel()
@@ -305,10 +363,10 @@ async def test_cancelling_a_hand_request_mid_claim_still_executes_and_releases_t
 
     [run] = await _settled()
     assert (run.outcome, run.note) == (SUCCEEDED, "did it")
-    if runner._tasks:
-        await asyncio.wait(runner._tasks)
-    assert "probe" not in runner._held
-    await runner.run_by_hand("probe", "someone")
+    if chores._tasks:
+        await asyncio.wait(chores._tasks)
+    assert "probe" not in chores._held
+    await chores.run_by_hand("probe", "someone")
     assert [run.outcome for run in await _settled()] == [SUCCEEDED, SUCCEEDED]
 
 
@@ -320,10 +378,10 @@ async def test_a_hand_run_is_refused_while_this_process_runs_it(declare: Declare
         return "done"
 
     declare(_chore(run_once=_wait))
-    await runner.run_by_hand("probe", "someone")
+    await chores.run_by_hand("probe", "someone")
 
     with pytest.raises(ConflictError):
-        await runner.run_by_hand("probe", "someone")
+        await chores.run_by_hand("probe", "someone")
     release.set()
     await _settled()
 
@@ -340,41 +398,39 @@ async def test_a_dropped_lock_connection_does_not_orphan_a_live_run(declare: Dec
         return "still alive"
 
     chore = declare(_chore(run_once=_wait))
-    await runner.run_by_hand("probe", "someone")
-    held = runner._held.pop("probe")
+    await chores.run_by_hand("probe", "someone")
+    held = chores._held.pop("probe")
     try:
         dropped = getattr(held, connection_name)
         pid = dropped.execute(text("SELECT pg_backend_pid()")).scalar_one()
         dropped.commit()
-        with get_engine().begin() as connection:
+        with ENGINE[0].begin() as connection:
             assert connection.execute(text("SELECT pg_terminate_backend(:pid)"), {"pid": pid}).scalar_one()
         # With this worker's in-memory guard removed, claim exactly as a second worker does.
-        assert runner._begin(chore, HAND, "someone-else") is None
+        assert chores._begin(chore, HAND, "someone-else") is None
         [run] = _load()
         assert run.outcome == RUNNING
-{%- if 'alerts' not in omitted_slices %}
         assert _alert() is None
-{%- endif %}
     finally:
-        runner._unlock("probe")
-        runner._held["probe"] = held
+        chores._unlock("probe")
+        chores._held["probe"] = held
         release.set()
-        if runner._tasks:
-            await asyncio.wait(runner._tasks)
+        if chores._tasks:
+            await asyncio.wait(chores._tasks)
 
     [run] = _load()
     assert (run.outcome, run.note) == (SUCCEEDED, "still alive")
-    await runner.run_by_hand("probe", "someone")
+    await chores.run_by_hand("probe", "someone")
     assert [run.outcome for run in await _settled()] == [SUCCEEDED, SUCCEEDED]
 
 
 def test_a_failed_witness_claim_releases_the_primary_lock(chore_tables: None) -> None:
-    with get_engine().connect() as witness:
+    with ENGINE[0].connect() as witness:
         assert witness.execute(runner._LOCK, {"class_id": runner.WITNESS_CLASS, "name": "probe"}).scalar_one()
         witness.commit()
         try:
-            assert runner._begin(_chore(), HAND, "someone") is None
-            assert "probe" not in runner._held
+            assert chores._begin(_chore(), HAND, "someone") is None
+            assert "probe" not in chores._held
             primary = _foreign_lock("probe")
             runner._release_connection(primary, "probe")
         finally:
@@ -391,10 +447,10 @@ def test_a_refused_lock_is_never_unlocked(
         if "pg_advisory_unlock" in statement:
             unlocks.append(parameters["class_id"])
 
-    with get_engine().connect() as foreign:
+    with ENGINE[0].connect() as foreign:
         assert foreign.execute(runner._LOCK, {"class_id": getattr(runner, refused), "name": "probe"}).scalar_one()
         foreign.commit()
-        event.listen(get_engine(), "before_cursor_execute", _record)
+        event.listen(ENGINE[0], "before_cursor_execute", _record)
         close = Connection.close
 
         def _close_and_raise(connection: Connection) -> None:
@@ -404,9 +460,9 @@ def test_a_refused_lock_is_never_unlocked(
         try:
             with monkeypatch.context() as patched:
                 patched.setattr(Connection, "close", _close_and_raise)
-                assert not runner._lock("probe")
+                assert not chores._lock("probe")
         finally:
-            event.remove(get_engine(), "before_cursor_execute", _record)
+            event.remove(ENGINE[0], "before_cursor_execute", _record)
             runner._release_connection(foreign, "probe", getattr(runner, refused))
 
     assert unlocks == [getattr(runner, name) for name in unlocked]
@@ -416,12 +472,12 @@ def test_a_refused_lock_is_never_unlocked(
 
 def test_lock_sessions_ask_postgres_to_drop_a_dead_holder_within_a_minute(chore_tables: None) -> None:
     # A killed container never sends a FIN; without keepalive its session and lock outlive it by hours.
-    host = get_engine().url.host
+    host = ENGINE[0].url.host
     if not host or host.startswith("/"):
         pytest.skip("keepalive is a TCP socket option; a Unix-socket server reports 0")
-    assert runner._lock("probe")
+    assert chores._lock("probe")
     try:
-        held = runner._held["probe"]
+        held = chores._held["probe"]
         for connection in (held.connection, held.witness):
             idle, interval, count = (
                 int(connection.execute(text(f"SHOW tcp_keepalives_{name}")).scalar_one())
@@ -430,11 +486,11 @@ def test_lock_sessions_ask_postgres_to_drop_a_dead_holder_within_a_minute(chore_
             assert 0 < idle + interval * count <= 60
             connection.commit()
     finally:
-        runner._unlock("probe")
+        chores._unlock("probe")
 
 
 def test_a_run_left_running_is_settled_failed_by_the_next_claimer(chore_tables: None) -> None:
-    with get_engine().begin() as connection:
+    with ENGINE[0].begin() as connection:
         connection.execute(
             text(
                 "INSERT INTO chore_runs (id, chore, trigger, started_at, outcome) "
@@ -442,8 +498,8 @@ def test_a_run_left_running_is_settled_failed_by_the_next_claimer(chore_tables: 
             )
         )
 
-    assert runner._begin(_chore(), SCHEDULE, None) is not None
-    runner._unlock("probe")
+    assert chores._begin(_chore(), SCHEDULE, None) is not None
+    chores._unlock("probe")
 
     orphan, current = _load()
     assert (orphan.outcome, orphan.note) == (FAILED, runner.ORPHANED)
@@ -456,7 +512,7 @@ async def test_shutdown_waits_for_a_cancelled_requests_pending_claim(
 ) -> None:
     claiming = threading.Event()
     proceed = threading.Event()
-    begin = runner._begin
+    begin = chores._begin
 
     def _blocked_begin(*args: Any) -> ChoreRun | None:
         claiming.set()
@@ -466,15 +522,15 @@ async def test_shutdown_waits_for_a_cancelled_requests_pending_claim(
     async def _wait() -> None:
         await asyncio.Event().wait()
 
-    monkeypatch.setattr(runner, "_begin", _blocked_begin)
+    monkeypatch.setattr(chores, "_begin", _blocked_begin)
     declare(_chore(run_once=_wait))
-    request = asyncio.create_task(runner.run_by_hand("probe", "someone"))
+    request = asyncio.create_task(chores.run_by_hand("probe", "someone"))
     try:
         assert await asyncio.to_thread(claiming.wait, 10)
         request.cancel()
         with pytest.raises(asyncio.CancelledError):
             await request
-        stopping = asyncio.create_task(runner.shutdown())
+        stopping = asyncio.create_task(chores.shutdown())
         await asyncio.sleep(0)
         assert not stopping.done()
     finally:
@@ -483,50 +539,50 @@ async def test_shutdown_waits_for_a_cancelled_requests_pending_claim(
     await asyncio.wait_for(stopping, timeout=10)
     [run] = _load()
     assert (run.outcome, run.note) == (INTERRUPTED, runner.SHUT_DOWN)
-    assert "probe" not in runner._held
-    assert not runner._claims
-    assert runner._begin(_chore(), HAND, "someone") is not None
-    runner._unlock("probe")
+    assert "probe" not in chores._held
+    assert not chores._claims
+    assert chores._begin(_chore(), HAND, "someone") is not None
+    chores._unlock("probe")
 
 
 async def test_shutdown_interrupts_the_runs_this_process_holds_and_frees_their_locks(declare: Declare) -> None:
     release = threading.Event()
     declare(_chore(run_once=lambda: release.wait(10) and "late"))
-    await runner.run_by_hand("probe", "someone")
+    await chores.run_by_hand("probe", "someone")
 
-    await runner.shutdown()
+    await chores.shutdown()
     release.set()
     await asyncio.sleep(0.3)
 
     [run] = _load()
     assert (run.outcome, run.note) == (INTERRUPTED, runner.SHUT_DOWN)
-    assert "probe" not in runner._held
+    assert "probe" not in chores._held
     foreign = _foreign_lock("probe")
     runner._release_connection(foreign, "probe")
 
 
 def test_an_interrupted_scheduled_run_gives_its_period_back(chore_tables: None) -> None:
     chore = _chore()
-    assert runner._begin(chore, SCHEDULE, None) is not None
-    assert not runner._is_due(chore)
+    assert chores._begin(chore, SCHEDULE, None) is not None
+    assert not chores._is_due(chore)
 
-    runner._interrupt_all()
+    chores._interrupt_all()
 
-    assert runner._is_due(chore)
-    assert runner._begin(chore, SCHEDULE, None) is not None
-    runner._unlock("probe")
+    assert chores._is_due(chore)
+    assert chores._begin(chore, SCHEDULE, None) is not None
+    chores._unlock("probe")
 
 
 def test_an_interrupted_hand_run_leaves_the_schedule_alone(chore_tables: None) -> None:
     chore = _chore()
-    assert runner._begin(chore, SCHEDULE, None) is not None
-    runner._finish(chore, _load()[0].id, SUCCEEDED, None)
-    runner._unlock("probe")
-    assert runner._begin(chore, HAND, "someone") is not None
+    assert chores._begin(chore, SCHEDULE, None) is not None
+    chores._finish(chore, _load()[0].id, SUCCEEDED, None)
+    chores._unlock("probe")
+    assert chores._begin(chore, HAND, "someone") is not None
 
-    runner._interrupt_all()
+    chores._interrupt_all()
 
-    assert not runner._is_due(chore)
+    assert not chores._is_due(chore)
 
 
 async def test_a_stopping_supervisor_claims_nothing_more(declare: Declare, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -539,11 +595,10 @@ async def test_a_stopping_supervisor_claims_nothing_more(declare: Declare, monke
         if chore.name == "first":
             stopping.set()
 
-    monkeypatch.setattr(runner, "_consider", _consider)
-    monkeypatch.setattr(runner, "_FACTORY_CHORES", ())
-    monkeypatch.setattr(runner.get_settings(), "debug", False)
+    monkeypatch.setattr(chores, "_consider", _consider)
+    monkeypatch.setattr(chores, "_scheduled", lambda: True)
 
-    await asyncio.wait_for(runner.supervise(stopping), timeout=5)
+    await asyncio.wait_for(chores.supervise(stopping), timeout=5)
 
     assert considered == ["first"]
 
@@ -557,13 +612,13 @@ async def test_a_dev_backend_schedules_nothing_and_still_runs_by_hand(
     async def _consider(chore: Chore) -> None:
         considered.append(chore.name)
 
-    monkeypatch.setattr(runner, "_consider", _consider)
-    monkeypatch.setattr(runner.get_settings(), "debug", True)
+    monkeypatch.setattr(chores, "_consider", _consider)
+    monkeypatch.setattr(chores, "_scheduled", lambda: False)
 
-    await asyncio.wait_for(runner.supervise(asyncio.Event()), timeout=5)
+    await asyncio.wait_for(chores.supervise(asyncio.Event()), timeout=5)
 
     assert considered == []
-    await runner.run_by_hand("probe", "someone")
+    await chores.run_by_hand("probe", "someone")
     assert [run.outcome for run in await _settled()] == [SUCCEEDED]
 
 
@@ -575,37 +630,35 @@ async def test_shutdown_interrupts_a_run_cancelled_while_it_records_before_its_c
 
     recording = threading.Event()
     proceed = threading.Event()
-    record = runner._finish
+    record = chores._finish
 
     def _slow_finish(*args: Any) -> None:
         recording.set()
         proceed.wait(10)
         record(*args)
 
-    monkeypatch.setattr(runner, "_finish", _slow_finish)
+    monkeypatch.setattr(chores, "_finish", _slow_finish)
     declare(_chore(run_once=_quick))
-    await runner.run_by_hand("probe", "someone")
+    await chores.run_by_hand("probe", "someone")
     assert await asyncio.to_thread(recording.wait, 10)
 
-    await runner.shutdown()
+    await chores.shutdown()
 
     [run] = _load()
     assert (run.outcome, run.note) == (INTERRUPTED, runner.SHUT_DOWN)
     foreign = _foreign_lock("probe")
     runner._release_connection(foreign, "probe")
-    assert runner._begin(_chore(), HAND, "someone") is not None
-    runner._unlock("probe")
+    assert chores._begin(_chore(), HAND, "someone") is not None
+    chores._unlock("probe")
     proceed.set()
-{%- if 'alerts' not in omitted_slices %}
     assert _alert() is None
-{%- endif %}
 
 
 # ── At a wall-clock time ─────────────────────────────────────────────────────
 
 
 def _zone() -> ZoneInfo:
-    return ZoneInfo(get_settings().display_timezone)
+    return ZONE
 
 
 def _slot(ago: datetime.timedelta = datetime.timedelta(0), at: At = DAILY) -> datetime.datetime:
@@ -614,24 +667,24 @@ def _slot(ago: datetime.timedelta = datetime.timedelta(0), at: At = DAILY) -> da
 
 
 def _set_next_due(when: datetime.datetime) -> None:
-    with get_engine().begin() as connection:
+    with ENGINE[0].begin() as connection:
         connection.execute(
             text("INSERT INTO chores VALUES ('probe', :w) ON CONFLICT (name) DO UPDATE SET next_due = :w"), {"w": when}
         )
 
 
 def _next_due() -> datetime.datetime:
-    with get_engine().connect() as connection:
+    with ENGINE[0].connect() as connection:
         due: datetime.datetime = connection.execute(text("SELECT next_due FROM chores")).scalar_one()
     return due
 
 
 def _run_if_due(chore: Chore) -> bool:
-    run = runner._begin(chore, SCHEDULE, None)
+    run = chores._begin(chore, SCHEDULE, None)
     if run is None:
         return False
-    runner._finish(chore, run.id, SUCCEEDED, None)
-    runner._unlock(chore.name)
+    chores._finish(chore, run.id, SUCCEEDED, None)
+    chores._unlock(chore.name)
     return True
 
 
@@ -655,17 +708,17 @@ def test_daylight_saving_runs_a_skipped_time_late_and_a_repeated_time_once(after
 
 def test_a_new_at_chore_waits_for_its_first_slot(chore_tables: None) -> None:
     chore = _chore(period=DAILY)
-    assert runner._is_due(chore)
+    assert chores._is_due(chore)
     assert not _run_if_due(chore)
     assert _next_due() == _slot()
-    assert not runner._is_due(chore)
+    assert not chores._is_due(chore)
 
 
 def test_an_at_chore_missed_over_several_slots_runs_once_on_start(chore_tables: None) -> None:
     chore = _chore(period=DAILY)
     _set_next_due(_slot(ago=ONE_DAY * 4))
 
-    assert runner._is_due(chore)
+    assert chores._is_due(chore)
     assert _run_if_due(chore)
     assert not _run_if_due(chore)
     assert len(_load()) == 1
@@ -682,7 +735,7 @@ def test_an_edited_schedule_moves_to_its_next_slot_without_a_run(chore_tables: N
         else _slot(ago=-ONE_DAY * 8, at=weekly)
     )
 
-    assert runner._is_due(chore)
+    assert chores._is_due(chore)
     assert not _run_if_due(chore)
     assert _next_due() == _slot()
 
@@ -691,46 +744,39 @@ def test_an_interrupted_at_run_gives_its_slot_back(chore_tables: None) -> None:
     chore = _chore(period=DAILY)
     missed = _slot(ago=ONE_DAY * 2)
     _set_next_due(missed)
-    assert runner._begin(chore, SCHEDULE, None) is not None
+    assert chores._begin(chore, SCHEDULE, None) is not None
 
-    runner._interrupt_all()
+    chores._interrupt_all()
 
     assert _next_due() == missed
     assert _run_if_due(chore)
 
 
 @pytest.mark.parametrize("cron", ["0 7 * *", "0 0 7 * * *", "0 7 30 2 *", "daily"])
-def test_a_bad_cron_expression_refuses_startup(monkeypatch: pytest.MonkeyPatch, cron: str) -> None:
-    monkeypatch.setattr(app_hooks, "CHORES", (_chore(period=At(cron)),), raising=False)
+def test_a_bad_cron_expression_is_refused(declare: Declare, cron: str) -> None:
+    declare(_chore(period=At(cron)))
     with pytest.raises(RuntimeError, match="probe"):
-        create_app()
-{%- if 'chores' not in omitted_slices %}
+        chores.declared()
 
 
 async def test_an_at_chore_lists_its_schedule_in_place_of_an_interval(client: AsyncClient, declare: Declare) -> None:
     declare(_chore(period=DAILY))
-    listed = (await client.get(f"{API}/chores/", headers=ADMIN)).json()
+    listed = (await client.get("/api/chores/", headers=WRITE)).json()
     [probe] = [chore for chore in listed if chore["name"] == "probe"]
     assert probe["schedule"] == "0 7 * * *"
     assert probe["period_seconds"] is None
-{%- endif %}
-
-
-{%- if 'alerts' not in omitted_slices %}
 
 
 # ── Alerts: once per distinct state ──────────────────────────────────────────
 
 
 def _alert(key: str = "chore:probe") -> Any:
-    with get_session_factory()() as session:
-        return session.scalars(select(Alert).where(Alert.key == key)).one_or_none()
+    return SINK.alerts.get(key)
 
 
 def _read_the_alert() -> None:
-    with get_session_factory()() as session:
-        session.execute(update(Alert).values(read_at=func.now()))
-        session.commit()
+    for alert in SINK.alerts.values():
+        alert.read_at = 1
 
 
 def test_a_failure_raises_one_alert_and_the_same_cause_does_not_raise_it_again(chore_tables: None) -> None:
@@ -747,7 +793,7 @@ def test_a_failure_raises_one_alert_and_the_same_cause_does_not_raise_it_again(c
 
     again = _alert()
     assert again.read_at is not None
-    assert again.raised_at == raised.raised_at
+    assert again.raised == raised.raised
     assert "first" in again.body
 
 
@@ -771,10 +817,10 @@ def test_a_later_good_run_clears_the_alert_and_a_new_failure_raises_it_again(cho
     assert _alert() is not None
 
     _make_due()
-    run = runner._begin(chore, SCHEDULE, None)
+    run = chores._begin(chore, SCHEDULE, None)
     assert run is not None
-    runner._finish(chore, run.id, SUCCEEDED, "fine")
-    runner._unlock("probe")
+    chores._finish(chore, run.id, SUCCEEDED, "fine")
+    chores._unlock("probe")
     assert _alert() is None
 
     _make_due()
@@ -783,7 +829,7 @@ def test_a_later_good_run_clears_the_alert_and_a_new_failure_raises_it_again(cho
 
 
 def test_an_orphan_raises_the_alert_as_a_failure(chore_tables: None) -> None:
-    with get_engine().begin() as connection:
+    with ENGINE[0].begin() as connection:
         connection.execute(
             text(
                 "INSERT INTO chore_runs (id, chore, trigger, started_at, outcome) "
@@ -791,8 +837,8 @@ def test_an_orphan_raises_the_alert_as_a_failure(chore_tables: None) -> None:
             )
         )
 
-    assert runner._begin(_chore(), SCHEDULE, None) is not None
-    runner._unlock("probe")
+    assert chores._begin(_chore(), SCHEDULE, None) is not None
+    chores._unlock("probe")
 
     assert runner.ORPHANED in _alert().body
 
@@ -801,11 +847,11 @@ def test_an_interrupted_run_neither_raises_nor_clears_the_alert(chore_tables: No
     chore = _chore()
     _fail(chore)
     _make_due()
-    run = runner._begin(chore, SCHEDULE, None)
+    run = chores._begin(chore, SCHEDULE, None)
     assert run is not None
 
-    runner._interrupt_all()
-    runner._finish(chore, run.id, SUCCEEDED, "too late")
+    chores._interrupt_all()
+    chores._finish(chore, run.id, SUCCEEDED, "too late")
 
     assert _alert() is not None
     assert _load()[-1].outcome == INTERRUPTED
@@ -830,22 +876,21 @@ def test_a_standing_failure_alerts_again_at_each_stage(chore_tables: None) -> No
             assert alert.read_at is not None
             # An interrupted run neither breaks the streak nor counts in it.
             _make_due()
-            assert runner._begin(chore, SCHEDULE, None) is not None
-            runner._interrupt_all()
+            assert chores._begin(chore, SCHEDULE, None) is not None
+            chores._interrupt_all()
             continue
         assert (alert.read_at, alert.title) == (None, f"probe has been failing for {title}")
         began = _load()[0].started_at.astimezone(_zone())
         assert f"boom\n{runs} runs in a row have failed since {began:%d/%m/%Y}." in alert.body
 
     _make_due()
-    run = runner._begin(chore, SCHEDULE, None)
+    run = chores._begin(chore, SCHEDULE, None)
     assert run is not None
-    runner._finish(chore, run.id, SUCCEEDED, None)
-    runner._unlock("probe")
+    chores._finish(chore, run.id, SUCCEEDED, None)
+    chores._unlock("probe")
     _make_due()
     _fail(chore)
     assert _alert().title == "probe failed"
-{%- endif %}
 
 
 # ── Silence ──────────────────────────────────────────────────────────────────
@@ -853,7 +898,7 @@ def test_a_standing_failure_alerts_again_at_each_stage(chore_tables: None) -> No
 
 def _age(by: datetime.timedelta) -> None:
     """Let `by` pass for the probe, by moving everything stored about it that far back."""
-    with get_engine().begin() as connection:
+    with ENGINE[0].begin() as connection:
         connection.execute(
             text("UPDATE chore_runs SET started_at = started_at - :by, ended_at = ended_at - :by"), {"by": by}
         )
@@ -863,7 +908,7 @@ def _age(by: datetime.timedelta) -> None:
 
 
 def _silence_raised() -> datetime.datetime | None:
-    with get_engine().connect() as connection:
+    with ENGINE[0].connect() as connection:
         query = text("SELECT silence_raised_at FROM chores WHERE name = 'probe'")
         raised: datetime.datetime | None = connection.execute(query).scalar_one()
     return raised
@@ -877,81 +922,69 @@ def _overdue() -> None:
 @pytest.mark.parametrize("margin", [ONE_HOUR, ONE_HOUR * 6], ids=["default", "declared"])
 def test_a_run_that_never_finishes_alerts_once_past_its_margin(chore_tables: None, margin: datetime.timedelta) -> None:
     chore = _chore(margin=margin)
-    assert runner._begin(chore, SCHEDULE, None) is not None
+    assert chores._begin(chore, SCHEDULE, None) is not None
 
     _age(margin - datetime.timedelta(minutes=1))
-    runner._watch((chore,))
+    chores._watch((chore,))
     assert _silence_raised() is None
 
     _age(datetime.timedelta(minutes=2))
-    runner._watch((chore,))
+    chores._watch((chore,))
     raised = _silence_raised()
     assert raised is not None
-{%- if 'alerts' not in omitted_slices %}
     alert = _alert("chore:probe:silent")
     assert (alert.title, alert.read_at) == ("probe has gone silent", None)
     started = _load()[0].started_at.astimezone(_zone())
     assert f"{started:%d/%m/%Y %H:%M} has not finished." in alert.body
     assert "A probe." in alert.body
     _read_the_alert()
-{%- endif %}
 
-    runner._watch((chore,))
+    chores._watch((chore,))
     assert _silence_raised() == raised
-{%- if 'alerts' not in omitted_slices %}
     assert _alert("chore:probe:silent").read_at is not None
-{%- endif %}
 
 
 def test_a_silence_standing_for_a_day_alerts_again_once(chore_tables: None) -> None:
     chore = _chore()
     _overdue()
-    runner._watch((chore,))
-{%- if 'alerts' not in omitted_slices %}
+    chores._watch((chore,))
     _read_the_alert()
-{%- endif %}
 
     _age(ONE_DAY)
     before = _silence_raised()
-    runner._watch((chore,))
+    chores._watch((chore,))
     again = _silence_raised()
     assert before is not None
     assert again is not None
     assert again > before
-{%- if 'alerts' not in omitted_slices %}
     assert _alert("chore:probe:silent").read_at is None
     _read_the_alert()
-{%- endif %}
 
-    runner._watch((chore,))
+    chores._watch((chore,))
     assert _silence_raised() == again
-{%- if 'alerts' not in omitted_slices %}
     assert _alert("chore:probe:silent").read_at is not None
-{%- endif %}
 
 
 def test_an_at_chore_caught_up_after_a_restart_is_not_called_silent(chore_tables: None) -> None:
     chore = _chore(period=DAILY)
     _set_next_due(_slot(ago=ONE_DAY * 4))
-    assert runner._begin(chore, SCHEDULE, None) is not None
+    assert chores._begin(chore, SCHEDULE, None) is not None
 
-    runner._watch((chore,))
+    chores._watch((chore,))
 
     assert _silence_raised() is None
 
 
 def test_a_chore_with_no_row_is_enrolled_and_one_nobody_claims_is_silent(chore_tables: None) -> None:
     chore = _chore()
-    runner._watch((chore,))
+    chores._watch((chore,))
     assert _silence_raised() is None
 
     _overdue()
-    runner._watch((chore,))
+    chores._watch((chore,))
 
     assert _silence_raised() is not None
-{%- if 'alerts' not in omitted_slices %}
     assert _alert("chore:probe:silent") is not None
-{%- endif %}
 
 
 @pytest.mark.parametrize("outcome", [SUCCEEDED, FAILED])
@@ -960,25 +993,21 @@ def test_the_next_finish_ends_a_silence_and_a_later_one_alerts_again(chore_table
 
     def _hang() -> ChoreRun:
         _make_due()
-        run = runner._begin(chore, SCHEDULE, None)
+        run = chores._begin(chore, SCHEDULE, None)
         assert run is not None
         _age(ONE_HOUR * 2)
-        runner._watch((chore,))
+        chores._watch((chore,))
         assert _silence_raised() is not None
-{%- if 'alerts' not in omitted_slices %}
         assert _alert("chore:probe:silent").read_at is None
-{%- endif %}
         return run
 
-    runner._watch((chore,))
+    chores._watch((chore,))
     run = _hang()
-    runner._finish(chore, run.id, outcome, None)
-    runner._unlock("probe")
+    chores._finish(chore, run.id, outcome, None)
+    chores._unlock("probe")
 
     assert _silence_raised() is None
-{%- if 'alerts' not in omitted_slices %}
     assert _alert("chore:probe:silent") is None
-{%- endif %}
     _hang()
 
 
@@ -988,41 +1017,41 @@ def test_scheduled_runs_interrupted_every_time_are_silent_after_a_period_and_its
 
     def _rerun() -> ChoreRun:
         _make_due()
-        run = runner._begin(chore, SCHEDULE, None)
+        run = chores._begin(chore, SCHEDULE, None)
         assert run is not None
         return run
 
     for _ in range(2):
         _rerun()
-        runner._interrupt_all()
+        chores._interrupt_all()
         _age(step)
     # A rerun in flight and nothing overdue: only the first interruption can be what is owed.
     run = _rerun()
     _age(step - datetime.timedelta(minutes=1))
-    runner._watch((chore,))
+    chores._watch((chore,))
     assert _silence_raised() is None
 
     _age(datetime.timedelta(minutes=2))
-    runner._watch((chore,))
+    chores._watch((chore,))
     assert _silence_raised() is not None
 
     # A finish settles the interruptions before it.
-    runner._finish(chore, run.id, SUCCEEDED, None)
-    runner._unlock("probe")
+    chores._finish(chore, run.id, SUCCEEDED, None)
+    chores._unlock("probe")
     _make_due()
-    runner._watch((chore,))
+    chores._watch((chore,))
     assert _silence_raised() is None
 
 
 def test_an_interrupted_hand_run_leaves_nothing_owed(chore_tables: None) -> None:
     chore = _chore()
-    runner._watch((chore,))
-    assert runner._begin(chore, HAND, None) is not None
-    runner._interrupt_all()
+    chores._watch((chore,))
+    assert chores._begin(chore, HAND, None) is not None
+    chores._interrupt_all()
     _age(ONE_DAY * 2)
     _make_due()
 
-    runner._watch((chore,))
+    chores._watch((chore,))
 
     assert _silence_raised() is None
 
@@ -1033,19 +1062,19 @@ def test_an_interrupted_at_run_is_not_owed_before_the_next_slot(chore_tables: No
     slot = (datetime.datetime.now(_zone()) - ONE_HOUR * 2).replace(second=0, microsecond=0)
     chore = _chore(period=At(f"{slot.minute} {slot.hour} * * *"))
     _set_next_due(slot)
-    assert runner._begin(chore, SCHEDULE, None) is not None
-    runner._interrupt_all()
-    with get_engine().begin() as connection:
+    assert chores._begin(chore, SCHEDULE, None) is not None
+    chores._interrupt_all()
+    with ENGINE[0].begin() as connection:
         connection.execute(text("UPDATE chore_runs SET started_at = :at"), {"at": slot})
 
     if edited:
         weekday = (slot + ONE_DAY * 3).isoweekday() % 7
         chore = _chore(period=At(f"{slot.minute} {slot.hour} * * {weekday}"))
-        assert runner._begin(chore, SCHEDULE, None) is None
+        assert chores._begin(chore, SCHEDULE, None) is None
         assert _next_due() > datetime.datetime.now(datetime.UTC)
     else:
-        assert runner._begin(chore, SCHEDULE, None) is not None
-    runner._watch((chore,))
+        assert chores._begin(chore, SCHEDULE, None) is not None
+    chores._watch((chore,))
 
     assert _silence_raised() is None
 
@@ -1059,7 +1088,7 @@ def test_watchers_at_once_report_a_silence_once(chore_tables: None, monkeypatch:
 
     def _watcher() -> None:
         barrier.wait()
-        runner._watch((chore,))
+        chores._watch((chore,))
 
     threads = [threading.Thread(target=_watcher) for _ in range(8)]
     for thread in threads:
@@ -1074,25 +1103,23 @@ def test_a_run_finishing_as_the_watch_looks_is_not_called_silent(
     chore_tables: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     chore = _chore()
-    run = runner._begin(chore, SCHEDULE, None)
+    run = chores._begin(chore, SCHEDULE, None)
     assert run is not None
     _age(ONE_HOUR * 2)
-    silent_since = runner._silent_since
+    silent_since = chores._silent_since
 
     def _then_finish(session: Session, probe: Chore) -> Any:
         looked = silent_since(session, probe)
         assert looked is not None
-        monkeypatch.setattr(runner, "_silent_since", silent_since)
-        runner._finish(probe, run.id, SUCCEEDED, None)
+        monkeypatch.setattr(chores, "_silent_since", silent_since)
+        chores._finish(probe, run.id, SUCCEEDED, None)
         return looked
 
-    monkeypatch.setattr(runner, "_silent_since", _then_finish)
-    runner._watch((chore,))
+    monkeypatch.setattr(chores, "_silent_since", _then_finish)
+    chores._watch((chore,))
 
     assert _silence_raised() is None
-{%- if 'alerts' not in omitted_slices %}
     assert _alert("chore:probe:silent") is None
-{%- endif %}
 
 
 async def test_the_supervisor_still_watches_when_claiming_fails(
@@ -1104,12 +1131,11 @@ async def test_the_supervisor_still_watches_when_claiming_fails(
     async def _consider(chore: Chore) -> None:
         raise RuntimeError("claiming failed")
 
-    monkeypatch.setattr(runner, "_consider", _consider)
-    monkeypatch.setattr(runner, "_FACTORY_CHORES", ())
+    monkeypatch.setattr(chores, "_consider", _consider)
     monkeypatch.setattr(runner, "MAX_TICK_SECONDS", 0.01)
-    monkeypatch.setattr(runner.get_settings(), "debug", False)
+    monkeypatch.setattr(chores, "_scheduled", lambda: True)
     stopping = asyncio.Event()
-    supervising = asyncio.create_task(runner.supervise(stopping))
+    supervising = asyncio.create_task(chores.supervise(stopping))
     try:
         async with asyncio.timeout(10):
             while _silence_raised() is None:
@@ -1123,7 +1149,7 @@ async def test_the_supervisor_still_watches_when_claiming_fails(
 
 
 @pytest.mark.parametrize(
-    ("chores", "message"),
+    ("bad", "message"),
     [
         ([_chore("Bad_Name")], "lowercase words joined by hyphens"),
         ([_chore("")], "lowercase words joined by hyphens"),
@@ -1133,14 +1159,11 @@ async def test_the_supervisor_still_watches_when_claiming_fails(
         ([_chore(margin=datetime.timedelta(0))], "margin must be greater than zero"),
     ],
 )
-def test_an_invalid_declaration_refuses_startup(
-    monkeypatch: pytest.MonkeyPatch, chores: list[Chore], message: str
-) -> None:
-    monkeypatch.setattr(app_hooks, "CHORES", tuple(chores), raising=False)
+def test_an_invalid_declaration_is_refused(declare: Declare, bad: list[Chore], message: str) -> None:
+    declare(*bad)
 
     with pytest.raises(RuntimeError, match=message):
-        create_app()
-{%- if 'chores' not in omitted_slices %}
+        chores.declared()
 
 
 # ── REST ─────────────────────────────────────────────────────────────────────
@@ -1150,17 +1173,17 @@ async def test_the_list_shows_each_chores_facts_and_last_run(client: AsyncClient
     declare(_chore())
     _fail(_chore())
     _make_due()
-    assert runner._begin(_chore(), SCHEDULE, None) is not None
-    runner._unlock("probe")
+    assert chores._begin(_chore(), SCHEDULE, None) is not None
+    chores._unlock("probe")
 
-    response = await client.get(f"{API}/chores/", headers=ADMIN)
+    response = await client.get("/api/chores/", headers=WRITE)
 
     assert response.status_code == 200, response.text
     [probe] = [chore for chore in response.json() if chore["name"] == "probe"]
     assert probe["period_seconds"] == ONE_DAY.total_seconds()
     assert probe["autonomy"] == "R0"
     assert probe["mechanism"] == "app scheduled job"
-    assert probe["escalation"] == "{{ 'silent' if 'alerts' in omitted_slices else 'escalate-once' }}"
+    assert probe["escalation"] == "escalate-once"
     assert probe["next_due"] is not None
     assert probe["last_run"]["outcome"] == RUNNING
 
@@ -1168,12 +1191,12 @@ async def test_the_list_shows_each_chores_facts_and_last_run(client: AsyncClient
 async def test_running_by_hand_over_rest_returns_the_run(client: AsyncClient, declare: Declare) -> None:
     declare(_chore())
 
-    response = await client.post(f"{API}/chores/probe/run", headers=ADMIN)
+    response = await client.post("/api/chores/probe/run", headers=WRITE)
 
     assert response.status_code == 200, response.text
     assert (response.json()["trigger"], response.json()["actor"]) == (HAND, "the-admin")
     await _settled()
-    runs = await client.get(f"{API}/chores/probe/runs", headers=ADMIN)
+    runs = await client.get("/api/chores/probe/runs", headers=WRITE)
     assert [run["outcome"] for run in runs.json()] == [SUCCEEDED]
     assert runs.json()[0]["note"] == "did it"
 
@@ -1181,23 +1204,23 @@ async def test_running_by_hand_over_rest_returns_the_run(client: AsyncClient, de
 async def test_runs_list_newest_first_and_are_bounded(client: AsyncClient, declare: Declare) -> None:
     declare(_chore())
     for _ in range(3):
-        await client.post(f"{API}/chores/probe/run", headers=ADMIN)
+        await client.post("/api/chores/probe/run", headers=WRITE)
         await _settled()
 
-    runs = (await client.get(f"{API}/chores/probe/runs", headers=ADMIN, params={"limit": 2})).json()
+    runs = (await client.get("/api/chores/probe/runs", headers=WRITE, params={"limit": 2})).json()
 
     assert len(runs) == 2
     assert runs[0]["started_at"] > runs[1]["started_at"]
-    assert (await client.get(f"{API}/chores/probe/runs", headers=ADMIN, params={"limit": 0})).status_code == 422
-    assert (await client.get(f"{API}/chores/nope/runs", headers=ADMIN)).status_code == 404
-    assert (await client.post(f"{API}/chores/nope/run", headers=ADMIN)).status_code == 404
+    assert (await client.get("/api/chores/probe/runs", headers=WRITE, params={"limit": 0})).status_code == 422
+    assert (await client.get("/api/chores/nope/runs", headers=WRITE)).status_code == 404
+    assert (await client.post("/api/chores/nope/run", headers=WRITE)).status_code == 404
 
 
 async def test_a_run_over_rest_while_it_runs_is_a_conflict(client: AsyncClient, declare: Declare) -> None:
     declare(_chore())
     foreign = _foreign_lock("probe")
     try:
-        response = await client.post(f"{API}/chores/probe/run", headers=ADMIN)
+        response = await client.post("/api/chores/probe/run", headers=WRITE)
     finally:
         runner._release_connection(foreign, "probe")
 
@@ -1209,78 +1232,8 @@ async def test_reading_chores_needs_admin_and_running_one_needs_admin_write(
 ) -> None:
     declare(_chore())
 
-    assert (await client.get(f"{API}/chores/")).status_code == 403
-    assert (await client.get(f"{API}/chores/", headers=READ_ONLY_ADMIN)).status_code == 200
-    assert (await client.get(f"{API}/chores/probe/runs", headers=READ_ONLY_ADMIN)).status_code == 200
-    assert (await client.post(f"{API}/chores/probe/run", headers=READ_ONLY_ADMIN)).status_code == 403
+    assert (await client.get("/api/chores/")).status_code == 403
+    assert (await client.get("/api/chores/", headers=READ)).status_code == 200
+    assert (await client.get("/api/chores/probe/runs", headers=READ)).status_code == 200
+    assert (await client.post("/api/chores/probe/run", headers=READ)).status_code == 403
     assert _load() == []
-
-
-# ── /mcp ─────────────────────────────────────────────────────────────────────
-
-
-@pytest.mark.integration
-async def test_a_hand_run_over_mcp_records_the_actor(monkeypatch: pytest.MonkeyPatch, declare: Declare) -> None:
-    """Over the real mounted `/mcp`, behind the bearer gate, as a registered machine identity."""
-    declare(_chore())
-    # Not due for a day, so the app's own loop leaves it to the hand run.
-    with get_engine().begin() as connection:
-        connection.execute(text("INSERT INTO chores (name, next_due) VALUES ('probe', now() + interval '1 hour')"))
-    real_get = httpx.AsyncClient.get
-
-    async def _userinfo(self: httpx.AsyncClient, url: str, **kwargs: Any) -> httpx.Response:
-        if url != USERINFO_URL:
-            return await real_get(self, url, **kwargs)
-        return httpx.Response(200, json={"preferred_username": "mcp-service"}, request=httpx.Request("GET", url))
-
-    monkeypatch.setattr(httpx.AsyncClient, "get", _userinfo)
-
-    from {{ package_name }} import main as main_module
-    from {{ package_name }}.config import get_settings
-
-    configured = get_settings().model_copy(deep=True)
-    configured.mcp.oidc_userinfo_url = USERINFO_URL
-    configured.mcp.oidc_audience = AUDIENCE
-    monkeypatch.setattr(main_module, "get_settings", lambda: configured)
-
-    async def _call(http: httpx.AsyncClient, arguments: dict[str, object]) -> dict[str, Any]:
-        response = await http.post(
-            "/mcp/",
-            headers={
-                "Authorization": f"Bearer {machine_token('n8n-client-credentials')}",
-                "Accept": "application/json, text/event-stream",
-                "Content-Type": "application/json",
-            },
-            json={
-                "jsonrpc": "2.0",
-                "id": 1,
-                "method": "tools/call",
-                "params": {"name": "chores", "arguments": arguments},
-            },
-        )
-        assert response.status_code == 200, response.text
-        result: dict[str, Any] = json.loads(response.text.split("data: ", 1)[1])["result"]
-        return result
-
-    app = main_module.create_app()
-    transport = httpx.ASGITransport(app=app)
-    async with (
-        app.router.lifespan_context(app),
-        httpx.AsyncClient(transport=transport, base_url="http://localhost") as http,
-    ):
-        listed = await _call(http, {"action": "list"})
-        assert listed["isError"] is False, listed
-        assert "probe" in [chore["name"] for chore in listed["structuredContent"]["result"]]
-
-        ran = await _call(http, {"action": "run", "name": "probe"})
-        assert ran["isError"] is False, ran
-        [run] = await _settled()
-        assert (run.trigger, run.actor, run.outcome) == (HAND, "claude-code", SUCCEEDED)
-
-        history = await _call(http, {"action": "runs", "name": "probe"})
-        assert [item["actor"] for item in history["structuredContent"]["result"]] == ["claude-code"]
-
-        refused = await _call(http, {"action": "run", "name": "nope"})
-        assert refused["isError"] is True
-        assert "not found" in json.dumps(refused["content"])
-{%- endif %}

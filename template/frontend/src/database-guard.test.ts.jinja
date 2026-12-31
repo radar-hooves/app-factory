@@ -9,7 +9,7 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { assertLocal, devWriteGuard } from '../database-guard';
-import { extractApiError } from './lib/api/error';
+import { extractApiError } from '@poodle64/ui/errors';
 
 function answer(status: number, body: unknown) {
 	vi.stubGlobal('fetch', async () => new Response(JSON.stringify(body), { status }));

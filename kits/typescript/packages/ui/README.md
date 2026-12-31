@@ -1398,6 +1398,12 @@ Exports on the instance (`bind:this`): `fit()`, `focus(id)` (select and frame th
 - **Narrow.** Below 768 px of the grid's own width it is one column in reading order with no editing.
 - **`DashboardGrid`** is the grid alone (`items`, `components`, `constraints`, `titles`, `editing`, `onchange`, `onremove`, `onpin`) for an app that persists layouts itself. The layout maths (`compact`, `moveElement`, `resolveMove`, `resolveResize`, `firstFree`) is a port of react-grid-layout's core (MIT, notice kept in the file), checked against the npm package by a seeded fuzz test.
 
+## Pages an app serves
+
+`@poodle64/ui/pages` is the registry of the settings pages this package ships (today `chores`, from `@poodle64/ui/chores`), keyed by path under `/settings`: title, page type, nav row, the entitlement it needs and the component. An app serves them all from `routes/(protected)/settings/[...page]` and builds its nav rows from the same object, so a new page needs no app edit. Every page takes `PageProps` (`fetch`, `can`, `onunauthorized`). The app's own `settings/<path>/+page.svelte` replaces a page; dropping its key leaves it out.
+
+`@poodle64/ui/errors` reads a failed call as `{ title, description }` (`extractApiError`, `describeApiError`).
+
 ## Hand-written forms
 
 The shadcn-svelte Formsnap wrapper set, over `sveltekit-superforms`:

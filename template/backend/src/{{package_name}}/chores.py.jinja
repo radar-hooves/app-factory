@@ -1,0 +1,56 @@
+"""This app's chores: the runner bound to its settings, database, alerts and declarations.
+
+`main.py`, `api/main.py` and `mcp/server.py` take the lifespan, the router and the
+tool from `chores`; an app's own worker process joins the same claim with
+`await chores.supervise(stopping)`.
+"""
+
+from zoneinfo import ZoneInfo
+
+from app_slices.chores import Chore, Chores
+{%- if 'alerts' not in omitted_slices %}
+from sqlalchemy.orm import Session
+{%- endif %}
+
+from {{ package_name }} import app_hooks
+{%- if 'agent' not in omitted_slices %}
+from {{ package_name }}.api.agent.chores import CHORES as AGENT_CHORES
+{%- endif %}
+{%- if 'alerts' not in omitted_slices %}
+from {{ package_name }}.api.alerts import service as alerts_service
+from {{ package_name }}.api.alerts.schemas import AlertRaise
+{%- endif %}
+from {{ package_name }}.config import get_settings
+from {{ package_name }}.db.session import get_engine, get_session_factory
+from {{ package_name }}.rate_limit_storage import CHORES as RATE_LIMIT_CHORES
+{%- if 'alerts' not in omitted_slices %}
+
+
+class _Alerts:
+    """The alerts slice's producer, as the runner calls it."""
+
+    def raise_alert(self, session: Session, *, key: str, title: str, body: str, link: str) -> None:
+        alerts_service.raise_alert(session, AlertRaise(key=key, title=title, body=body, link=link))
+
+    def clear_alert(self, session: Session, key: str) -> None:
+        alerts_service.clear_alert(session, key)
+{%- endif %}
+
+
+def _declared() -> tuple[Chore, ...]:
+    """The factory's chores and the app's (`app_hooks.CHORES`)."""
+    rate_limit = RATE_LIMIT_CHORES if get_settings().security.rate_limit_enabled else ()
+    return ({% if 'agent' not in omitted_slices %}*AGENT_CHORES, {% endif %}*rate_limit, *getattr(app_hooks, "CHORES", ()))
+
+
+chores = Chores(
+    declared=_declared,
+    engine=get_engine,
+    sessions=get_session_factory,
+    zone=lambda: ZoneInfo(get_settings().display_timezone),
+    # A source checkout schedules nothing: it is pointed at the app's real database, and production runs the chores.
+    scheduled=lambda: not get_settings().debug,
+{%- if 'alerts' not in omitted_slices %}
+    alerts=_Alerts(),
+{%- endif %}
+)

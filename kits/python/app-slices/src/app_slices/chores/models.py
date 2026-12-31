@@ -1,7 +1,4 @@
-"""ORM models for chores: when each is next due, and a record of every run.
-
-Import this in db/registry.py so Alembic includes the tables in autogenerate.
-"""
+"""ORM models for chores: when each is next due, and a record of every run."""
 
 import datetime
 import uuid
@@ -9,7 +6,7 @@ import uuid
 from sqlalchemy import DateTime, Index, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
-from {{ package_name }}.db.base import Base
+from app_slices.db import KitBase
 
 SCHEDULE = "schedule"
 HAND = "hand"
@@ -20,11 +17,10 @@ FAILED = "failed"
 INTERRUPTED = "interrupted"
 
 
-class ChoreState(Base):
+class ChoreState(KitBase):
     """When a declared chore is next due: one row per name, on the database's clock.
 
-    Not WorkspaceScoped: a chore is the app's, not a workspace's. The exemption
-    is recorded in `db/registry.py` (`app-factory docs/design/chores.md`).
+    Not workspace-scoped: a chore is the app's, not a workspace's (`app_slices.models`).
     """
 
     __tablename__ = "chores"
@@ -35,11 +31,11 @@ class ChoreState(Base):
     silence_raised_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
-class ChoreRun(Base):
+class ChoreRun(KitBase):
     """One run of a chore, written `running` before it starts and settled when it ends.
 
     `interrupted` is a run its process stopped for a shutdown; it raises and
-    clears no alert. Not WorkspaceScoped, as `ChoreState` is not.
+    clears no alert. Not workspace-scoped, as `ChoreState` is not.
     """
 
     __tablename__ = "chore_runs"

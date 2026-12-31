@@ -22,6 +22,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
+	import { call } from '#lib/call.js';
 	import { Button } from '../ui/button/index.js';
 	import { LoadingState } from '../ui/loading-state/index.js';
 	import { PageHeader } from '../ui/page-header/index.js';
@@ -48,8 +49,6 @@
 		onunauthorized?: () => void;
 	} = $props();
 
-	const TIMEOUT_MS = 30_000;
-
 	let doc = $state<SettingsDocument | null>(null);
 	let loadError = $state<string | null>(null);
 	/** What `<SchemaForm>` renders: the flat document nested by dot path; the flat one stays the state. */
@@ -68,30 +67,14 @@
 			: ''
 	);
 
-	/** The body on success, or the household error body's `message` (`{"error", "message"}`). */
-	async function call<T>(
-		path: string,
-		init: RequestInit = {}
-	): Promise<{ data: T } | { failure: string }> {
-		let response: Response;
-		try {
-			response = await (send ?? fetch)(`${endpoint}/${path}`, {
-				...init,
-				credentials: 'include',
-				signal: AbortSignal.timeout(TIMEOUT_MS)
-			});
-		} catch {
-			return { failure: 'The server could not be reached.' };
-		}
-		if (response.status === 401) onunauthorized?.();
-		const body = await response.json().catch(() => null);
-		if (response.ok && body !== null) return { data: body as T };
-		if (response.ok) return { failure: 'The server did not answer with settings.' };
-		return { failure: body?.message ?? `The server answered ${response.status}.` };
+	async function request<T>(path: string, init?: RequestInit) {
+		const result = await call<T>(send, `${endpoint}/${path}`, init, onunauthorized);
+		if ('data' in result || result.status < 200 || result.status >= 300) return result;
+		return { ...result, failure: 'The server did not answer with settings.' };
 	}
 
 	async function load() {
-		const result = await call<SettingsDocument>('');
+		const result = await request<SettingsDocument>('');
 		if ('failure' in result) {
 			loadError = result.failure;
 			return;
@@ -103,7 +86,7 @@
 	onMount(load);
 
 	async function save(key: string, path: string, init: RequestInit, failure: string) {
-		const result = await call<{ value: SettingValue }>(path, init);
+		const result = await request<{ value: SettingValue }>(path, init);
 		if ('failure' in result) {
 			toast.error(failure, { description: result.failure });
 			return false;

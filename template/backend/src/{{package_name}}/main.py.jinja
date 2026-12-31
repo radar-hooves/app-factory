@@ -23,8 +23,6 @@ interchangeable (rules-library/platform/canonical-app-shape.md):
     `app_hooks.mcp_auth` instead; everything else here is unchanged.
 """
 
-import asyncio
-import contextlib
 import html
 import json
 import logging
@@ -54,9 +52,9 @@ from {{ package_name }}.api.agent import ask as agent_turns
 from {{ package_name }}.api.agent import chat as agent_chat
 from {{ package_name }}.api.agent import jobs as agent_jobs
 {%- endif %}
-from {{ package_name }}.api.chores import runner as chores
 from {{ package_name }}.api.main import api_router
 from {{ package_name }}.app_hooks import API_DESCRIPTION, OPENAPI_TAGS, lifespan_tasks, register
+from {{ package_name }}.chores import chores
 from {{ package_name }}.config import Settings, get_settings
 from {{ package_name }}.config.paths import frontend_build_dir
 from {{ package_name }}.db.session import get_engine
@@ -307,7 +305,7 @@ async def _db_lifespan(app: FastAPI, settings: Settings) -> AsyncGenerator[None]
     only a fresh stamp — an app's own `app_hooks.py` is sanctioned-per-app and
     copier never overwrites it, so a default living there would reach nobody
     who already has one. The sweeps that settle a job whose process died are
-    chores (`api/agent/chores.py`), run by `_chores_lifespan`.
+    chores (`api/agent/chores.py`), run by `chores.lifespan`.
     """
     agent_chat.load(settings.agent)
     engine = get_engine()
@@ -329,31 +327,6 @@ async def _db_lifespan(app: FastAPI, settings: Settings) -> AsyncGenerator[None]
     finally:
         engine.dispose()
 {%- endif %}
-
-
-@asynccontextmanager
-async def _chores_lifespan(app: FastAPI) -> AsyncGenerator[None]:
-    """Run the declared chores for the life of the worker (`api/chores/runner.py`).
-
-    The supervisor task and its stop event are left on `app.state` for
-    `/api/system/live`, which answers 503 once the task has died unasked.
-
-    Entered after `app_hooks.lifespan_tasks`, so whatever an app opens there is
-    open for a chore, and left before it closes. A run in flight is waited for,
-    for at most ten seconds, so a database that is gone never holds the worker;
-    `chores.shutdown` then marks what this worker still holds `interrupted`.
-    """
-    stopping = asyncio.Event()
-    supervisor = asyncio.create_task(chores.supervise(stopping))
-    app.state.chores_stopping = stopping
-    app.state.chores_supervisor = supervisor
-    try:
-        yield
-    finally:
-        stopping.set()
-        with contextlib.suppress(TimeoutError):
-            await asyncio.wait_for(supervisor, timeout=10)
-        await chores.shutdown()
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -448,7 +421,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 _db_lifespan(app, settings),
                 raw_mcp_app.lifespan(raw_mcp_app),
                 lifespan_tasks(app),
-                _chores_lifespan(app),
+                chores.lifespan(app),
             ):
                 yield
         finally:

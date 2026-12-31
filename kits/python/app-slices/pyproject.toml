@@ -4,10 +4,17 @@ name = "app-slices"
 # published wheel carries the release tag it was built from instead
 # (`.github/workflows/publish-kit-python.yaml`).
 version = "2026.10.0"
-description = "The household web app's shared slices, mounted rather than stamped: runtime settings first"
+description = "The household web app's shared slices, mounted rather than stamped"
 requires-python = ">=3.15"
 dependencies = [
-    "fastapi>=0.136.3",
+    # >=0.137: openapi.py walks included routers (`iter_route_contexts`).
+    "fastapi>=0.137.0",
+    # alembic: the package ships its own branch (app_slices/migrations).
+    "alembic>=1.18.4",
+    # cronsim: the slots of a chore's `At`.
+    "cronsim>=2.7",
+    # fastmcp: the `chores` tool, registered on the app's own server.
+    "fastmcp>=4.1.2",
     "sqlalchemy>=2.0.50",
     "pydantic>=2.13.4",
     # httpx: settings.gateway_models, a model_alias setting's `GET {base_url}/models`.

@@ -14,8 +14,7 @@ what stops a new table quietly shipping with no access predicate
 (`rules-library/platform/tenancy.md`).
 """
 
-from app_slices.dashboards.models import Dashboard
-from app_slices.settings.models import SettingChange, SettingOverride
+from app_slices.models import WORKSPACE_EXEMPT as KIT_WORKSPACE_EXEMPT
 
 {% if 'agent' not in omitted_slices -%}
 from {{ package_name }}.api.agent.conversations import AgentConversation
@@ -25,7 +24,6 @@ from {{ package_name }}.api.agent.quota import AgentQuestionCount
 {% if 'alerts' not in omitted_slices -%}
 from {{ package_name }}.api.alerts.models import Alert, AlertReceipt, EntitlementAlert, UserAlert
 {% endif -%}
-from {{ package_name }}.api.chores.models import ChoreRun, ChoreState
 from {{ package_name }}.api.example.models import ExampleItem  # noqa: F401
 {% if 'feedback' not in omitted_slices -%}
 from {{ package_name }}.api.feedback.models import FeedbackReport
@@ -69,6 +67,7 @@ from {{ package_name }}.rate_limit_storage import RateLimitCounter
 # a bare integer and a discriminator that takes referential integrity off the
 # ledger. Neither is worth a tidier table list.
 WORKSPACE_EXEMPT: dict[type, str] = {
+    **KIT_WORKSPACE_EXEMPT,
     RateLimitCounter: "no per-workspace division: deployment-wide caller/route quotas, enforced before identity or workspace resolution",
     User: "identity — a user exists before any workspace, and membership is resolved from this table",
     Workspace: "the workspace itself — rows are scoped TO it",
@@ -90,11 +89,6 @@ WORKSPACE_EXEMPT: dict[type, str] = {
     AlertReceipt: "personal-subject: the holder who read or dismissed an entitlement's alert",
     EntitlementAlert: "no per-workspace division: addressed to the holders of an entitlement, which is per account and not per workspace",
 {%- endif %}
-    Dashboard: "personal-subject: the person who arranged it — one person's arrangement of a page; merging two members onto one row breaks the feature",
-    ChoreState: "no per-workspace division: when each chore the app declares is next due, one row per chore for the whole deployment",
-    ChoreRun: "no per-workspace division: the record of a chore's run, which is the app's and names no workspace",
-    SettingOverride: "app-level settings row: a runtime setting is deployment-wide, read and written under the reserved admin entitlement (app-factory docs/design/settings.md)",
-    SettingChange: "app-level settings row: the append-only audit trail for SettingOverride, same scope",
 }
 
 __all__ = ["WORKSPACE_EXEMPT", "Base"]

@@ -67,6 +67,16 @@ def test_an_app_on_the_latest_release_updates_to_head(tmp_path: Path) -> None:
     copier(app, "update", "--vcs-ref=HEAD", env=env)
 
     updated, fresh = _tree(app), _tree(render())
+    # A factory-only test HEAD drops stays in this scratch app, never in a real one: copier's old render has no
+    # `factory_selftest`, so it never held the file to delete.
+    released = yaml.safe_load(_git(ROOT, "show", f"{latest}:copier.yaml"))["_exclude"]
+    only = r"\{% if not factory_selftest %\}(.+)\{% endif %\}"
+    selftest = [m[1] for e in released if (m := re.fullmatch(only, e))]
+    updated = {
+        name: body
+        for name, body in updated.items()
+        if name in fresh or not any(name == path or name.startswith(f"{path}/") for path in selftest)
+    }
     assert [n for n, body in updated.items() if re.search(rb"^<<<<<<< ", body, re.M)] == []
     assert sorted(updated.keys() ^ fresh.keys()) == []
     assert [n for n in fresh if updated[n] != fresh[n]] == []

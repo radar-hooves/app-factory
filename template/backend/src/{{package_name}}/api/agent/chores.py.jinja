@@ -6,8 +6,9 @@ through the factory at run time.
 
 import datetime
 
+from app_slices.chores import Chore, current_stopping
+
 from {{ package_name }}.api.agent import jobs, lessons, retention
-from {{ package_name }}.api.chores.declaration import Chore, current_stopping
 from {{ package_name }}.config import get_settings
 from {{ package_name }}.db.session import get_session_factory
 

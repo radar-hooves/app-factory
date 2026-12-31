@@ -33,10 +33,7 @@ function serve(acts: Reply[] = [], load: Reply = { status: 200, body: DOCUMENT }
 			ok: status < 400,
 			status,
 			// An undefined body stands for a page that is not JSON (a sign-in page after a redirect).
-			json: () =>
-				body === undefined
-					? Promise.reject(new SyntaxError('Unexpected token <'))
-					: Promise.resolve(structuredClone(body))
+			text: () => Promise.resolve(body === undefined ? '<!doctype html>' : JSON.stringify(body))
 		});
 	});
 	vi.stubGlobal('fetch', fetchMock);

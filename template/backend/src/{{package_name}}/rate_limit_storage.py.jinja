@@ -5,13 +5,13 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta
 from typing import ClassVar
 
+from app_slices.chores import Chore
 from limits.storage import Storage
 from sqlalchemy import BigInteger, DateTime, Text, text
 from sqlalchemy.engine import Connection
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Mapped, mapped_column
 
-from {{ package_name }}.api.chores.declaration import Chore
 from {{ package_name }}.db.base import Base
 from {{ package_name }}.db.session import get_engine
 from {{ package_name }}.exceptions import BusyError

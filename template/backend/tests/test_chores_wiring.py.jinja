@@ -1,0 +1,60 @@
+"""This app's wiring of app-slices' chores (`chores.py`, `api/main.py`); app-slices tests the runner itself."""
+
+from datetime import timedelta
+
+import pytest
+from app_slices.chores import Chore
+{%- if 'chores' not in omitted_slices %}
+from httpx import AsyncClient
+{%- endif %}
+{%- if 'alerts' not in omitted_slices %}
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+{%- endif %}
+
+from {{ package_name }} import app_hooks
+{%- if 'alerts' not in omitted_slices %}
+from {{ package_name }}.api.alerts.models import Alert
+from {{ package_name }}.chores import chores
+{%- endif %}
+from {{ package_name }}.main import create_app
+{%- if 'chores' not in omitted_slices %}
+
+from tests.support.api import API
+{%- endif %}
+
+
+def test_a_bad_declaration_refuses_startup(monkeypatch: pytest.MonkeyPatch) -> None:
+    bad = Chore(
+        name="Bad_Name",
+        run_once=lambda: None,
+        period=timedelta(days=1),
+        purpose="A probe.",
+        kind="operational",
+        acts=False,
+        autonomy="R0",
+    )
+    monkeypatch.setattr(app_hooks, "CHORES", (bad,), raising=False)
+    with pytest.raises(RuntimeError, match="Bad_Name"):
+        create_app()
+{%- if 'chores' not in omitted_slices %}
+
+
+async def test_running_a_chore_needs_admin_write(client: AsyncClient) -> None:
+    reader = {"x-authentik-uid": "reader", "x-authentik-username": "reader", "x-authentik-entitlements": "admin"}
+    assert (await client.post(f"{API}/chores/nope/run", headers=reader)).status_code == 403
+    writer = {**reader, "x-authentik-entitlements": "admin:write"}
+    assert (await client.post(f"{API}/chores/nope/run", headers=writer)).status_code == 404
+{%- endif %}
+{%- if 'alerts' not in omitted_slices %}
+
+
+def test_a_chores_alert_is_raised_and_cleared_in_the_alerts_slice(session: Session) -> None:
+    sink = chores._alerts
+    assert sink is not None
+    sink.raise_alert(session, key="chore:probe", title="probe failed", body="boom", link="/settings/chores")
+    alert = session.scalars(select(Alert).where(Alert.key == "chore:probe")).one()
+    assert (alert.title, alert.body, alert.link) == ("probe failed", "boom", "/settings/chores")
+    sink.clear_alert(session, "chore:probe")
+    assert session.scalars(select(Alert).where(Alert.key == "chore:probe")).one_or_none() is None
+{%- endif %}

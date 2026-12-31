@@ -1,21 +1,26 @@
-{% if 'chores' not in omitted_slices %}import ClockClockwise from '@poodle64/ui/icons/clock-clockwise';
-{% endif %}import Palette from '@poodle64/ui/icons/palette';
+import Palette from '@poodle64/ui/icons/palette';
 import SlidersHorizontal from '@poodle64/ui/icons/sliders-horizontal';
 import Users from '@poodle64/ui/icons/users';
 import { toItems, type NavSource } from '@poodle64/ui/app-shell';
+import { settingsPages as packaged } from '@poodle64/ui/pages';
 import { shell } from '#lib/shell.js';
 import { auth } from '#lib/auth.svelte.js';
 import { appSettingsSections } from './app';
+
+/** The package's settings pages this app takes, which settings/[...page] serves. */
+export const settingsPages = { ...packaged };{% if 'chores' in omitted_slices %}
+delete settingsPages.chores;{% endif %}
 
 /**
  * Everything the settings destination lists: this app's own groups (`./app`),
  * then the workspace's own (its Members, under the name the frame declares:
  * the same frame as every other setting, never a page of its own), then the
  * factory's "This deployment", the operator-facing runtime settings
- * any declared Setting joins (app-factory docs/design/settings.md), and the app's Colours (the palette, `#lib/settings/palette.ts`). That group is shown
- * only to whoever holds the admin entitlement; a caller without it sees the
- * app's groups alone, rather than a 403 page, since the rail's own Settings row
- * is what sent them here.
+ * any declared Setting joins (app-factory docs/design/settings.md), the app's
+ * Colours (the palette, `#lib/settings/palette.ts`) and the pages
+ * `@poodle64/ui` ships. A row is shown only to whoever holds its entitlement; a
+ * caller without any sees the app's groups alone, rather than a 403 page, since
+ * the rail's own Settings row is what sent them here.
  *
  * Read inside a `$derived`, so the list follows the auth store.
  */
@@ -28,13 +33,17 @@ export function settingsSections(): NavSource {
 		},
 		{
 			heading: 'This deployment',
-			items: auth.can('admin')
-				? [
-						{ href: '/settings/application', label: 'Application', icon: SlidersHorizontal },
-						{ href: '/settings/colours', label: 'Colours', icon: Palette }{% if 'chores' not in omitted_slices %},
-						{ href: '/settings/chores', label: 'Chores', icon: ClockClockwise }{% endif %}
-					]
-				: []
+			items: [
+				...(auth.can('admin')
+					? [
+							{ href: '/settings/application', label: 'Application', icon: SlidersHorizontal },
+							{ href: '/settings/colours', label: 'Colours', icon: Palette }
+						]
+					: []),
+				...Object.entries(settingsPages)
+					.filter(([, entry]) => auth.can(entry.module))
+					.map(([path, { label, icon }]) => ({ href: `/settings/${path}`, label, icon }))
+			]
 		}
 	];
 }

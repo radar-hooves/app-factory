@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { toItems } from '@poodle64/ui/app-shell';
 
+import { load } from '../../routes/(protected)/settings/[...page]/+page';
+
 import { firstSettingsHref, settingsSections } from './sections';
 
 const held = vi.hoisted(() => ({ entitlements: [] as string[] }));
@@ -60,5 +62,24 @@ describe('the settings destination', () => {
 {%- if 'chores' not in omitted_slices %}
 		expect(hrefs()).toContain('/settings/chores');
 {%- endif %}
+	});
+});
+
+describe('the settings pages the package ships', () => {
+	const open = (path: string) =>
+		load({ params: { page: path } } as unknown as Parameters<typeof load>[0]);
+{%- if 'chores' not in omitted_slices %}
+
+	it('serves chores as a tool page', () => {
+		const data = open('chores');
+		expect(data).toMatchObject({ title: 'Chores', pageType: 'tool' });
+		expect(data).toHaveProperty('component');
+	});
+{%- endif %}
+
+	it('answers 404 to a path it does not take', () => {
+		for (const path of ['nonsense', 'constructor'{% if 'chores' in omitted_slices %}, 'chores'{% endif %}]) {
+			expect(() => open(path)).toThrow(expect.objectContaining({ status: 404 }));
+		}
 	});
 });

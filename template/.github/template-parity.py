@@ -64,7 +64,6 @@ TEST_SUBJECTS = {
     "frontend/src/dev-identity.test.ts": ("frontend/dev-identity.ts",),
     "frontend/src/database-guard.test.ts": ("frontend/database-guard.ts",),
     "frontend/src/lib/api/client.test.ts": ("frontend/src/lib/api/client.ts",),
-    "frontend/src/lib/api/error.test.ts": ("frontend/src/lib/api/error.ts",),
     "frontend/src/lib/auth.svelte.test.ts": ("frontend/src/lib/auth.svelte.ts",),
     "frontend/src/hooks.client.test.ts": ("frontend/src/hooks.client.ts",),
     "backend/tests/test_explicit_test_server_guard.py": ("backend/tests/support/explicit_server_guard.py",),
