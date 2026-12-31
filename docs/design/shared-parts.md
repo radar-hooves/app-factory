@@ -143,30 +143,31 @@ The page and its API are separate releases. A page must accept a field that is n
 
 ## The proof
 
-Chores went first: it changed most. On 31/12/2026 one household app took it from an unpublished wheel and tarball, on a throwaway Postgres that began with the old app's tables and rows.
+Chores went first: it changed most. On 31/12/2026 one household app took it, and then rate limiting, from an installed wheel and tarball that were never published, on a throwaway Postgres that began with the old app's tables and rows.
 
 | Shown | Result |
 | --- | --- |
-| Nothing changed for a person, an agent or the schedule | REST, tool and OpenAPI answers identical before and after on the same dump, refusals included. All 43 old runs unchanged. Across three workers each 60 s chore kept 11 intervals of 60.0 to 60.1 s, none run twice |
-| The page is no slower | Cold 352 ms before, 326 after; by a click 105 and 106. Medians of 25 each, alternating; the cold spread (280 to 380 ms) is wider than the difference |
-| A change arrives by version alone | A new column with its migration, a new API field, the page showing it, and a new page: four files changed, two manifests and two locks, 14 lines. The migration ran at the start; 84 old runs unchanged |
+| Nothing changed for a person, an agent or the schedule | REST, tool and OpenAPI answers identical before and after, refusals included. All 43 old runs unchanged. Across five workers each 60 s chore ran 60.0 to 60.1 s apart, none twice |
+| The page is no slower | Cold 302 ms before, 282 after; by a click 122 and 117. Medians of 25 each, alternating; the ranges overlap, so no gain is claimed |
+| A change arrives by version alone | A new column with its migration, a new API field, the page showing it, and new pages: four files changed, two manifests and two locks, 14 lines. Only the chores branch moved |
+| A floor below what the app imports | The published release without these parts satisfied the old floor and failed at import. The lock now refuses it, and the self-test installs each package from the release its floor names |
+| One component, two pages | Moving between them by a click mounts the page again. With the API on another origin the page's requests go there |
+| The limiter is built, not configured | Two servers sharing a database allowed exactly 5 of a limit of 5. In one process an app built with the limit on refused while one built with it off did not |
+| An app runs the package's wiring tests | Six, from one import line. Each of three miswirings failed one test, by name; an override in the app's own fixtures reached them |
 | A broken release is stopped | One that fails when mounted failed all five of the app's own test files tried, in 2 to 3 s each. The type check passed it |
-| Going back | One reverted commit. The old release started on the newer tables without migrating, served the page and ran chores. Forward again lost nothing stored |
+| Going back | One reverted commit. The older release started on the newer tables, saying at ERROR that no migration ran. With an app migration waiting it refused to start, naming the column. Forward again ran it, and all 48 rows were intact |
 
 | Lines | In | Out |
 | --- | ---: | ---: |
-| Here: template | 250 | 4,627 |
-| Here: packages, with their tests | 3,934 | 35 |
-| The app: source, configuration and tests | 154 | 1,736 |
-| The app: generated types and locks | 35 | 1,187 |
-
-The move itself touched 35 files in the app, once.
+| Here: template | 415 | 5,142 |
+| Here: packages, with their tests | 5,046 | 41 |
+| Here: the factory's own tests and CI | 103 | 31 |
+| The app: source, configuration and tests | 285 | 2,009 |
+| The app: generated types and locks | 47 | 1,199 |
 
 **What it did not show.** The servers ran from checkouts through the image's entrypoint script, not from a built image.
 
-**What it found.**
-
-- **Leaving a chore or a package page out still edits a file the factory owns** (`chores.py`, `sections.ts`), so the parity gate refuses it today. Both become the app's in rollout (d).
+**What it found.** Leaving a chore or a package page out still edits a file the factory owns (`chores.py`, `sections.ts`), so the parity gate refuses it today. Both become the app's in rollout (d).
 
 ## Order
 
