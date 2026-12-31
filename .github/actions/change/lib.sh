@@ -16,6 +16,16 @@ timed() {  # <label> <cmd...>
   return "$rc"
 }
 
+# <title> <cmd...>: its output, and on failure its last 100 lines on the run's summary page too.
+reported() {  # <title> <cmd...>
+  local out rc=0
+  out=$(mktemp)
+  "${@:2}" 2>&1 | tee "$out" || rc=$?
+  [ "$rc" = 0 ] || printf '%s\n' "$1 failed:" '' '```' "$(tail -n 100 "$out")" '```' >>"${GITHUB_STEP_SUMMARY:-/dev/null}"
+  rm -f "$out"
+  return "$rc"
+}
+
 # <url> <user> <var>: sets <var> to the password from the runner's keyring and masks it in Actions logs; an
 # unreachable broker, an undeclared host or an empty answer is asked again, 10 s then 30 s later, then
 # dies. It sets a variable, never prints: a command
@@ -134,7 +144,7 @@ typecheck() {  # <root> <dir> <name>
   # other's), kept in the runner unit's persistent HOME so a library leg's sweep runs warm.
   cache="${HOME:-${TMPDIR:-/tmp}}/.cache/change-mypy/${GITHUB_REPOSITORY:-local}/$(cksum <<<"${2#"$1"}" | cut -d' ' -f1)"
   echo "== mypy $3 =="
-  (cd "$cwd" && MYPY_CACHE_DIR=$cache uv run --no-sync mypy "${args[@]}")
+  reported "mypy $3" env -C "$cwd" MYPY_CACHE_DIR="$cache" uv run --no-sync mypy "${args[@]}"
 }
 
 # pytest on <path> from <cwd> in the workspace env at <root>, CHANGE_WORKERS workers (the

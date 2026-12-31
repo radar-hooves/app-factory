@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # A pnpm member's leg: install its closure from the lock, then run its own `check` and
-# `test` scripts where it has them (lint is pre-commit's); a check leg (CHANGE_FAST) runs `check`. pnpm comes from corepack, at
+# `test` scripts where it has them (lint is pre-commit's), `test` only once `check` passes; a check
+# leg (CHANGE_FAST) runs `check`. pnpm comes from corepack, at
 # the version packageManager names; corepack keeps its downloads under the persistent HOME.
 # Usage: pnpm.sh <member-dir> [script...]   (default: check test)
 . "$(dirname "$0")/lib.sh"
@@ -24,7 +25,11 @@ scripts=("${@:2}")
 [ "${#scripts[@]}" -gt 0 ] || scripts=(check test)
 [ "${CHANGE_FAST:-}" != true ] || [ "$#" -gt 1 ] || scripts=(check)
 for s in "${scripts[@]}"; do
-  timed "pnpm $s" bash -c 'cd "$1" && pnpm run --if-present "$2"' _ "$dir" "$s" || rc=1
+  run=(bash -c 'cd "$1" && pnpm run --if-present "$2"' _ "$dir" "$s")
+  [ "$s" != check ] || run=(reported "pnpm check" "${run[@]}")
+  timed "pnpm $s" "${run[@]}" && continue
+  rc=1
+  [ "$s" != check ] || { note "$1: check failed, so the scripts after it did not run"; break; }
 done
 # A desktop app's flake packages the lock's pnpm dependencies as a fixed-output derivation whose
 # hash a lockfile bump leaves stale. Checked when a file that decides it moved since $CHANGE_BASE,

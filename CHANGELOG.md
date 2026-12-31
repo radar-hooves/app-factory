@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: a type error reaches its author in minutes, without the run first spending the member's whole test suite (consumer: every app on the change pipeline). A uv member whose mypy fails, or a pnpm member whose `check` fails, now ends its leg there, red, with the errors on the run's summary page; other members and legs run as before, and a green run does the same work. The cost: a change with both a type error and a failing test shows them in two runs, not one. Lint and format stay pre-commit's job, which gates no test leg. Consumer must change: nothing.
+
 Need: the cards on a dashboard stand clearly apart (consumer: a household app). `@poodle64/ui` 2026.12.39 leaves 16 px between them, with 28 px rows. Saved layouts keep their arrangement. Consumer must change: take `@poodle64/ui` 2026.12.39.
 
 Fix: a person refused a module reads a sentence saying they have no access to it, and to sign out and in again if it was given since they signed in, in place of the bare module and grade (consumer: a household app). Every other error reads as before. Consumer must change: nothing.
