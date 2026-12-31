@@ -24,6 +24,7 @@ A kit's table changes in the kit. Each `app-slices` part with tables (`chores`, 
 - A branch's first revision has `down_revision = None`, `branch_labels = ("<part>",)` and `depends_on = "3f9a1c7d52e8"`, the last shared revision every app holds, whatever its parent there. Each later one sets `down_revision` to its predecessor. The revisions up to `3f9a1c7d52e8` stay in each app as its history.
 - A model change ships its revision in the same release; `kits/python/app-slices/tests/test_migrations.py` fails one that does not.
 - An app's `revision --autogenerate --head <its head>` writes into the app's own directory and proposes nothing for a mounted part's tables; it is refused while a part's revision is unapplied.
+- An app that stops mounting a part keeps the table its own history made, and autogenerate offers to drop it. The app takes that as its own migration, or leaves the part's models listed.
 - A history squashed into one file keeps the id `3f9a1c7d52e8`, which the branches resolve their dependency by, and describes the parts' tables as they stood before them: a squash that already holds a branch's column has that revision add it twice.
 
 ## A rollback
