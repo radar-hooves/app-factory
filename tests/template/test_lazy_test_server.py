@@ -17,7 +17,8 @@ THIRD_PARTY = {"filelock", "httpx", "sqlalchemy"}
 
 STUBS = {
     "filelock.py": "class FileLock:\n    def __init__(self, *_a): ...\n    def __enter__(self): return self\n    def __exit__(self, *_a): return False\n",
-    "httpx.py": "class ASGITransport:\n    def __init__(self, **_k): ...\nclass AsyncClient: ...\n",
+    "httpx/__init__.py": "class ASGITransport:\n    def __init__(self, **_k): ...\nclass AsyncClient: ...\n",
+    "httpx/_transports/default.py": "def create_ssl_context(): return object()\n",
     "sqlalchemy/__init__.py": "",
     "sqlalchemy/orm.py": "class Session: ...\ndef sessionmaker(**_k):\n    return lambda: type('S', (), {'close': lambda self: None})()\n",
     "pkg/__init__.py": "",
