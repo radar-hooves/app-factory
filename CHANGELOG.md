@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Need: a frozen check should fail within minutes (consumer: every app on the change pipeline). Checks and builds sample their Linux process tree every 15 seconds. After 300 seconds without CPU time or writes (`CHANGE_IDLE_SECONDS`), the leg reports the executable, PID and idle time, sends TERM and gives survivors 10 seconds before KILL. Only a frozen Nix shell entry gets two more tries. The cost: a check quietly waiting on external work can fail, and a busy loop still runs to the job limit. Consumer must change: nothing.
+
 Stamped backend tests share HTTPX’s default TLS context per worker and skip FastAPI route matching for tracing. To collect server spans, run `OTEL_PYTHON_FASTAPI_EXCLUDED_URLS='' pytest`. Pass `verify=ssl.create_default_context()` for a fresh trust store.
 
 Fix: a dropped connection or GitHub 5xx while planning no longer fails a run (consumer: every app on the change pipeline). The plan step asks again, 10 s then 30 s later; a 4xx still fails at once, and a run list it cannot get otherwise names what GitHub answered instead of blaming `actions: read`. Consumer must change: nothing.

@@ -65,7 +65,7 @@ trap restore EXIT
 build() {  # <name> <dir> <version>
   cp "$2/pyproject.toml" "$out/pyproject.${#touched[@]}" && touched+=("$2/pyproject.toml")
   (cd "$root" && uv version --frozen --package "$1" "$3" >/dev/null &&
-    uv build --package "$1" --wheel --out-dir "$out/dist")
+    unstuck uv build --package "$1" --wheel --out-dir "$out/dist")
 }
 
 both() { [ -f "$1/server_config.json" ] && [ -f "$1/Dockerfile" ]; }

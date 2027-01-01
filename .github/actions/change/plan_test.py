@@ -3877,3 +3877,74 @@ def test_mcp_sh_in_two_halves_releases_what_it_releases_whole(tmp_path):
     whole, halves = (tmp_path / "released").read_text().splitlines()
     assert whole == halves and whole.startswith("a a_mcp-")
     assert (tmp_path / "env").read_text() == "SHIPPED=a-mcp\n"
+
+
+def test_idle_check_ends_its_detached_child(tmp_path):
+    result = lib_sh(tmp_path, """CHANGE_IDLE_SECONDS=0.6 unstuck bash -c '
+        setsid python3 -c "import time; time.sleep(30)" & echo $!
+        wait
+    ' private-argument""", {})
+    assert result.returncode == 124
+    assert "bash" in result.stderr and "private-argument" not in result.stderr
+    assert "had no CPU or writes" in result.stderr
+    with pytest.raises(ProcessLookupError):
+        os.kill(int(result.stdout), 0)
+
+
+@pytest.mark.parametrize("work", ["while ((SECONDS < 2)); do :; done", "for i in {1..10}; do echo tick; sleep 0.15; done"])
+def test_a_busy_or_talking_child_keeps_its_check_alive(tmp_path, work):
+    result = lib_sh(tmp_path, f"""CHANGE_IDLE_SECONDS=0.6 unstuck bash -c '
+        SECONDS=0
+        ( {work} ) &
+        wait
+        echo done >&2
+        exit 42
+    '""", {"sleep": f'exec {shutil.which("sleep")} "$@"'})
+    assert result.returncode == 42
+    assert result.stderr == "done\n"
+    assert result.stdout == ("tick\n" * 10 if "echo" in work else "")
+
+
+def test_cancel_reaches_the_check():
+    script = f'. "{HERE}/lib.sh"; unstuck bash -c \'echo $$; exec sleep 30\''
+    with subprocess.Popen(["bash", "-c", script], stdout=subprocess.PIPE, text=True) as leg:
+        pid = int(leg.stdout.readline())
+        leg.terminate()
+        assert leg.wait(timeout=5) == 143
+        with pytest.raises(ProcessLookupError):
+            os.kill(pid, 0)
+
+
+def test_only_a_frozen_flake_entry_retries(tmp_path):
+    repo = tmp_path / "repo"
+    init(repo, {"flake.nix": "{}"})
+    nix = """
+    echo "$*" >>"$T/calls"
+    while [ "$1" != --command ]; do
+      if [ "$1" = --profile ]; then
+        [ -e "$T/tried" ] || { touch "$T/tried"; exec sleep 30; }
+        touch "$2"
+      fi
+      shift
+    done
+    shift
+    exec "$@"
+    """
+    result = lib_sh(tmp_path, """
+        export CHANGE_IDLE_SECONDS=0.6 CHANGE_FLAKE_ROOTS=$T
+        in_flake "$T/repo" echo ready
+        in_flake "$T/repo" sleep 30
+    """, {"nix": nix, "sleep": f'exec {shutil.which("sleep")} "$@"'})
+    assert result.returncode == 124
+    assert result.stdout == "ready\n"
+    calls = (tmp_path / "calls").read_text().splitlines()
+    assert len(calls) == 4
+    assert calls[0] == calls[1] and "-L" in calls[0] and "--profile" in calls[0]
+    assert "--command echo ready" in calls[2] and "--command sleep" in calls[3]
+
+
+def test_an_ordinary_124_is_not_a_freeze(tmp_path):
+    result = lib_sh(tmp_path, 'unstuck --realise bash -c "cat; exit 124" <<<payload', {})
+    assert result.returncode == 124
+    assert result.stdout == "payload\n"
+    assert result.stderr == ""

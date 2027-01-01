@@ -53,4 +53,4 @@ fi
 # uvx reads no .python-version, and a `language: system` hook's `python` is this environment's.
 python=()
 [ ! -s .python-version ] || python=(--python "$(head -n1 .python-version)")
-timed "pre-commit ${range[*]}" uvx "${python[@]}" --with pre-commit-uv pre-commit run "${range[@]}" --show-diff-on-failure --color never
+timed "pre-commit ${range[*]}" unstuck uvx "${python[@]}" --with pre-commit-uv pre-commit run "${range[@]}" --show-diff-on-failure --color never

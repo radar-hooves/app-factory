@@ -21,6 +21,6 @@ if [ -f "$top/scripts/update-kit-hash.sh" ]; then
   git -C "$top" cat-file -e "$base^{commit}" 2>/dev/null ||
     git -C "$top" fetch -q --no-tags --depth=1 origin "$base" 2>/dev/null || base=
   if [ -z "$base" ] || ! git -C "$top" diff --quiet "$base" HEAD -- flake.nix flake.lock src-tauri/Cargo.lock; then
-    timed "kitHash" bash -c 'cd "$1" && scripts/update-kit-hash.sh --check' _ "$top"
+    timed "kitHash" unstuck bash -c 'cd "$1" && scripts/update-kit-hash.sh --check' _ "$top"
   fi
 fi
