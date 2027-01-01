@@ -311,9 +311,9 @@ if [ "$phase" != release ]; then
       -e 's|^RUN |RUN --mount=type=tmpfs,target=/var/log --mount=type=tmpfs,target=/var/cache/ldconfig |' <<<"$dockerfile")
     times=(--output "type=image,rewrite-timestamp=true" --build-arg SOURCE_DATE_EPOCH=1767225600)
   fi
-  timed "image build+push" docker buildx build --builder household --push --provenance=false --sbom=false --pull --build-arg "GIT_SHA=$sha" \
+  timed "image build+push" unstuck docker buildx build --builder household --push --provenance=false --sbom=false --pull --build-arg "GIT_SHA=$sha" \
     "${times[@]}" "${secrets[@]}" -f - -t "$ref:$sha" "$ctx" <<<"$dockerfile"
-  docker pull -q "$ref:$sha" >/dev/null
+  unstuck docker pull -q "$ref:$sha" >/dev/null
   # Its Created is the fixed epoch: the self-tag dates it now, so a host's image cleanup leaves it.
   docker tag "$ref:$sha" "$ref:$sha"
   img=$(docker image inspect --format '{{.ID}}' "$ref:$sha")

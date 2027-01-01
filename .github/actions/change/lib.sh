@@ -3,6 +3,20 @@
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
+# wait lets a signal to this shell reach the supervisor even on a quiet command.
+unstuck() {
+  local pid rc=0 previous
+  previous=$(trap -p TERM INT)
+  python3 "$here/unstuck.py" "$@" <&0 &
+  pid=$!
+  trap 'kill -TERM "$pid" 2>/dev/null || true; wait "$pid" || true; exit 143' TERM
+  trap 'kill -INT "$pid" 2>/dev/null || true; wait "$pid" || true; exit 130' INT
+  wait "$pid" || rc=$?
+  trap - TERM INT
+  eval "$previous"
+  return "$rc"
+}
+
 note() { echo "${GITHUB_ACTIONS:+::notice::}$*"; }
 die() { echo "${GITHUB_ACTIONS:+::error::}$*" >&2; exit 1; }
 need() { for v; do [ -n "${!v:-}" ] || die "$v is unset: the runner environment must carry it"; done; }
@@ -110,7 +124,7 @@ locked_sync() {
   local root=$1 stamp="$1/.venv/.change-lock" want
   want=$(sha256sum "$root/uv.lock" | cut -d' ' -f1)
   [ "$(cat "$stamp" 2>/dev/null)" = "$want" ] || rm -rf "$root/.venv"
-  (cd "$root" && uv sync --frozen "${@:2}") || return
+  unstuck env -C "$root" uv sync --frozen "${@:2}" || return
   printf %s "$want" >"$stamp"
 }
 
@@ -120,17 +134,24 @@ locked_sync() {
 # a GC root: auto-GC on a full store otherwise deletes it between members, and each next one
 # fetched it again (rootstock run 44321045841: 5 h).
 in_flake() {  # <dir> <cmd...>
-  local top shell
+  local top shell scratch= rc=0
   top=$(git -C "$1" rev-parse --show-toplevel) || return
   if [ -f "$top/flake.nix" ]; then
-    shell=$top
     if [ -n "${CHANGE_FLAKE_ROOTS:-}" ]; then
       shell=$CHANGE_FLAKE_ROOTS/$(cksum <<<"$top" | cut -d' ' -f1)
-      [ -e "$shell" ] || nix develop --accept-flake-config --profile "$shell" "$top" --command true || return
+    else
+      scratch=$(mktemp -d) || return
+      shell=$scratch/shell
     fi
+    # -L makes work in the build daemon visible as writes by the client.
+    [ -e "$shell" ] || unstuck --realise nix develop -L --accept-flake-config --profile "$shell" "$top" --command true || rc=$?
     set -- "$1" nix develop --accept-flake-config "$shell" --command "${@:2}"
   fi
-  (cd "$1" && "${@:2}")
+  if [ "$rc" = 0 ]; then
+    unstuck env -C "$1" "${@:2}" || rc=$?
+  fi
+  [ -z "$scratch" ] || rm -rf "$scratch"
+  return "$rc"
 }
 
 # uv's own map of the workspace holding member dir $1: sets root, dir and name.
@@ -161,7 +182,7 @@ typecheck() {  # <root> <dir> <name>
   # other's), kept in the runner unit's persistent HOME so a library leg's sweep runs warm.
   cache="${HOME:-${TMPDIR:-/tmp}}/.cache/change-mypy/${GITHUB_REPOSITORY:-local}/$(cksum <<<"${2#"$1"}" | cut -d' ' -f1)"
   echo "== mypy $3 =="
-  reported "mypy $3" env -C "$cwd" MYPY_CACHE_DIR="$cache" uv run --no-sync mypy "${args[@]}"
+  reported "mypy $3" unstuck env -C "$cwd" MYPY_CACHE_DIR="$cache" uv run --no-sync mypy "${args[@]}"
 }
 
 # pytest on <path> from <cwd> in the workspace env at <root>, CHANGE_WORKERS workers (the
@@ -184,7 +205,7 @@ tests() {  # <root> <cwd> <path>... [NAME=value...]
   [ "${#paths[@]}" -eq 1 ] || label="${#paths[@]} test files"
   out=$(mktemp)
   (cd "$2" && mapfile -t abs < <(realpath "${paths[@]}") &&
-    env "${env[@]}" uv run --no-sync --project "$1" python -m pytest "${abs[@]}" "${args[@]}" --durations=30 --durations-min=0) | tee "$out" || rc=$?
+    unstuck env "${env[@]}" uv run --no-sync --project "$1" python -m pytest "${abs[@]}" "${args[@]}" --durations=30 --durations-min=0) | tee "$out" || rc=$?
   {
     echo "- pytest $label: $((SECONDS - t)) s$([ "$rc" = 0 ] || echo " (exit $rc)")"
     echo "<details><summary>pytest $label: slowest tests</summary>"

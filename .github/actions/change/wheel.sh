@@ -41,7 +41,7 @@ fi
 [[ $version =~ ^[0-9]{4}\.([1-9]|1[0-2])\.[1-9][0-9]*$ ]] || die "$name: '$version' is not YYYY.M.N"
 cp "$dir/pyproject.toml" "$out/"
 trap 'cp "$out/pyproject.toml" "$dir/" && rm -rf "$out"' EXIT
-(cd "$root" && uv version --frozen --package "$name" "$version" && uv build --package "$name" --wheel --out-dir "$out/dist")
+(cd "$root" && uv version --frozen --package "$name" "$version" && unstuck uv build --package "$name" --wheel --out-dir "$out/dist")
 whl=$(echo "$out"/dist/*.whl)
 [ "$(basename "$whl" | cut -d- -f2)" = "$version" ] || die "$whl does not carry the version $version"
 if [ -f "$out/pins" ]; then

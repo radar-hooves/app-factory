@@ -19,13 +19,13 @@ jq -e .packageManager "$root/package.json" >/dev/null ||
   die "$root/package.json names no packageManager, so corepack would fetch whichever pnpm is newest"
 filter=()
 [ "$root" = "$dir" ] || filter=(--filter "$(jq -r .name "$dir/package.json")...")
-timed "pnpm install" bash -c 'cd "$1" && shift && pnpm install --frozen-lockfile "$@"' _ "$root" "${filter[@]}"
+timed "pnpm install" unstuck bash -c 'cd "$1" && shift && pnpm install --frozen-lockfile "$@"' _ "$root" "${filter[@]}"
 rc=0
 scripts=("${@:2}")
 [ "${#scripts[@]}" -gt 0 ] || scripts=(check test)
 [ "${CHANGE_FAST:-}" != true ] || [ "$#" -gt 1 ] || scripts=(check)
 for s in "${scripts[@]}"; do
-  run=(bash -c 'cd "$1" && pnpm run --if-present "$2"' _ "$dir" "$s")
+  run=(unstuck bash -c 'cd "$1" && pnpm run --if-present "$2"' _ "$dir" "$s")
   [ "$s" != check ] || run=(reported "pnpm check" "${run[@]}")
   timed "pnpm $s" "${run[@]}" && continue
   rc=1
@@ -40,7 +40,7 @@ if [ -f "$dir/scripts/update-pnpm-deps-hash.sh" ] && [ -z "$(git -C "$dir" rev-p
   git -C "$dir" cat-file -e "$base^{commit}" 2>/dev/null ||
     git -C "$dir" fetch -q --no-tags --depth=1 origin "$base" 2>/dev/null || base=
   if [ -z "$base" ] || ! git -C "$dir" diff --quiet "$base" HEAD -- flake.nix flake.lock package.json pnpm-lock.yaml; then
-    timed "pnpmDeps hash" bash -c 'cd "$1" && scripts/update-pnpm-deps-hash.sh --check' _ "$dir" || rc=1
+    timed "pnpmDeps hash" unstuck bash -c 'cd "$1" && scripts/update-pnpm-deps-hash.sh --check' _ "$dir" || rc=1
   fi
 fi
 exit "$rc"
