@@ -6,6 +6,8 @@ The git tag is this repo's single source of truth for its version: `copier` reso
 
 ## [Unreleased]
 
+Fix: a dropped connection or GitHub 5xx while planning no longer fails a run (consumer: every app on the change pipeline). The plan step asks again, 10 s then 30 s later; a 4xx still fails at once, and a run list it cannot get otherwise names what GitHub answered instead of blaming `actions: read`. Consumer must change: nothing.
+
 Need: a reader drags the column beside a page wider or narrower, on either side, and it stays so (consumer: a household app). `@poodle64/ui` 2027.1.0 resizes the `PagePane` column and a tool or panel page's column aside by drag or keyboard, remembers each width, keeps 480px for the content, and no longer loses a fast drag in `ResizeHandle`. Consumer must change: take `@poodle64/ui` 2027.1.0; no prop.
 
 Need: a type error reaches its author in minutes, without the run first spending the member's whole test suite (consumer: every app on the change pipeline). A uv member whose mypy fails, or a pnpm member whose `check` fails, now ends its leg there, red, with the errors on the run's summary page; other members and legs run as before, and a green run does the same work. The cost: a change with both a type error and a failing test shows them in two runs, not one. Lint and format stay pre-commit's job, which gates no test leg. Consumer must change: nothing.

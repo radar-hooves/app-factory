@@ -53,9 +53,12 @@ none='{"members":[],"artefacts":[],"libraries":[],"repo_suites":false,"typecheck
 # in the window there is no base, as before.
 walk() {
   local runs id sha kind end reds=()
-  runs=$(gh api "repos/$slug/actions/workflows/change.yaml/runs?branch=main&status=completed&per_page=20" \
-    --jq '.workflow_runs[] | "\(.id) \(.head_sha) \(.event) \(.conclusion)"') ||
-    die "cannot list $slug's change.yaml runs: the caller must grant actions: read (by hand, pass a base)"
+  runs=$(gh_read "repos/$slug/actions/workflows/change.yaml/runs?branch=main&status=completed&per_page=20" \
+    --jq '.workflow_runs[] | "\(.id) \(.head_sha) \(.event) \(.conclusion)"') || {
+    [[ $runs != *'HTTP 40'[34]* ]] ||
+      die "cannot list $slug's change.yaml runs: the caller must grant actions: read (by hand, pass a base)"
+    die "cannot list $slug's change.yaml runs: $runs"
+  }
   [ -z "$runs" ] || history=1
   while read -r id sha kind end; do
     [ -n "$id" ] && [ "$kind" != pull_request ] || continue
@@ -134,7 +137,7 @@ else
     for run in "${partial_runs[@]}"; do
       read -r id sha <<<"$run"
       ! git -C "$repo" merge-base --is-ancestor "$sha" "$base" || continue
-      published=$(gh api --paginate "repos/$slug/actions/runs/$id/jobs?per_page=100" </dev/null \
+      published=$(gh_read --paginate "repos/$slug/actions/runs/$id/jobs?per_page=100" \
         --jq '.jobs[] | (.name | sub("^[^ ]+ / "; "")) as $job
           | (select(.conclusion == "success" and ($job | startswith("publish "))) | $job | ltrimstr("publish ")),
             (.steps[]? | select(.conclusion == "success" and (.name | startswith("shipped: ")))
