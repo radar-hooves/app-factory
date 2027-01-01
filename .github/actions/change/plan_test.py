@@ -2107,6 +2107,7 @@ def run_plan_sh(
         else f"#!/bin/sh\ncase \"$*\" in *branch=main*) printf '{listing}';; */jobs*) printf 'success\\tplan\\n';; esac\n"
     )
     (bin / "docker").write_text(f"#!/bin/sh\n{docker}\n")
+    (bin / "sleep").write_text("#!/bin/sh\n")  # a retried read's pauses
     for f in bin.iterdir():
         f.chmod(0o755)
     out = tmp / "out"
@@ -2129,6 +2130,36 @@ def run_plan_sh(
         text=True,
     )
     return dict(l.split("=", 1) for l in out.read_text().splitlines() if "=" in l)
+
+
+def test_a_read_github_did_not_answer_is_asked_again(app, tmp_path):
+    repo, base = app
+    head = change(repo, {"backend/src/sample_app/api/tax/__init__.py": "z = 2\n"})
+    asked = tmp_path / "asked"
+    gh = f"""case "$*" in
+  *branch=main*) echo >>{asked}
+    [ "$(wc -l <{asked})" -gt 1 ] || {{ echo 'Get "https://api.github.com": net/http: TLS handshake timeout' >&2; exit 1; }}
+    echo '100 {base} push success';;
+esac"""
+    assert run_plan_sh(repo, head, [], tmp_path, gh=gh)["base"] == base
+    assert len(asked.read_text().splitlines()) == 2
+
+
+@pytest.mark.parametrize(
+    "answer, asks, said",
+    [
+        ("gh: Resource not accessible by integration (HTTP 403)", 1, "the caller must grant actions: read"),
+        ("gh: Server Error (HTTP 502)", 3, "change.yaml runs: gh: Server Error (HTTP 502)"),
+    ],
+)
+def test_a_run_list_github_will_not_give_fails_the_plan(app, tmp_path, answer, asks, said):
+    repo, head = app
+    asked = tmp_path / "asked"
+    gh = f"echo >>{asked}; echo '{answer}' >&2; exit 1"
+    with pytest.raises(subprocess.CalledProcessError) as failed:
+        run_plan_sh(repo, head, [], tmp_path, gh=gh)
+    assert said in failed.value.stderr
+    assert len(asked.read_text().splitlines()) == asks
 
 
 def test_code_from_a_red_run_ships_with_the_next_green_one_though_it_touched_only_tests(app, tmp_path):

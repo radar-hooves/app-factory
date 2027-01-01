@@ -26,6 +26,23 @@ reported() {  # <title> <cmd...>
   return "$rc"
 }
 
+# <gh api args...>: prints the response. A read GitHub did not answer (a dropped connection, a 5xx) is
+# asked again, 10 s then 30 s later; a 4xx fails at once. Failing, it prints what GitHub said instead.
+gh_read() {
+  local out err pause rc=1
+  err=$(mktemp)
+  for pause in 10 30 ''; do
+    if out=$(gh api "$@" </dev/null 2>"$err"); then rc=0 && break; fi
+    out=$(<"$err")
+    printf '%s\n' "$out" >&2
+    ! grep -qE 'HTTP 4[0-9]{2}' <<<"$out" && [ -n "$pause" ] || break
+    sleep "$pause"
+  done
+  rm -f "$err"
+  printf '%s\n' "$out"
+  return "$rc"
+}
+
 # <url> <user> <var>: sets <var> to the password from the runner's keyring and masks it in Actions logs; an
 # unreachable broker, an undeclared host or an empty answer is asked again, 10 s then 30 s later, then
 # dies. It sets a variable, never prints: a command
@@ -263,16 +280,19 @@ typecheck_all() {  # <root> [member-dir...]
 # tree (its branch, before it landed and however it was rebased) answers it.
 # shellcheck disable=SC2154
 tested() {
-  local wf=$1 need id sha l n why reached ran
+  local wf=$1 need runs id sha l n why reached ran
   shift
   need=$(printf '%s\n' "$@")
   [ -n "$need" ] || return 0
+  runs=$(gh_read "repos/$slug/actions/workflows/$wf/runs?status=completed&per_page=100" \
+    --jq '[.workflow_runs[] | select(.event != "pull_request" and .head_repository.full_name == .repository.full_name)][:30][] | "\(.id) \(.head_sha)"') ||
+    { note "$wf's runs cannot be listed: no older run answers" >&2; return 0; }
   while read -r id sha; do
     [ -n "$need" ] || return 0
-    [ "$id" != "${GITHUB_RUN_ID:-}" ] || continue
+    [ -n "$id" ] && [ "$id" != "${GITHUB_RUN_ID:-}" ] || continue
     ! { [ -n "$base" ] && git -C "$repo" merge-base --is-ancestor "$sha" "$base" 2>/dev/null; } || continue
     # One line per verdict: a label it passed, or `!label` for a suite it failed.
-    ran=$(gh api --paginate "repos/$slug/actions/runs/$id/jobs?per_page=100" </dev/null \
+    ran=$(gh_read --paginate "repos/$slug/actions/runs/$id/jobs?per_page=100" \
       --jq '.jobs[] | (.name | sub("^[^ ]+ / "; "")) as $job
         | (($job | capture("^(test|library) (?<n>.+)$").n) // null) as $m
         | (.conclusion == "success") as $ok
@@ -317,6 +337,5 @@ tested() {
       printf '%s\t%s\n' "$l" "$why"
       need=$(grep -vxF "$l" <<<"$need" || true)
     done <<<"$need"
-  done < <(gh api "repos/$slug/actions/workflows/$wf/runs?status=completed&per_page=100" \
-    --jq '[.workflow_runs[] | select(.event != "pull_request" and .head_repository.full_name == .repository.full_name)][:30][] | "\(.id) \(.head_sha)"')
+  done <<<"$runs"
 }
