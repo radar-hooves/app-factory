@@ -50,15 +50,10 @@ def stop(sig):
     deadline = time.monotonic() + 10
     while True:
         for proc, parent in tree():
-            # A worker may exit between enumeration and signalling. Pin its identity
-            # and confirm the parent before sending anything on a shared runner.
+            # A worker may exit between enumeration and signalling: confirm its parent first.
             with contextlib.suppress(FileNotFoundError, ProcessLookupError):
-                fd = os.pidfd_open(int(proc.name))
-                try:
-                    if int((proc / "stat").read_bytes().rsplit(b")", 1)[1].split()[1]) == parent:
-                        signal.pidfd_send_signal(fd, sig)
-                finally:
-                    os.close(fd)
+                if int((proc / "stat").read_bytes().rsplit(b")", 1)[1].split()[1]) == parent:
+                    os.kill(int(proc.name), sig)
         try:
             while os.waitpid(-1, os.WNOHANG)[0]:
                 pass
