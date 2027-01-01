@@ -2,6 +2,27 @@
 
 All notable changes to this package are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/); versioning is CalVer (`YYYY.M.x`).
 
+## [2027.1.0] - 2027-01-01
+
+Need: a reader widens or narrows the column beside a page, on either side, and finds it so next visit (consumer: a household app).
+
+### Added
+
+- **The `PagePane` column and a tool or panel page's column aside are resizable**: drag the edge, or focus it and use the arrows, Home (default) and End. The pane takes 200 to 640px, the aside 240 to 800px. Each width is remembered per side per app (`ds-page-pane-width`, `ds-page-aside-width`), and the content beside them keeps 480px. A folded pane, the sheets and a reading page's aside are as before.
+- **`ResizeHandle` takes `edge="start"`** for a panel at the right of its row.
+
+### Changed
+
+- **A column aside scrolls in `.ds-page-aside-body`**, inside `aside.ds-page-aside`, which now has no padding of its own. An app's rule or test that treats the aside as the scroller reads the inner box.
+
+### Fixed
+
+- **`ResizeHandle` no longer loses a fast drag** to a `pointercancel` when the press started a text selection or a native drag.
+
+### Consumer must change
+
+- `pnpm update @poodle64/ui`. No prop: the columns resize as soon as the version is taken.
+
 ## [2026.12.39] - 2026-12-31
 
 Need: the cards on a dashboard stand clearly apart (consumer: a household app).

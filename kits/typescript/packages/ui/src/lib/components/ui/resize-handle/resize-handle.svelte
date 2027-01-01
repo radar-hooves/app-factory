@@ -5,7 +5,7 @@
 	 *
 	 * Render it as the LAST child of the panel, and give the panel
 	 * `position: relative` (or sticky) and `width: <width>px` while `width` is
-	 * set. It owns the pointer drag, the keyboard (arrows nudge, Home resets,
+	 * set. A panel at the right of its row says `edge="start"`. It owns the pointer drag, the keyboard (arrows nudge, Home resets,
 	 * End takes the maximum), the double-click reset and persistence; the panel
 	 * owns how the number is applied.
 	 *
@@ -17,6 +17,7 @@
 	import { cn } from '#lib/utils.js';
 
 	let {
+		edge = 'end',
 		width = $bindable(null),
 		dragging = $bindable(false),
 		min = 200,
@@ -30,6 +31,8 @@
 		class: className,
 		...rest
 	}: Omit<HTMLAttributes<HTMLDivElement>, 'role'> & {
+		/** The panel's edge the handle stands on: `start` for a panel at the right of its row. */
+		edge?: 'start' | 'end';
 		/** Panel width in px; `null` is the panel's own default. */
 		width?: number | null;
 		/** True during a pointer drag: switch the panel's width transition off. */
@@ -74,6 +77,8 @@
 			/* storage unavailable: the width lasts the session */
 		}
 	};
+	// Which way along x widens the panel.
+	const grows = $derived(edge === 'start' ? -1 : 1);
 	const set = (next: number) => {
 		width = clamp(next);
 		store(width);
@@ -83,15 +88,22 @@
 		store(null);
 	};
 
-	let drag: { x: number; start: number; before: number | null } | null = null;
+	let drag: { x: number; start: number; before: number | null; trail: number } | null = null;
 	function down(event: PointerEvent) {
-		drag = { x: event.clientX, start: panel().getBoundingClientRect().width, before: width };
+		const box = panel().getBoundingClientRect();
+		// A right-hand panel short of its row's edge is centred with its content, so
+		// its own edge moves half as far as it grows until that room is spent.
+		const row = panel().parentElement?.getBoundingClientRect();
+		const gap = edge === 'start' && row ? row.right - box.right : 0;
+		const trail = gap > 1 ? gap : 0;
+		drag = { x: event.clientX, start: box.width, before: width, trail };
 		dragging = true;
 		handle.setPointerCapture(event.pointerId);
 	}
 	function move(event: PointerEvent) {
 		if (!drag) return;
-		const next = drag.start + event.clientX - drag.x;
+		const moved = (event.clientX - drag.x) * grows;
+		const next = drag.start + moved + (drag.trail && Math.min(moved, drag.trail));
 		if (snap !== undefined && next < snap) {
 			width = drag.before;
 			end(event);
@@ -107,9 +119,10 @@
 		if (moved && width !== null) store(width);
 	}
 	function key(event: KeyboardEvent) {
-		const current = width ?? panel().getBoundingClientRect().width;
-		if (event.key === 'ArrowLeft') set(current - step);
-		else if (event.key === 'ArrowRight') set(current + step);
+		// A stored width wider than this window allows steps from what it allows.
+		const current = width === null ? panel().getBoundingClientRect().width : clamp(width);
+		if (event.key === 'ArrowLeft') set(current - step * grows);
+		else if (event.key === 'ArrowRight') set(current + step * grows);
 		else if (event.key === 'Home') reset();
 		else if (event.key === 'End') set(max);
 		else return;
@@ -125,6 +138,7 @@
 	role="separator"
 	aria-orientation="vertical"
 	aria-label={label}
+	data-edge={edge}
 	aria-valuenow={width ?? undefined}
 	aria-valuemin={min}
 	aria-valuemax={max}
@@ -134,6 +148,14 @@
 	onpointermove={move}
 	onpointerup={end}
 	onpointercancel={end}
+	onmousedown={(event) => {
+		// Without this the press starts a text selection or a native drag, and
+		// the browser cancels the pointer mid-drag.
+		event.preventDefault();
+		// Focused for the arrows, without the keyboard's highlight.
+		const quietly: FocusOptions & { focusVisible: boolean } = { preventScroll: true, focusVisible: false };
+		handle.focus(quietly);
+	}}
 	onkeydown={key}
 	ondblclick={reset}
 	{...rest}

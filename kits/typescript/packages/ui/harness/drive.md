@@ -32,6 +32,11 @@ The split is deliberate (`rules-library/core/73-verification.md` §"Scripts Driv
 Models Judge"): pre-known choreography belongs in a script, and the model's time
 belongs on the judgement.
 
+## The page's columns, resized (`resize.mjs`, on `?surface=pages`)
+
+`node harness/drive.mjs resize` drags the pane and the column aside, reloads,
+narrows the window, folds and opens the sheet. `SHOTS=<dir>` writes what it saw.
+
 ## AppShell (`?surface=shell`, the default)
 
 The interaction logic is proved in `src/test/app-shell.test.ts` under jsdom.

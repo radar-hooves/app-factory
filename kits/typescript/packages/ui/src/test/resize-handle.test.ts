@@ -62,4 +62,14 @@ describe('ResizeHandle', () => {
 			Storage.prototype.setItem = set;
 		}
 	});
+
+	it('on a panel’s start edge, ArrowLeft widens', async () => {
+		render(Probe, { props: { edge: 'start' } });
+		const handle = screen.getByRole('separator');
+		await fireEvent.keyDown(handle, { key: 'End' });
+		await fireEvent.keyDown(handle, { key: 'ArrowRight' });
+		expect(handle).toHaveAttribute('aria-valuenow', '384');
+		await fireEvent.keyDown(handle, { key: 'ArrowLeft' });
+		expect(handle).toHaveAttribute('aria-valuenow', '400');
+	});
 });

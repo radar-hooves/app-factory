@@ -390,6 +390,45 @@
 		close: () => (asideSheetOpen = false)
 	});
 
+	// The widths the reader chose for the page's own columns, one per side per
+	// app like the rail's; `null` is `--ds-page-pane` and `--ds-page-aside-tool`.
+	// A width chosen on a wider window is drawn only as wide as leaves the
+	// content its floor, the pane taking its share first.
+	const CONTENT_FLOOR = 480;
+	const PANE_MIN = 200;
+	const ASIDE_MIN = 240;
+	let paneWidth = $state<number | null>(null);
+	let asideWidth = $state<number | null>(null);
+	let frameWidth = $state(0);
+	let paneDrawn = $state(0);
+	let asideDrawn = $state(0);
+	// A reading page's aside is part of its centred column, not a column of the frame.
+	const asideColumn = $derived(asideMode === 'column');
+	const within = (chosen: number, min: number, taken: number) =>
+		frameWidth ? Math.min(chosen, Math.max(min, frameWidth - CONTENT_FLOOR - taken)) : chosen;
+	const paneSized = $derived.by(() => {
+		if (!paneColumn || paneState.folded || paneWidth === null) return null;
+		const taken = !asideColumn
+			? 0
+			: asideWidth === null
+				? asideDrawn
+				: Math.min(asideWidth, ASIDE_MIN);
+		return within(paneWidth, PANE_MIN, taken);
+	});
+	const asideSized = $derived(
+		asideColumn && asideWidth !== null
+			? within(asideWidth, ASIDE_MIN, paneColumn ? (paneSized ?? paneDrawn) : 0)
+			: null
+	);
+	const frameStyle = $derived(
+		[
+			paneSized !== null && `--ds-page-pane: ${paneSized}px`,
+			asideSized !== null && `--ds-page-aside-tool: ${asideSized}px`
+		]
+			.filter(Boolean)
+			.join('; ') || undefined
+	);
+
 	// Rail width is a personal preference: localStorage, one key across apps.
 	// A drag below RAIL_SNAP collapses; the width survives and returns on expand.
 	let railWidth = $state<number | null>(null);
@@ -1086,12 +1125,15 @@
 					data-page={type}
 					data-aside={asideMode === 'sheet' ? undefined : (asideMode ?? undefined)}
 					data-fill={pane?.fill ? '' : undefined}
+					style={frameStyle}
+					bind:clientWidth={frameWidth}
 				>
 					{#if pane && paneColumn}
 						<!-- The body names itself (a list's own section, AppNav's nav). -->
 						<div
 							class="ds-page-pane"
 							data-folded={paneState.folded ? 'true' : undefined}
+							bind:offsetWidth={paneDrawn}
 							data-testid="ds-page-pane"
 						>
 							<ColumnScope>
@@ -1104,12 +1146,44 @@
 									{/if}
 								{/if}
 							</ColumnScope>
+							{#if !paneState.folded}
+								<ResizeHandle
+									bind:width={paneWidth}
+									storageKey="ds-page-pane-width"
+									max={640}
+									min={PANE_MIN}
+									minContent={CONTENT_FLOOR + (asideColumn ? asideDrawn : 0)}
+									label={`Resize ${pane.label}`}
+									data-testid="ds-page-pane-resize"
+								/>
+							{/if}
 						</div>
 					{/if}
 					<div class="ds-page-main" data-slot="page-main">
 						{@render children()}
 					</div>
-					{#if aside && asideMode !== 'sheet'}
+					{#if aside && asideColumn}
+						<aside
+							class="ds-page-aside"
+							aria-label={aside.label}
+							data-testid="ds-page-aside"
+							bind:offsetWidth={asideDrawn}
+						>
+							<div class="ds-page-aside-body">
+								<ColumnScope sections={aside.label}>{@render aside.body(asideState)}</ColumnScope>
+							</div>
+							<ResizeHandle
+								edge="start"
+								bind:width={asideWidth}
+								storageKey="ds-page-aside-width"
+								min={ASIDE_MIN}
+								max={800}
+								minContent={CONTENT_FLOOR + (paneColumn ? paneDrawn : 0)}
+								label={`Resize ${aside.label}`}
+								data-testid="ds-page-aside-resize"
+							/>
+						</aside>
+					{:else if aside && asideMode === 'stacked'}
 						<aside class="ds-page-aside" aria-label={aside.label} data-testid="ds-page-aside">
 							<ColumnScope sections={aside.label}>{@render aside.body(asideState)}</ColumnScope>
 						</aside>

@@ -142,7 +142,7 @@ rather than rebuilding it:
 | `document-detail`                               | One document's surface: identity fields, locations, tags and collection memberships, each section present exactly when its data is. Membership links are the app's own via `collectionHref`.                                                                                                                                                                            |
 | `search-results`                                | A ranked retrieval answer: title, the matched passage with accent-tinted highlights, source chip, mapped state and a relevance figure per hit; plus the before-any-search and matched-nothing empties.                                                                                                                                                             |
 | `ledger`                                        | The one ledger every module draws: dated rows of money, coins or units, two lines a row, grouped by the viewer's period, the viewer's columns and running balance. See [The ledger](#the-ledger).                                                                                                                                                                       |
-| `resize-handle`                                 | The drag edge of a side panel: pointer, arrow keys, double-click reset, remembered width, ceiling measured against the content beside it. AppShell's rail uses it; an app with its own `<aside>` renders `<ResizeHandle bind:width storageKey="…" />` as the aside's last child (positioned) and sets the aside's width from `width`. |
+| `resize-handle`                                 | The drag edge of a side panel: pointer, arrow keys, double-click reset, remembered width, ceiling measured against the content beside it; `edge="start"` for a panel at the right of its row. AppShell's rail, pane and column aside use it; an app with its own `<aside>` renders `<ResizeHandle bind:width storageKey="…" />` as the aside's last child (positioned) and sets the aside's width from `width`. |
 | `graph-canvas` | A live force-directed graph of entities and their relations: pan, zoom, pinch, find, a legend that filters, a selected node's neighbourhood lit and framed, its card. See [A graph of relations](#a-graph-of-relations). |
 
 **The application shell** (`app-shell`, `command-palette`). Page chrome is not
@@ -493,6 +493,12 @@ against the rail and as wide as the rail, so the two read as one system; it
 folds to the rail's collapsed width when the page gives it a `folded` body, and
 remembers the fold under `remember`. Below 64rem of window it opens as a sheet
 from the bar instead.
+
+The reader drags the column's edge to widen or narrow it (the arrows, Home to
+reset and End for the widest, with the edge focused), from 200px to 640px; a
+tool or panel page's column aside does the same from 240px to 800px. Each width
+is the reader's, one per side per app, and the content keeps 480px whatever
+was chosen on a wider window. A page writes nothing for it.
 
 ```svelte
 <script lang="ts">

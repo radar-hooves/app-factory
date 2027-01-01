@@ -37,6 +37,7 @@ import { checkPhone } from './phone.mjs';
 import { checkTables } from './tables.mjs';
 import { checkFit } from './fit.mjs';
 import { checkRows } from './rows.mjs';
+import { checkResize } from './resize.mjs';
 import { checkSettingsWindow } from './settings-window.mjs';
 import { createServer } from 'node:http';
 import { readFileSync, existsSync, statSync } from 'node:fs';
@@ -48,7 +49,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, 'dist');
 const PORT = 4181;
 const fixture = process.argv[2];
-if (fixture && !['phone', 'tables', 'fit', 'rows', 'settings-window'].includes(fixture)) throw new Error(`Unknown fixture: ${fixture}`);
+if (fixture && !['phone', 'tables', 'fit', 'rows', 'resize', 'settings-window'].includes(fixture)) throw new Error(`Unknown fixture: ${fixture}`);
 
 const MIME = {
 	'.html': 'text/html; charset=utf-8',
@@ -5057,7 +5058,9 @@ for (const density of ['comfortable', 'compact']) {
 			const region = document.querySelector('[data-slot="app-shell-content"]');
 			return {
 				aside: box(aside),
-				asidePad: aside ? parseFloat(getComputedStyle(aside).paddingTop) + parseFloat(getComputedStyle(aside).paddingBottom) : 0,
+				asidePad: aside
+					? ['paddingTop', 'paddingBottom'].reduce((sum, side) => sum + parseFloat(getComputedStyle(aside.querySelector('.ds-page-aside-body'))[side]), 0)
+					: 0,
 				item: box(item),
 				bodyScrolls: body ? body.scrollHeight > body.clientHeight + 1 : null,
 				third: box(third),
@@ -6070,6 +6073,7 @@ for (const query of fixture ? [] : ['surface=actions', 'surface=actions&more=1']
 if (!fixture || fixture === 'phone') await checkPhone({ browser, check, baseURL: `http://127.0.0.1:${PORT}` });
 if (!fixture || fixture === 'tables') await checkTables({ browser, check, baseURL: `http://127.0.0.1:${PORT}` });
 if (!fixture || fixture === 'fit') await checkFit({ browser, check, baseURL: `http://127.0.0.1:${PORT}` });
+if (!fixture || fixture === 'resize') await checkResize({ browser, check, baseURL: `http://127.0.0.1:${PORT}` });
 if (!fixture || fixture === 'rows') await checkRows({ chromium, check, baseURL: `http://127.0.0.1:${PORT}` });
 
 if (!fixture || fixture === 'settings-window') {

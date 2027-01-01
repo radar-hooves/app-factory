@@ -1185,6 +1185,10 @@
 		z-index: 1;
 		touch-action: none;
 	}
+	.ds-resize-handle[data-edge='start'] {
+		right: auto;
+		left: -3px;
+	}
 	.ds-resize-handle:hover,
 	.ds-resize-handle:focus-visible {
 		background: var(--ds-color-primary);
@@ -1470,11 +1474,22 @@
 	   the frame's right edge behind its own rule, so a short card in it reads as
 	   the column's head rather than a card stranded at the edge. */
 	.ds-page:is([data-page='tool'], [data-page='panel']) > .ds-page-aside {
+		position: relative;
 		flex: none;
 		width: var(--ds-page-aside-tool);
 		min-height: 0;
-		overflow-y: auto;
 		border-inline-start: 1px solid var(--border);
+	}
+
+	/* The column's scroller is inside it, so the resize handle on its edge
+	   stays put while the content moves. */
+	.ds-page-aside-body {
+		display: flex;
+		flex: 1 1 auto;
+		flex-direction: column;
+		gap: 1.25rem;
+		min-height: 0;
+		overflow-y: auto;
 		padding: var(--ds-page-tool-block) 1rem
 			calc(var(--ds-page-tool-block) + env(safe-area-inset-bottom));
 	}
@@ -1535,6 +1550,7 @@
 	   narrow as it, its body scrolling above a pinned foot. The same body and
 	   foot fill the sheet below 64rem of window. */
 	.ds-page-pane {
+		position: relative;
 		display: flex;
 		flex: none;
 		flex-direction: column;
