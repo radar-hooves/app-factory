@@ -28,6 +28,9 @@ from filelock import FileLock
 logger = logging.getLogger(__name__)
 
 os.environ.setdefault("DEBUG", "true")
+# FastAPI tracing scans the routes on every request. Set this to an empty
+# string before pytest starts to collect server spans.
+os.environ.setdefault("OTEL_PYTHON_FASTAPI_EXCLUDED_URLS", ".*")
 
 # The suite must never depend on a live broker being reachable: the database
 # credential belongs to the test server and is never vended, and any
@@ -827,6 +830,25 @@ def pytest_sessionfinish(session, exitstatus) -> None:
     it is a no-op once either caller has run.
     """
     _stop_ephemeral_postgres()
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _share_default_tls_context() -> Generator[None]:
+    # httpx loads the CA bundle per network transport. Pass verify=ssl.create_default_context()
+    # for a fresh context, e.g. when testing a different trust store.
+    from httpx._transports import default
+
+    create = default.create_ssl_context
+    context = create()
+
+    def create_ssl_context(verify=True, cert=None, trust_env=True):
+        if verify is True and cert is None and trust_env is True:
+            return context
+        return create(verify=verify, cert=cert, trust_env=trust_env)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(default, "create_ssl_context", create_ssl_context)
+        yield
 
 
 @pytest.fixture(scope="session")
