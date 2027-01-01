@@ -3915,6 +3915,16 @@ def test_cancel_reaches_the_check():
             os.kill(pid, 0)
 
 
+def test_a_killed_orphan_is_gone_at_once(tmp_path):
+    result = lib_sh(tmp_path, """unstuck bash -c '
+        pid=$(setsid sleep 30 >/dev/null 2>&1 & echo $!)
+        kill "$pid"
+        for i in {1..20}; do kill -0 "$pid" 2>/dev/null || exit 0; sleep 0.05; done
+        exit 1
+    '""", {"sleep": f'exec {shutil.which("sleep")} "$@"'})
+    assert result.returncode == 0, result.stderr
+
+
 def test_only_a_frozen_flake_entry_retries(tmp_path):
     repo = tmp_path / "repo"
     init(repo, {"flake.nix": "{}"})

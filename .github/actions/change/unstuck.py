@@ -72,8 +72,17 @@ def cancel(sig, frame):
     cancelled = sig
 
 
+def reap(own):
+    # A subreaper inherits orphans. Left unreaped, a killed one still reads as alive to whoever killed it.
+    with contextlib.suppress(ChildProcessError):
+        while (dead := os.waitid(os.P_ALL, 0, os.WEXITED | os.WNOHANG | os.WNOWAIT)) and dead.si_pid != own:
+            os.waitpid(dead.si_pid, 0)
+
+
 def run(command, limit):
     with subprocess.Popen(command) as child:
+        signal.signal(signal.SIGCHLD, lambda sig, frame: reap(child.pid))
+        reap(child.pid)
         interval = min(15, limit / 3)
         last = time.monotonic()
         previous = progress()
